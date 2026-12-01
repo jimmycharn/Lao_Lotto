@@ -2995,18 +2995,55 @@ function getCommissionInfo(lotterySettings: any, betType: string, lotteryType: s
 }
 
 function findMatchingLimit(numberLimits: any[], betType: string, numbers: string) {
-  const directMatch = numberLimits.find(
-    (nl: any) => nl.bet_type === betType && nl.numbers === numbers
+  const targetBetType = getLimitLookupBetType(betType);
+
+  const directMatch = (numberLimits || []).find(
+    (nl: any) => getLimitLookupBetType(nl.bet_type) === targetBetType && nl.numbers === numbers
   );
   if (directMatch) return directMatch;
 
-  const reversedMatch = numberLimits.find(
-    (nl: any) => nl.bet_type === betType &&
+  const reversedMatch = (numberLimits || []).find(
+    (nl: any) => getLimitLookupBetType(nl.bet_type) === targetBetType &&
       nl.include_reversed &&
       Array.isArray(nl.reversed_numbers) &&
       nl.reversed_numbers.includes(numbers)
   );
-  return reversedMatch || null;
+  if (reversedMatch) return reversedMatch;
+
+  if (PERMUTATION_BET_TYPES.includes(targetBetType)) {
+    const normalizedNumbers = normalizeNumber(numbers, targetBetType);
+    const normalizedMatch = (numberLimits || []).find(
+      (nl: any) => getLimitLookupBetType(nl.bet_type) === targetBetType &&
+        normalizeNumber(nl.numbers, nl.bet_type) === normalizedNumbers
+    );
+    if (normalizedMatch) return normalizedMatch;
+  }
+
+  return null;
+}
+
+function getEffectivePayoutPercent(limit: any, refDate: Date = new Date()): number {
+  if (!limit) return 100;
+  let payoutPercent = limit.payout_percent != null ? Number(limit.payout_percent) : 100;
+
+  if (limit.time_condition && limit.time_condition.after_time && limit.time_condition.payout_percent != null) {
+    const [hours, minutes] = String(limit.time_condition.after_time).split(':').map(Number);
+    if (!isNaN(hours) && !isNaN(minutes)) {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Bangkok',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).format(refDate).split(':').map(Number);
+      const currentMinutes = parts[0] * 60 + parts[1];
+      const afterMinutes = hours * 60 + minutes;
+      if (currentMinutes >= afterMinutes) {
+        payoutPercent = Number(limit.time_condition.payout_percent) || payoutPercent;
+      }
+    }
+  }
+
+  return payoutPercent;
 }
 
 function parseTokenToBetType(token: string, isLaoOrHanoi: boolean): string | null {
@@ -10779,7 +10816,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                         DEFAULT_4_SET_SETTINGS.prizes
                       );
                       if (winResult.wins) {
-                        win = winResult.payout;
+                        const pct = (sub.actual_payout_percent != null ? Number(sub.actual_payout_percent) : 100) / 100;
+                        win = Math.round(winResult.payout * pct);
                       }
                     }
                   }
@@ -11250,7 +11288,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                           DEFAULT_4_SET_SETTINGS.prizes
                         );
                         if (winResult.wins) {
-                          win = winResult.payout;
+                          const pct = (sub.actual_payout_percent != null ? Number(sub.actual_payout_percent) : 100) / 100;
+                          win = Math.round(winResult.payout * pct);
                         }
                       }
                     }
@@ -12337,7 +12376,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       DEFAULT_4_SET_SETTINGS.prizes
                     );
                     if (winResult.wins) {
-                      win = winResult.payout;
+                      const pct = (s.actual_payout_percent != null ? Number(s.actual_payout_percent) : 100) / 100;
+                      win = Math.round(winResult.payout * pct);
                     }
                   }
                   if (win > 0 || s.is_winner) {
@@ -13178,7 +13218,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       DEFAULT_4_SET_SETTINGS.prizes
                     );
                     if (winResult.wins) {
-                      win = winResult.payout;
+                      const pct = (s.actual_payout_percent != null ? Number(s.actual_payout_percent) : 100) / 100;
+                      win = Math.round(winResult.payout * pct);
                     }
                   }
                   if (win > 0 || s.is_winner) isWin = true;
@@ -19287,10 +19328,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   if (winResult.wins) {
                     const settingsKey = getBetSettingsKey(sub.bet_type, betKey);
                     const customPayout = uSetting?.lottery_settings?.[betKey]?.[settingsKey]?.payout;
+                    const pct = (sub.actual_payout_percent != null ? Number(sub.actual_payout_percent) : 100) / 100;
                     if (customPayout && sub.bet_type !== '4_set' && sub.bet_type !== '4_top') {
-                      win = amt * Number(customPayout);
+                      win = Math.round(amt * Number(customPayout) * pct);
                     } else {
-                      win = winResult.payout;
+                      win = Math.round(winResult.payout * pct);
                     }
                   }
                 }
@@ -20829,14 +20871,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const last3 = numbers.slice(-3);
 
               const matching4SetLimit = findMatchingLimit(numberLimits, '4_set', numbers);
-              let payoutPercent4Set = 100;
+              const payoutPercent4Set = getEffectivePayoutPercent(matching4SetLimit, now);
               const isRateDef4Set = isRateLimitDefault(matching4SetLimit);
               const limit4Set = (matching4SetLimit !== null && !isRateDef4Set)
                 ? (Number(matching4SetLimit.max_amount) / setPrice)
                 : (typeLimitsMap['4_set'] !== undefined ? typeLimitsMap['4_set'] : (typeLimitsMap['4_top'] !== undefined ? typeLimitsMap['4_top'] : 999999999));
-              if (matching4SetLimit && matching4SetLimit.payout_percent) {
-                payoutPercent4Set = matching4SetLimit.payout_percent;
-              }
               const exactTransferred = transfersList
                 .filter(t => (t.bet_type === '4_set' || t.bet_type === '4_top') && t.numbers === numbers)
                 .reduce((sum, t) => sum + Math.floor((Number(t.amount) || 0) / setPrice), 0);
@@ -20901,7 +20940,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 } else {
                   limit = Number(matchingLimit.max_amount);
                 }
-                payoutPercent = matchingLimit.payout_percent || 100;
+                payoutPercent = getEffectivePayoutPercent(matchingLimit, now);
               } else {
                 const typeLimit = typeLimitsMap[betType];
                 if (typeLimit !== undefined) {
@@ -20964,11 +21003,12 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             }
           } else {
             // shouldEnforceLimits is false, accept all bets that didn't fail close time check
-            // Still track payout percent for receipt display
+            // Still track & persist payout percent for reduced-rate limits
             const checkBetType = (isSetBasedLottery && (betType === '4_set' || betType === '4_top')) ? '4_set' : betType;
             const matchingLimit = findMatchingLimit(numberLimits, checkBetType, numbers);
-            if (matchingLimit && matchingLimit.payout_percent && matchingLimit.payout_percent < 100) {
-              insertPayoutPercentMap.set(insert, matchingLimit.payout_percent);
+            const effPayoutPct = getEffectivePayoutPercent(matchingLimit, now);
+            if (effPayoutPct < 100) {
+              insertPayoutPercentMap.set(insert, effPayoutPct);
             }
             finalInserts.push(insert);
           }
@@ -21029,9 +21069,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           continue;
         }
 
-        // Write Submissions to Database (always track actual LINE UID who keyed the bet)
+        // Write Submissions to Database (always track actual LINE UID who keyed the bet & actual_payout_percent)
         const rowsToInsert = processedInserts.map((row) => ({
           ...row,
+          actual_payout_percent: insertPayoutPercentMap.get(row) ?? row.actual_payout_percent ?? 100,
           submitted_by_line_user_id: userId
         }));
         const { error: insertErr } = await supabase

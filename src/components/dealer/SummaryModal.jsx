@@ -2,11 +2,14 @@ import { useState, useEffect } from 'react'
 import { supabase, fetchAllRows } from '../../lib/supabase'
 import { FiDollarSign, FiX } from 'react-icons/fi'
 import { DEFAULT_COMMISSIONS, DEFAULT_PAYOUTS, DEFAULT_4_SET_SETTINGS, getLotteryTypeKey, normalizeBetType } from '../../constants/lotteryTypes'
-import { deriveWinningNumbers, checkBetWin } from '../../utils/scenarioCalculator'
+import { deriveWinningNumbers } from '../../utils/scenarioCalculator'
+import { resolveEffectivePayoutPercent } from '../../utils/numberLimits'
+import { resolveSubmissionWinInfo } from '../../utils/submissionPayoutHelper'
 
 export default function SummaryModal({ round, onClose }) {
     const [submissions, setSubmissions] = useState([])
     const [userSettings, setUserSettings] = useState({})
+    const [numberLimits, setNumberLimits] = useState([])
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
@@ -16,28 +19,35 @@ export default function SummaryModal({ round, onClose }) {
     async function fetchData() {
         setLoading(true)
         try {
-            const { data: submissionsData } = await fetchAllRows(
-                (from, to) => supabase
-                    .from('submissions')
-                    .select(`*, profiles (id, full_name, email)`)
+            const [subsRes, settingsRes, limitsRes] = await Promise.all([
+                fetchAllRows(
+                    (from, to) => supabase
+                        .from('submissions')
+                        .select(`*, profiles (id, full_name, email)`)
+                        .eq('round_id', round.id)
+                        .eq('is_deleted', false)
+                        .order('created_at', { ascending: false })
+                        .range(from, to)
+                ),
+                supabase
+                    .from('user_settings')
+                    .select('*')
+                    .eq('dealer_id', round.dealer_id),
+                supabase
+                    .from('number_limits')
+                    .select('*')
                     .eq('round_id', round.id)
-                    .eq('is_deleted', false)
-                    .order('created_at', { ascending: false })
-                    .range(from, to)
-            )
+            ])
 
-            if (submissionsData) setSubmissions(submissionsData)
+            if (subsRes.data) setSubmissions(subsRes.data)
 
-            const { data: settingsData } = await supabase
-                .from('user_settings')
-                .select('*')
-                .eq('dealer_id', round.dealer_id)
-
-            if (settingsData) {
+            if (settingsRes.data) {
                 const settingsMap = {}
-                settingsData.forEach(s => { settingsMap[s.user_id] = s })
+                settingsRes.data.forEach(s => { settingsMap[s.user_id] = s })
                 setUserSettings(settingsMap)
             }
+
+            setNumberLimits(limitsRes.data || [])
         } catch (error) {
             console.error('Error fetching data:', error)
         } finally {
@@ -111,8 +121,7 @@ export default function SummaryModal({ round, onClose }) {
         } else if (lt === 'stock') {
             primaryNumber = wn['2_top'] || ''
         }
-        if (!primaryNumber) return null
-        const winNums = deriveWinningNumbers(primaryNumber, lt, bottomNumber)
+        const winNums = primaryNumber ? deriveWinningNumbers(primaryNumber, lt, bottomNumber) : null
         const lotteryKey = getLotteryTypeKey(lt)
         const settingsKey = getSettingsKey(sub.bet_type, lotteryKey)
         const settings = userSettings[sub.user_id]?.lottery_settings?.[lotteryKey]?.[settingsKey]
@@ -123,13 +132,15 @@ export default function SummaryModal({ round, onClose }) {
             }
         }
         const payoutRate = settings?.payout !== undefined ? settings.payout : defaultPayout
-        const currentSetPrice = round?.set_prices?.['4_top'] || 120
         const setPrizes = settings?.prizes || DEFAULT_4_SET_SETTINGS.prizes
-        const result = checkBetWin(sub.bet_type, sub.numbers, winNums, payoutRate, sub.amount, currentSetPrice, setPrizes)
-        if (result.wins) {
-            return { amount: sub.amount, payout: Math.round(result.payout) }
-        }
-        return null
+        return resolveSubmissionWinInfo({
+            sub,
+            round,
+            winNums,
+            payoutRate,
+            setPrizes,
+            numberLimits
+        })
     }
 
     const getExpectedPayout = (sub) => {
@@ -147,8 +158,9 @@ export default function SummaryModal({ round, onClose }) {
             const lotteryKey = getLotteryTypeKey(round.lottery_type)
             const settingsKey = getSettingsKey(sub.bet_type, lotteryKey)
             const settings = userSettings[sub.user_id]?.lottery_settings?.[lotteryKey]?.[settingsKey]
+            const payoutPct = resolveEffectivePayoutPercent(sub, numberLimits) / 100
 
-            if (settings?.payout !== undefined) return sub.amount * settings.payout
+            if (settings?.payout !== undefined) return sub.amount * settings.payout * payoutPct
             
             let defaultPayout = DEFAULT_PAYOUTS[normalizeBetType(sub.bet_type)] || DEFAULT_PAYOUTS[sub.bet_type] || 1
             if (lotteryKey === 'lao' || lotteryKey === 'hanoi') {
@@ -156,7 +168,7 @@ export default function SummaryModal({ round, onClose }) {
                     defaultPayout = 70
                 }
             }
-            return sub.amount * defaultPayout
+            return sub.amount * defaultPayout * payoutPct
         }
 
         // Fallback: If round result is announced and winning numbers exist

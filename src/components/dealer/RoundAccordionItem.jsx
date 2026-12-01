@@ -45,8 +45,9 @@ import {
     normalizeBetType,
     getLimitLookupBetType
 } from '../../constants/lotteryTypes'
-import { findMatchingLimit, getEffectivePayoutPercent, isRateLimitDefault } from '../../utils/numberLimits'
+import { findMatchingLimit, getEffectivePayoutPercent, isRateLimitDefault, resolveEffectivePayoutPercent } from '../../utils/numberLimits'
 import { checkBetWin, deriveWinningNumbers } from '../../utils/scenarioCalculator'
+import { resolveSubmissionWinInfo } from '../../utils/submissionPayoutHelper'
 import {
     mergeTodToTopExcessItems,
     encodeTodConversionNote,
@@ -3150,20 +3151,21 @@ export default function RoundAccordionItem({
         } else if (lt === 'stock') {
             primaryNumber = wn['2_top'] || ''
         }
-        if (!primaryNumber) return null
-        const winNums = deriveWinningNumbers(primaryNumber, lt, bottomNumber)
+        const winNums = primaryNumber ? deriveWinningNumbers(primaryNumber, lt, bottomNumber) : null
         // Get payout rate from user settings if available
         const lotteryKey = getLotteryTypeKey(lt)
         const settingsKey = getSettingsKey(sub.bet_type, lotteryKey)
         const settings = summaryData.userSettings?.[sub.user_id]?.lottery_settings?.[lotteryKey]?.[settingsKey]
         const payoutRate = settings?.payout !== undefined ? settings.payout : getFallbackPayout(sub.bet_type, round.lottery_type)
-        const currentSetPrice = round?.set_prices?.['4_top'] || 120
         const setPrizes = settings?.prizes || DEFAULT_4_SET_SETTINGS.prizes
-        const result = checkBetWin(sub.bet_type, sub.numbers, winNums, payoutRate, sub.amount, currentSetPrice, setPrizes)
-        if (result.wins) {
-            return { amount: sub.amount, payout: Math.round(result.payout) }
-        }
-        return null
+        return resolveSubmissionWinInfo({
+            sub,
+            round,
+            winNums,
+            payoutRate,
+            setPrizes,
+            numberLimits: inlineNumberLimits
+        })
     }
 
     const getExpectedPayout = (sub) => {
@@ -3183,7 +3185,7 @@ export default function RoundAccordionItem({
             const lotteryKey = getLotteryTypeKey(round.lottery_type)
             const settingsKey = getSettingsKey(sub.bet_type, lotteryKey)
             const settings = summaryData.userSettings[sub.user_id]?.lottery_settings?.[lotteryKey]?.[settingsKey]
-            const payoutPct = (sub.actual_payout_percent != null ? Number(sub.actual_payout_percent) : 100) / 100
+            const payoutPct = resolveEffectivePayoutPercent(sub, inlineNumberLimits) / 100
             if (settings?.payout !== undefined) return sub.amount * settings.payout * payoutPct
             return sub.amount * getFallbackPayout(sub.bet_type, round.lottery_type) * payoutPct
         }
@@ -4872,11 +4874,14 @@ export default function RoundAccordionItem({
                                                                                             <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>({setCount} ชุด)</div>
                                                                                         )}
                                                                                     </td>
-                                                                                    {displayMode === 'detailed' && (
-                                                                                        <td style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--color-danger)' }}>
-                                                                                            {sub.actual_payout_percent != null && sub.actual_payout_percent < 100 ? `${sub.actual_payout_percent}%` : ''}
-                                                                                        </td>
-                                                                                    )}
+                                                                                    {displayMode === 'detailed' && (() => {
+                                                                                        const effectivePct = resolveEffectivePayoutPercent(sub, inlineNumberLimits)
+                                                                                        return (
+                                                                                            <td style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--color-danger)' }}>
+                                                                                                {effectivePct < 100 ? `${effectivePct}%` : ''}
+                                                                                            </td>
+                                                                                        )
+                                                                                    })()}
                                                                                 </tr>
                                                                             )
                                                                         })}
@@ -5492,11 +5497,14 @@ export default function RoundAccordionItem({
                                                                                                             <span style={{ fontWeight: '500' }}>
                                                                                                                 {round.currency_symbol}{item.amount.toLocaleString()}
                                                                                                             </span>
-                                                                                                            {billDisplayMode === 'detailed' && (
-                                                                                                                <span style={{ width: '45px', textAlign: 'right', fontSize: '0.75rem', color: 'var(--color-danger)', flexShrink: 0 }}>
-                                                                                                                    {item.actual_payout_percent != null && item.actual_payout_percent < 100 ? `${item.actual_payout_percent}%` : ''}
-                                                                                                                </span>
-                                                                                                            )}
+                                                                                                            {billDisplayMode === 'detailed' && (() => {
+                                                                                                                const effectivePct = resolveEffectivePayoutPercent(item, inlineNumberLimits)
+                                                                                                                return (
+                                                                                                                    <span style={{ width: '45px', textAlign: 'right', fontSize: '0.75rem', color: 'var(--color-danger)', flexShrink: 0 }}>
+                                                                                                                        {effectivePct < 100 ? `${effectivePct}%` : ''}
+                                                                                                                    </span>
+                                                                                                                )
+                                                                                                            })()}
                                                                                                         </div>
                                                                                                     </div>
                                                                                                     {winInfo && (

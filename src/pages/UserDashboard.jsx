@@ -3026,9 +3026,10 @@ export default function UserDashboard() {
         }
 
         const settings = userSettings?.lottery_settings?.[lotteryKey]?.[settingsKey]
+        const payoutPct = (sub.actual_payout_percent != null ? Number(sub.actual_payout_percent) : 100) / 100
 
         if (settings && settings.payout !== undefined) {
-            return sub.amount * settings.payout
+            return sub.amount * settings.payout * payoutPct
         }
 
         // Use default payout rate for this bet type
@@ -3038,7 +3039,7 @@ export default function UserDashboard() {
                 defaultRate = 70
             }
         }
-        return sub.amount * defaultRate
+        return sub.amount * defaultRate * payoutPct
     }, [userSettings, getLotteryTypeKey])
 
     // Calculate commission for a submission - always recalculate from current user_settings

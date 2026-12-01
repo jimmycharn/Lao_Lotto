@@ -109,6 +109,47 @@ export function getEffectivePayoutPercent(limit) {
 }
 
 /**
+ * Resolve the effective payout percent (1-100) for an existing submission row.
+ * Prioritizes `sub.actual_payout_percent` if reduced (< 100), otherwise checks
+ * active `number_limits` (including `reversed_numbers`, normalized permutation types,
+ * and `time_condition` evaluated against `sub.created_at`).
+ */
+export function resolveEffectivePayoutPercent(sub, numberLimits = []) {
+    if (!sub) return 100
+    if (sub.actual_payout_percent != null && Number(sub.actual_payout_percent) < 100) {
+        return Number(sub.actual_payout_percent)
+    }
+
+    const activeLimits = (numberLimits || []).filter(nl => nl.is_active === undefined || nl.is_active === true)
+    const limit = findMatchingLimit(activeLimits, sub.bet_type, sub.numbers)
+    if (!limit) return 100
+
+    if (limit.time_condition && limit.time_condition.after_time && limit.time_condition.payout_percent != null) {
+        const refDate = sub.created_at ? new Date(sub.created_at) : new Date()
+        const [hours, minutes] = String(limit.time_condition.after_time).split(':').map(Number)
+        if (!isNaN(hours) && !isNaN(minutes) && !isNaN(refDate.getTime())) {
+            const parts = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Bangkok',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
+            }).format(refDate).split(':').map(Number)
+            const subMinutes = parts[0] * 60 + parts[1]
+            const afterMinutes = hours * 60 + minutes
+            if (subMinutes >= afterMinutes && Number(limit.time_condition.payout_percent) < 100) {
+                return Number(limit.time_condition.payout_percent)
+            }
+        }
+    }
+
+    if (limit.payout_percent != null && Number(limit.payout_percent) < 100) {
+        return Number(limit.payout_percent)
+    }
+
+    return 100
+}
+
+/**
  * Check if a number limit is a "rate limit only" with default limit (อั้นปกติ)
  */
 export function isRateLimitDefault(limit) {
