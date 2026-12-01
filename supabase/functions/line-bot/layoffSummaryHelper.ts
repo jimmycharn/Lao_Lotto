@@ -1000,7 +1000,7 @@ export function generateTargetedLayoffSummaryFlex(
           layout: 'horizontal',
           margin: 'sm',
           contents: [
-            { type: 'text', text: 'ยอดถูกรางวัล:', size: 'sm', color: '#64748b', flex: 5 },
+            { type: 'text', text: 'ยอดถูกรางวัล:', size: 'sm', color: '#64748b', flex: 0 },
             {
               type: 'text',
               text: `ถูก ${targetDealer.winCount} ครั้ง / ฿${Math.round(targetDealer.totalWin).toLocaleString('th-TH')}`,
@@ -1008,7 +1008,9 @@ export function generateTargetedLayoffSummaryFlex(
               weight: 'bold',
               color: targetDealer.totalWin > 0 ? '#059669' : '#64748b',
               align: 'end',
-              flex: 7
+              flex: 1,
+              margin: 'sm',
+              wrap: true
             }
           ]
         }
@@ -1030,7 +1032,8 @@ export function generateTargetedLayoffSummaryFlex(
           text: `สถานะสุทธิ: ${badgeText}`,
           weight: 'bold',
           size: 'md',
-          color: badgeColor
+          color: badgeColor,
+          wrap: true
         }
       ]
     }

@@ -7,6 +7,7 @@ import { convertAndMergeTodItems } from "./layoffTodConverter.ts"
 import { isMemberCodeParam, matchMembersByCode, parseRoundDateParam, parseMemberAndRoundDateParam } from "./memberCode.ts"
 import { parseWinningNumbers, getWinningNumberFormatHelp } from "./winningNumbers.ts"
 import { isConversationMessage } from "./conversationHelper.ts"
+import { buildMemberResultFlexBubble } from "./memberResultFlex.ts"
 import { PDFDocument, rgb } from "npm:pdf-lib@1.17.1"
 import fontkit from "npm:@pdf-lib/fontkit@0.0.4"
 import {
@@ -1311,127 +1312,19 @@ async function sendMemberResultAnnouncements(roundId: string, dealerId: string, 
         netColor = '#94a3b8';
       }
 
-      return {
-        "type": "bubble",
-        "size": "mega",
-        "header": {
-          "type": "box",
-          "layout": "vertical",
-          "backgroundColor": "#4f46e5",
-          "paddingAll": "lg",
-          "contents": [
-            {
-              "type": "text",
-              "text": `📊 ผลได้เสียการแทงของคุณ`,
-              "weight": "bold",
-              "size": "md",
-              "color": "#ffffff"
-            },
-            {
-              "type": "text",
-              "text": `งวดวันที่: ${getRoundDisplayDate(activeRound, false)} (${lotteryTypeLabel})`,
-              "size": "xs",
-              "color": "#c7d2fe",
-              "margin": "xs"
-            },
-            {
-              "type": "text",
-              "text": `🏆 ผลรางวัล: ${winNumStr}`,
-              "size": "sm",
-              "color": "#fbbf24",
-              "margin": "xs",
-              "weight": "bold"
-            },
-            {
-              "type": "text",
-              "text": `🎉 ประกาศผลรางวัลแล้ว`,
-              "size": "xs",
-              "color": "#10b981",
-              "margin": "xs",
-              "weight": "bold"
-            }
-          ]
-        },
-        "body": {
-          "type": "box",
-          "layout": "vertical",
-          "backgroundColor": "#f8fafc",
-          "paddingAll": "md",
-          "contents": [
-            {
-              "type": "box",
-              "layout": "vertical",
-              "backgroundColor": "#ffffff",
-              "cornerRadius": "md",
-              "paddingAll": "lg",
-              "contents": [
-                {
-                  "type": "text",
-                  "text": `คุณ ${userName}`,
-                  "weight": "bold",
-                  "size": "md",
-                  "color": "#0f172a"
-                },
-                {
-                  "type": "separator",
-                  "margin": "md",
-                  "color": "#e2e8f0"
-                },
-                {
-                  "type": "box",
-                  "layout": "horizontal",
-                  "margin": "md",
-                  "contents": [
-                    { "type": "text", "text": "ยอดส่งแทง:", "size": "sm", "color": "#64748b" },
-                    { "type": "text", "text": `฿${roundedBet.toLocaleString('th-TH')}`, "weight": "bold", "size": "sm", "color": "#0f172a", "align": "end" }
-                  ]
-                },
-                {
-                  "type": "box",
-                  "layout": "horizontal",
-                  "margin": "sm",
-                  "contents": [
-                    { "type": "text", "text": "ส่วนลด/ค่าคอม:", "size": "sm", "color": "#64748b" },
-                    { "type": "text", "text": `฿${roundedComm.toLocaleString('th-TH')}`, "weight": "bold", "size": "sm", "color": "#0f172a", "align": "end" }
-                  ]
-                },
-                {
-                  "type": "box",
-                  "layout": "horizontal",
-                  "margin": "sm",
-                  "contents": [
-                    { "type": "text", "text": "ยอดเหลือสุทธิ:", "size": "sm", "color": "#64748b" },
-                    { "type": "text", "text": `฿${roundedRemaining.toLocaleString('th-TH')}`, "weight": "bold", "size": "sm", "color": "#10b981", "align": "end" }
-                  ]
-                },
-                {
-                  "type": "box",
-                  "layout": "horizontal",
-                  "margin": "sm",
-                  "contents": [
-                    { "type": "text", "text": "ยอดถูกรางวัล:", "size": "sm", "color": "#64748b" },
-                    { "type": "text", "text": `ถูก ${u.winCount} ครั้ง / ฿${roundedWin.toLocaleString('th-TH')}`, "weight": "bold", "size": "sm", "color": "#0f172a", "align": "end" }
-                  ]
-                },
-                {
-                  "type": "separator",
-                  "margin": "md",
-                  "color": "#e2e8f0"
-                },
-                {
-                  "type": "box",
-                  "layout": "horizontal",
-                  "margin": "md",
-                  "contents": [
-                    { "type": "text", "text": "สรุปยอดสุทธิ:", "weight": "bold", "size": "sm", "color": "#0f172a" },
-                    { "type": "text", "text": netLabel, "weight": "bold", "size": "sm", "color": netColor, "align": "end" }
-                  ]
-                }
-              ]
-            }
-          ]
-        }
-      };
+      return buildMemberResultFlexBubble({
+        roundDisplayDate: getRoundDisplayDate(activeRound, false),
+        lotteryTypeLabel,
+        winNumStr,
+        userName,
+        roundedBet,
+        roundedComm,
+        roundedRemaining,
+        roundedWin,
+        winCount: u.winCount,
+        netLabel,
+        netColor
+      });
     });
 
     const carouselMessages: any[] = [];
@@ -10887,127 +10780,19 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                     netColor = '#94a3b8';
                   }
 
-                  return {
-                    "type": "bubble",
-                    "size": "mega",
-                    "header": {
-                      "type": "box",
-                      "layout": "vertical",
-                      "backgroundColor": "#4f46e5",
-                      "paddingAll": "lg",
-                      "contents": [
-                        {
-                          "type": "text",
-                          "text": `📊 ผลได้เสียการแทงของคุณ`,
-                          "weight": "bold",
-                          "size": "md",
-                          "color": "#ffffff"
-                        },
-                        {
-                          "type": "text",
-                          "text": `งวดวันที่: ${getRoundDisplayDate(activeRound, false)} (${LOTTERY_TYPE_NAMES[activeRound.lottery_type] || activeRound.lottery_type.toUpperCase()})`,
-                          "size": "xs",
-                          "color": "#c7d2fe",
-                          "margin": "xs"
-                        },
-                        {
-                          "type": "text",
-                          "text": `🏆 ผลรางวัล: ${winNumStr}`,
-                          "size": "sm",
-                          "color": "#fbbf24",
-                          "margin": "xs",
-                          "weight": "bold"
-                        },
-                        {
-                          "type": "text",
-                          "text": `🎉 ประกาศผลรางวัลแล้ว`,
-                          "size": "xs",
-                          "color": "#10b981",
-                          "margin": "xs",
-                          "weight": "bold"
-                        }
-                      ]
-                    },
-                    "body": {
-                      "type": "box",
-                      "layout": "vertical",
-                      "backgroundColor": "#f8fafc",
-                      "paddingAll": "md",
-                      "contents": [
-                        {
-                          "type": "box",
-                          "layout": "vertical",
-                          "backgroundColor": "#ffffff",
-                          "cornerRadius": "md",
-                          "paddingAll": "lg",
-                          "contents": [
-                            {
-                              "type": "text",
-                              "text": `คุณ ${userName}`,
-                              "weight": "bold",
-                              "size": "md",
-                              "color": "#0f172a"
-                            },
-                            {
-                              "type": "separator",
-                              "margin": "md",
-                              "color": "#e2e8f0"
-                            },
-                            {
-                              "type": "box",
-                              "layout": "horizontal",
-                              "margin": "md",
-                              "contents": [
-                                { "type": "text", "text": "ยอดส่งแทง:", "size": "sm", "color": "#64748b" },
-                                { "type": "text", "text": `฿${roundedBet.toLocaleString('th-TH')}`, "weight": "bold", "size": "sm", "color": "#0f172a", "align": "end" }
-                              ]
-                            },
-                            {
-                              "type": "box",
-                              "layout": "horizontal",
-                              "margin": "sm",
-                              "contents": [
-                                { "type": "text", "text": "ส่วนลด/ค่าคอม:", "size": "sm", "color": "#64748b" },
-                                { "type": "text", "text": `฿${roundedComm.toLocaleString('th-TH')}`, "weight": "bold", "size": "sm", "color": "#0f172a", "align": "end" }
-                              ]
-                            },
-                            {
-                              "type": "box",
-                              "layout": "horizontal",
-                              "margin": "sm",
-                              "contents": [
-                                { "type": "text", "text": "ยอดเหลือสุทธิ:", "size": "sm", "color": "#64748b" },
-                                { "type": "text", "text": `฿${roundedRemaining.toLocaleString('th-TH')}`, "weight": "bold", "size": "sm", "color": "#10b981", "align": "end" }
-                              ]
-                            },
-                            {
-                              "type": "box",
-                              "layout": "horizontal",
-                              "margin": "sm",
-                              "contents": [
-                                { "type": "text", "text": "ยอดถูกรางวัล:", "size": "sm", "color": "#64748b" },
-                                { "type": "text", "text": `ถูก ${u.winCount} ครั้ง / ฿${roundedWin.toLocaleString('th-TH')}`, "weight": "bold", "size": "sm", "color": "#0f172a", "align": "end" }
-                              ]
-                            },
-                            {
-                              "type": "separator",
-                              "margin": "md",
-                              "color": "#e2e8f0"
-                            },
-                            {
-                              "type": "box",
-                              "layout": "horizontal",
-                              "margin": "md",
-                              "contents": [
-                                { "type": "text", "text": "สรุปยอดสุทธิ:", "weight": "bold", "size": "sm", "color": "#0f172a" },
-                                { "type": "text", "text": netLabel, "weight": "bold", "size": "sm", "color": netColor, "align": "end" }
-                              ]
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  };
+                  return buildMemberResultFlexBubble({
+                    roundDisplayDate: getRoundDisplayDate(activeRound, false),
+                    lotteryTypeLabel: LOTTERY_TYPE_NAMES[activeRound.lottery_type] || activeRound.lottery_type.toUpperCase(),
+                    winNumStr,
+                    userName,
+                    roundedBet,
+                    roundedComm,
+                    roundedRemaining,
+                    roundedWin,
+                    winCount: u.winCount,
+                    netLabel,
+                    netColor
+                  });
                 });
 
                 // Calculate group totals
