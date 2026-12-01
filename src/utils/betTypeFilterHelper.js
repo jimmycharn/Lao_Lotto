@@ -234,16 +234,76 @@ export function isSearchNoteMatched(note, searchTargets) {
 }
 
 /**
- * Combined matcher for submission or item with numbers and optional note (supporting include/exclude mode)
+ * Format bill_id for compact display:
+ * - Short LINE Bot codes (<= 12 chars, e.g. 'NN2S46') -> uppercase as-is
+ * - Long UUIDs -> last 6 characters uppercase
+ * @param {string} billId
+ * @returns {string}
+ */
+export function getDisplayBillCode(billId) {
+    if (!billId) return ''
+    const str = String(billId).trim()
+    if (!str) return ''
+    if (str.length <= 12) return str.toUpperCase()
+    return str.slice(-6).toUpperCase()
+}
+
+/**
+ * Checks if a bill_id matches any of the search targets.
+ * Safeguards pure short numeric searches (e.g. '375', '75') from colliding with UUIDs,
+ * unless explicitly prefixed with '#' or matching a full >=6-char code.
+ * @param {string} billId
+ * @param {string|number|Array<string|number>} searchTargets
+ * @returns {boolean}
+ */
+export function isSearchBillIdMatched(billId, searchTargets) {
+    if (!billId || !searchTargets) return false
+    const targets = Array.isArray(searchTargets) ? searchTargets : [searchTargets]
+    const fullUpper = String(billId).trim().toUpperCase()
+    const shortUpper = getDisplayBillCode(billId)
+    if (!fullUpper) return false
+
+    return targets.some(target => {
+        if (target === null || target === undefined) return false
+        const raw = String(target).trim()
+        if (!raw) return false
+
+        const hasExplicitPrefix = raw.startsWith('#') || /^(?:\/ยกเลิก|(?:เลขที่)?(?:ใบ)?โพย)/i.test(raw)
+        const stripped = raw
+            .replace(/^(?:\/ยกเลิก\s+|(?:เลขที่)?(?:ใบ)?โพย(?:เลขที่)?\s*[:：]?\s*)/i, '')
+            .replace(/^#/, '')
+            .trim()
+        if (!stripped) return false
+
+        const cleanTarget = stripped.toUpperCase()
+        const hasLetter = /[A-Z]/.test(cleanTarget)
+
+        if (hasExplicitPrefix || hasLetter) {
+            return cleanTarget.length >= 2 && (fullUpper.includes(cleanTarget) || shortUpper.includes(cleanTarget))
+        }
+
+        // All-digit target without explicit '#' prefix: only match exact >=6-char bill code
+        // (so searching lottery numbers like '375' or '1234' never matches random bill UUIDs)
+        if (/^\d+$/.test(cleanTarget) && cleanTarget.length >= 6) {
+            return fullUpper === cleanTarget || shortUpper === cleanTarget
+        }
+
+        return false
+    })
+}
+
+/**
+ * Combined matcher for submission or item with numbers, optional note, and optional billId (supporting include/exclude mode)
  * @param {Object} params
  * @param {string|number} params.numbers
  * @param {string} [params.note]
+ * @param {string} [params.billId]
  * @param {Array<string|number>} params.searchTargets
  * @param {boolean} [params.isComposite=false]
  * @param {'include'|'exclude'} [params.searchMode='include']
  * @returns {boolean}
  */
-export function isSubmissionSearchMatched({ numbers, note, searchTargets, isComposite = false, searchMode = 'include' }) {
+export function isSubmissionSearchMatched({ numbers, note, billId, searchTargets, isComposite = false, searchMode = 'include' }) {
     if (!searchTargets || (Array.isArray(searchTargets) && searchTargets.length === 0)) {
         return true
     }
@@ -254,22 +314,24 @@ export function isSubmissionSearchMatched({ numbers, note, searchTargets, isComp
 
     const numMatched = isSearchNumberMatched(numbers, validTargets, isComposite)
     const noteMatched = isSearchNoteMatched(note, validTargets)
-    const isMatched = numMatched || noteMatched
+    const billIdMatched = billId ? isSearchBillIdMatched(billId, validTargets) : false
+    const isMatched = numMatched || noteMatched || billIdMatched
 
     return searchMode === 'exclude' ? !isMatched : isMatched
 }
 
 /**
- * Evaluates whether an item in a bill should be displayed given bill note match and search mode
+ * Evaluates whether an item in a bill should be displayed given bill note / bill ID match and search mode
  * @param {Object} params
  * @param {string|number} params.numbers
  * @param {boolean} params.hasBillNoteMatch
+ * @param {boolean} [params.hasBillIdMatch=false]
  * @param {Array<string|number>} params.searchTargets
  * @param {boolean} [params.isComposite=false]
  * @param {'include'|'exclude'} [params.searchMode='include']
  * @returns {boolean}
  */
-export function isBillItemSearchMatched({ numbers, hasBillNoteMatch, searchTargets, isComposite = false, searchMode = 'include' }) {
+export function isBillItemSearchMatched({ numbers, hasBillNoteMatch, hasBillIdMatch = false, searchTargets, isComposite = false, searchMode = 'include' }) {
     if (!searchTargets || (Array.isArray(searchTargets) && searchTargets.length === 0)) {
         return true
     }
@@ -279,14 +341,14 @@ export function isBillItemSearchMatched({ numbers, hasBillNoteMatch, searchTarge
     if (validTargets.length === 0) return true
 
     if (searchMode === 'exclude') {
-        // In exclude mode: if bill note matched exclude target, entire bill is excluded
-        if (hasBillNoteMatch) return false
+        // In exclude mode: if bill note or bill ID matched exclude target, entire bill is excluded
+        if (hasBillNoteMatch || hasBillIdMatch) return false
         // Otherwise, exclude item if its numbers match
         const numMatched = isSearchNumberMatched(numbers, validTargets, isComposite)
         return !numMatched
     } else {
-        // In include mode: item matches if bill note matches OR item numbers match
-        if (hasBillNoteMatch) return true
+        // In include mode: item matches if bill note/ID matches OR item numbers match
+        if (hasBillNoteMatch || hasBillIdMatch) return true
         return isSearchNumberMatched(numbers, validTargets, isComposite)
     }
 }

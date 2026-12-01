@@ -63,6 +63,8 @@ import {
     isBetTypeMatched,
     isSearchNumberMatched,
     isSearchNoteMatched,
+    isSearchBillIdMatched,
+    getDisplayBillCode,
     isSubmissionSearchMatched,
     isBillItemSearchMatched
 } from '../../utils/betTypeFilterHelper'
@@ -218,7 +220,9 @@ export default function RoundAccordionItem({
 
     const handleAddSearchNumber = (rawText) => {
         if (!rawText) return
-        const tokens = rawText
+        const normalizedText = String(rawText)
+            .replace(/^\s*(?:\/ยกเลิก\s+|(?:เลขที่)?(?:ใบ)?โพย(?:เลขที่)?\s*[:：]?\s*)/i, '')
+        const tokens = normalizedText
             .split(/[\s,;]+/)
             .map(t => t.trim())
             .filter(Boolean)
@@ -3872,8 +3876,8 @@ export default function RoundAccordionItem({
                                             }}
                                             placeholder={
                                                 inlineSearchNumbers.length > 0
-                                                    ? (isExcludeMode ? "พิมพ์เลข/โน๊ตที่ยกเว้นแล้วกด Enter..." : "พิมพ์เลขเพิ่มแล้วกด Enter...")
-                                                    : (isExcludeMode ? "ค้นหาเลขหรือโน๊ตที่จะยกเว้น (Enter เพื่อเพิ่ม)..." : "ค้นหาเลขหรือบันทึกช่วยจำ (Enter เพื่อเพิ่มเลข)...")
+                                                    ? (isExcludeMode ? "พิมพ์เลข/โน๊ต/เลขใบโพยที่ยกเว้นแล้วกด Enter..." : "พิมพ์เลข/เลขใบโพยเพิ่มแล้วกด Enter...")
+                                                    : (isExcludeMode ? "ค้นหาเลข, โน๊ต หรือเลขใบโพยที่จะยกเว้น (Enter)..." : "ค้นหาเลข, บันทึกช่วยจำ หรือเลขใบโพย (Enter)...")
                                             }
                                             className="form-input search-input"
                                             style={{ fontSize: '0.85rem', height: '32px', width: '100%', paddingRight: inlineSearch ? '65px' : '30px' }}
@@ -4490,6 +4494,7 @@ export default function RoundAccordionItem({
                                                     if (isSearchActive && !isSubmissionSearchMatched({
                                                         numbers: s.numbers,
                                                         note: s.bill_note,
+                                                        billId: s.bill_id,
                                                         searchTargets: activeSearchNumbers,
                                                         isComposite: inlineIsCompositeSearch,
                                                         searchMode: inlineSearchMode
@@ -4605,6 +4610,7 @@ export default function RoundAccordionItem({
                                                             if (isSearchActive && !isSubmissionSearchMatched({
                                                         numbers: s.numbers,
                                                         note: s.bill_note,
+                                                        billId: s.bill_id,
                                                         searchTargets: activeSearchNumbers,
                                                         isComposite: inlineIsCompositeSearch,
                                                         searchMode: inlineSearchMode
@@ -4729,6 +4735,7 @@ export default function RoundAccordionItem({
                                                                     if (isSearchActive && !isSubmissionSearchMatched({
                                                         numbers: s.numbers,
                                                         note: s.bill_note,
+                                                        billId: s.bill_id,
                                                         searchTargets: activeSearchNumbers,
                                                         isComposite: inlineIsCompositeSearch,
                                                         searchMode: inlineSearchMode
@@ -4903,6 +4910,7 @@ export default function RoundAccordionItem({
                                                             if (!isMemberMatched(b.user_name, inlineSelectedMembers, inlineMemberSelectMode)) return false
                                                             const isBillCancelled = b.items.length > 0 && b.items.every(item => item.is_deleted)
                                                             const hasMatchingNote = checkNoteMatch(b.bill_note)
+                                                            const hasMatchingBillId = isSearchBillIdMatched(b.bill_id, activeSearchNumbers)
                                                             
                                                             // Each bill must contain at least one item matching BOTH betType and search filter
                                                             const hasMatchingItem = b.items.some(item => {
@@ -4911,6 +4919,7 @@ export default function RoundAccordionItem({
                                                                 const searchMatch = !isSearchActive || isBillItemSearchMatched({
                                                                     numbers: item.numbers,
                                                                     hasBillNoteMatch: hasMatchingNote,
+                                                                    hasBillIdMatch: hasMatchingBillId,
                                                                     searchTargets: activeSearchNumbers,
                                                                     isComposite: inlineIsCompositeSearch,
                                                                     searchMode: inlineSearchMode
@@ -4945,7 +4954,8 @@ export default function RoundAccordionItem({
 
                                                         return Object.values(billsByUser).map(userGroup => {
                                                             const userKey = userGroup.user_id || userGroup.user_name
-                                                            const isUserExpanded = expandedUserGroups.includes(userKey)
+                                                            const hasBillIdAutoExpand = !isExcludeMode && isSearchActive && userGroup.bills.some(b => isSearchBillIdMatched(b.bill_id, activeSearchNumbers))
+                                                            const isUserExpanded = expandedUserGroups.includes(userKey) || hasBillIdAutoExpand
                                                             // Check if this user has any winning items and calculate total win payout
                                                             let userTotalWinPayout = 0
                                                             if (round.is_result_announced && round.winning_numbers) {
@@ -4970,10 +4980,12 @@ export default function RoundAccordionItem({
                                                                     filteredItems = filteredItems.filter(item => isBetTypeMatched(item.bet_type, inlineSelectedBetTypes))
                                                                 }
                                                                 const hasBillNoteMatch = checkNoteMatch(bill.bill_note)
+                                                                const hasBillIdMatch = isSearchBillIdMatched(bill.bill_id, activeSearchNumbers)
                                                                 if (isSearchActive) {
                                                                     filteredItems = filteredItems.filter(item => isBillItemSearchMatched({
                                                                         numbers: item.numbers,
                                                                         hasBillNoteMatch,
+                                                                        hasBillIdMatch,
                                                                         searchTargets: activeSearchNumbers,
                                                                         isComposite: inlineIsCompositeSearch,
                                                                         searchMode: inlineSearchMode
@@ -5188,11 +5200,12 @@ export default function RoundAccordionItem({
                                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.5rem', background: 'rgba(255,255,255,0.02)', borderRadius: '0 0 8px 8px', border: '1px solid var(--color-border)', borderTop: 'none' }}>
                                                                     {userGroup.bills.map((bill, billIdx) => {
                                                                         const billKey = `${bill.user_id}|${bill.bill_id}`
-                                                                        const isExpanded = expandedBills.includes(billKey)
+                                                                        const hasBillNoteMatch = checkNoteMatch(bill.bill_note)
+                                                                        const hasBillIdMatch = isSearchBillIdMatched(bill.bill_id, activeSearchNumbers)
+                                                                        const isExpanded = expandedBills.includes(billKey) || (!isExcludeMode && isSearchActive && hasBillIdMatch)
                                                                         const billDate = new Date(bill.created_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })
                                                                         const billTime = new Date(bill.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
                                                                         const isBillAllCancelled = bill.items.length > 0 && bill.items.every(item => item.is_deleted)
-                                                                        const hasBillNoteMatch = checkNoteMatch(bill.bill_note)
                                                                         const isFilterActive = inlineSelectedBetTypes.length > 0 || isSearchActive
                                                                         const matchingCount = bill.items.filter(item => {
                                                                             if (!isBillAllCancelled && item.is_deleted) return false
@@ -5200,6 +5213,7 @@ export default function RoundAccordionItem({
                                                                             const sMatch = !isSearchActive || isBillItemSearchMatched({
                                                                                 numbers: item.numbers,
                                                                                 hasBillNoteMatch,
+                                                                                hasBillIdMatch,
                                                                                 searchTargets: activeSearchNumbers,
                                                                                 isComposite: inlineIsCompositeSearch,
                                                                                 searchMode: inlineSearchMode
@@ -5244,6 +5258,33 @@ export default function RoundAccordionItem({
                                                                                             <span style={{ color: isBillAllCancelled ? '#ef4444' : (billHasWin ? 'var(--color-success)' : 'var(--color-text-muted)'), transition: 'transform 0.2s', transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)', flexShrink: 0 }}>
                                                                                                 <FiChevronRight size={14} />
                                                                                             </span>
+                                                                                            {bill.bill_id && (() => {
+                                                                                                const billCode = getDisplayBillCode(bill.bill_id)
+                                                                                                return billCode ? (
+                                                                                                    <span
+                                                                                                        title={`เลขที่ใบโพย: ${bill.bill_id} (คลิกเพื่อคัดลอกรหัส)`}
+                                                                                                        onClick={(e) => {
+                                                                                                            e.stopPropagation()
+                                                                                                            navigator.clipboard?.writeText(billCode)
+                                                                                                            toast.success(`คัดลอกเลขใบโพย ${billCode} แล้ว`)
+                                                                                                        }}
+                                                                                                        style={{
+                                                                                                            fontFamily: "'Monaco', 'Menlo', monospace",
+                                                                                                            fontSize: '0.72rem',
+                                                                                                            fontWeight: '700',
+                                                                                                            padding: '1px 6px',
+                                                                                                            borderRadius: '4px',
+                                                                                                            background: hasBillIdMatch ? 'rgba(245, 158, 11, 0.28)' : 'rgba(245, 158, 11, 0.14)',
+                                                                                                            color: '#f59e0b',
+                                                                                                            border: hasBillIdMatch ? '1px solid rgba(245, 158, 11, 0.7)' : '1px solid rgba(245, 158, 11, 0.3)',
+                                                                                                            flexShrink: 0,
+                                                                                                            textDecoration: isBillAllCancelled ? 'line-through' : 'none'
+                                                                                                        }}
+                                                                                                    >
+                                                                                                        #{billCode}
+                                                                                                    </span>
+                                                                                                ) : null
+                                                                                            })()}
                                                                                             {bill.bill_note && (
                                                                                                 <span style={{ fontWeight: '600', color: 'var(--color-text)', textDecoration: isBillAllCancelled ? 'line-through' : 'none' }}>{bill.bill_note}</span>
                                                                                             )}
@@ -5263,6 +5304,7 @@ export default function RoundAccordionItem({
                                                                                                          filteredItems = filteredItems.filter(item => isBillItemSearchMatched({
                                                                                                              numbers: item.numbers,
                                                                                                              hasBillNoteMatch,
+                                                                                                             hasBillIdMatch,
                                                                                                              searchTargets: activeSearchNumbers,
                                                                                                              isComposite: inlineIsCompositeSearch,
                                                                                                              searchMode: inlineSearchMode
@@ -5321,6 +5363,7 @@ export default function RoundAccordionItem({
                                                                                                     return bill.items.filter(item => (isBillAllCancelled || !item.is_deleted) && isBetTypeMatched(item.bet_type, inlineSelectedBetTypes) && (!isSearchActive || isBillItemSearchMatched({
                                                                                                         numbers: item.numbers,
                                                                                                         hasBillNoteMatch,
+                                                                                                        hasBillIdMatch,
                                                                                                         searchTargets: activeSearchNumbers,
                                                                                                         isComposite: inlineIsCompositeSearch,
                                                                                                         searchMode: inlineSearchMode
@@ -5333,6 +5376,7 @@ export default function RoundAccordionItem({
                                                                                                     return Math.round(bill.items.filter(item => (isBillAllCancelled || !item.is_deleted) && isBetTypeMatched(item.bet_type, inlineSelectedBetTypes) && (!isSearchActive || isBillItemSearchMatched({
                                                                                                         numbers: item.numbers,
                                                                                                         hasBillNoteMatch,
+                                                                                                        hasBillIdMatch,
                                                                                                         searchTargets: activeSearchNumbers,
                                                                                                         isComposite: inlineIsCompositeSearch,
                                                                                                         searchMode: inlineSearchMode
@@ -5387,6 +5431,7 @@ export default function RoundAccordionItem({
                                                                                                 displayItems = displayItems.filter(item => isBillItemSearchMatched({
                                                                                                     numbers: item.numbers,
                                                                                                     hasBillNoteMatch,
+                                                                                                    hasBillIdMatch,
                                                                                                     searchTargets: activeSearchNumbers,
                                                                                                     isComposite: inlineIsCompositeSearch,
                                                                                                     searchMode: inlineSearchMode

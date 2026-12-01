@@ -7,6 +7,8 @@ import {
     matchesCompositeDigits,
     isSearchNumberMatched,
     isSearchNoteMatched,
+    getDisplayBillCode,
+    isSearchBillIdMatched,
     isSubmissionSearchMatched,
     isBillItemSearchMatched
 } from './betTypeFilterHelper'
@@ -429,6 +431,76 @@ describe('betTypeFilterHelper', () => {
                     searchMode: 'exclude'
                 })).toBe(true)
             })
+        })
+    })
+
+    describe('getDisplayBillCode & isSearchBillIdMatched', () => {
+        it('formats short LINE Bot codes and long UUIDs cleanly', () => {
+            expect(getDisplayBillCode('nn2s46')).toBe('NN2S46')
+            expect(getDisplayBillCode('616a6d7c-035b-445a-9624-7440c7a39123')).toBe('A39123')
+            expect(getDisplayBillCode('')).toBe('')
+        })
+
+        it('matches LINE Bot alphanumeric bill codes (case-insensitive, with/without # or /ยกเลิก prefix)', () => {
+            expect(isSearchBillIdMatched('NN2S46', ['NN2S46'])).toBe(true)
+            expect(isSearchBillIdMatched('NN2S46', ['nn2s46'])).toBe(true)
+            expect(isSearchBillIdMatched('NN2S46', ['#NN2S46'])).toBe(true)
+            expect(isSearchBillIdMatched('NN2S46', ['/ยกเลิก NN2S46'])).toBe(true)
+            expect(isSearchBillIdMatched('NN2S46', ['NN2S'])).toBe(true)
+            expect(isSearchBillIdMatched('NN2S46', ['9LS47Z'])).toBe(false)
+        })
+
+        it('matches UUID bill_ids by displayed 6-char suffix or UUID prefix', () => {
+            const uuid = '616a6d7c-035b-445a-9624-7440c7a39123'
+            expect(isSearchBillIdMatched(uuid, ['a39123'])).toBe(true)
+            expect(isSearchBillIdMatched(uuid, ['#A39123'])).toBe(true)
+            expect(isSearchBillIdMatched(uuid, ['616a6d'])).toBe(true)
+        })
+
+        it('does NOT collide short numeric lottery searches (e.g. 375, 75) with UUID or bill codes unless prefixed with #', () => {
+            const uuidWith375 = '616a6d7c-0375-445a-9624-7440c7a39123'
+            expect(isSearchBillIdMatched(uuidWith375, ['375'])).toBe(false)
+            expect(isSearchBillIdMatched(uuidWith375, ['75'])).toBe(false)
+            expect(isSearchBillIdMatched('375ABC', ['375'])).toBe(false)
+            // With explicit # prefix, it DOES match
+            expect(isSearchBillIdMatched(uuidWith375, ['#375'])).toBe(true)
+            // Exact 6-digit all-numeric LINE code matches
+            expect(isSearchBillIdMatched('829471', ['829471'])).toBe(true)
+            expect(isSearchBillIdMatched(uuidWith375, ['829471'])).toBe(false)
+        })
+
+        it('works in both isSubmissionSearchMatched (รวม view) and isBillItemSearchMatched (ใบโพย view)', () => {
+            expect(isSubmissionSearchMatched({
+                numbers: '375',
+                note: 'น้ำค้าง',
+                billId: 'NN2S46',
+                searchTargets: ['nn2s46'],
+                searchMode: 'include'
+            })).toBe(true)
+
+            expect(isSubmissionSearchMatched({
+                numbers: '375',
+                note: 'น้ำค้าง',
+                billId: 'NN2S46',
+                searchTargets: ['nn2s46'],
+                searchMode: 'exclude'
+            })).toBe(false)
+
+            expect(isBillItemSearchMatched({
+                numbers: '999',
+                hasBillNoteMatch: false,
+                hasBillIdMatch: true,
+                searchTargets: ['nn2s46'],
+                searchMode: 'include'
+            })).toBe(true)
+
+            expect(isBillItemSearchMatched({
+                numbers: '999',
+                hasBillNoteMatch: false,
+                hasBillIdMatch: true,
+                searchTargets: ['nn2s46'],
+                searchMode: 'exclude'
+            })).toBe(false)
         })
     })
 })
