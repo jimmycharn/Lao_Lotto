@@ -8,6 +8,7 @@ import { isMemberCodeParam, matchMembersByCode, parseRoundDateParam, parseMember
 import { parseWinningNumbers, getWinningNumberFormatHelp } from "./winningNumbers.ts"
 import { isConversationMessage } from "./conversationHelper.ts"
 import { buildMemberResultFlexBubble } from "./memberResultFlex.ts"
+import { calculateFallbackSubmissionWin } from "./payoutLimitHelper.ts"
 import { PDFDocument, rgb } from "npm:pdf-lib@1.17.1"
 import fontkit from "npm:@pdf-lib/fontkit@0.0.4"
 import {
@@ -1162,6 +1163,10 @@ async function sendMemberResultAnnouncements(roundId: string, dealerId: string, 
     .eq('is_active', true);
   const managerLineUserIds = new Set((managerData || []).map((m: any) => m.line_user_id));
 
+  const roundNumberLimits = activeRound.winning_numbers
+    ? await fetchActiveNumberLimits(activeRound.id)
+    : [];
+
   for (const g of allGroups) {
     const targetGroupId = g.line_group_id;
 
@@ -1235,7 +1240,11 @@ async function sendMemberResultAnnouncements(roundId: string, dealerId: string, 
             DEFAULT_4_SET_SETTINGS.prizes
           );
           if (winResult.wins) {
-            win = winResult.payout;
+            win = calculateFallbackSubmissionWin({
+              sub,
+              basePayout: winResult.payout,
+              numberLimits: roundNumberLimits
+            });
           }
         }
       }
@@ -3486,7 +3495,7 @@ async function fetchAllSubmissions(roundId: string, filterUserId?: string | null
     const to = from + pageSize - 1;
     let query = supabase
       .from('submissions')
-      .select('id, amount, user_id, source, submitted_by_type, commission_amount, prize_amount, is_winner, bet_type, numbers, created_at, bill_id, bill_note, entry_id')
+      .select('id, amount, user_id, source, submitted_by_type, commission_amount, prize_amount, is_winner, bet_type, numbers, actual_payout_percent, created_at, bill_id, bill_note, entry_id')
       .eq('round_id', roundId)
       .eq('is_deleted', false)
       .order('created_at', { ascending: false })
@@ -3526,7 +3535,7 @@ async function fetchAllWinningSubmissions(
     const to = from + pageSize - 1;
     let query = supabase
       .from('submissions')
-      .select('id, amount, user_id, prize_amount, is_winner, bet_type, numbers, bill_id, bill_note, entry_id, display_numbers, display_amount, display_bet_type, created_at')
+      .select('id, amount, user_id, prize_amount, is_winner, bet_type, numbers, actual_payout_percent, bill_id, bill_note, entry_id, display_numbers, display_amount, display_bet_type, created_at')
       .eq('round_id', roundId)
       .eq('is_deleted', false)
       .order('created_at', { ascending: true })
@@ -3554,6 +3563,23 @@ async function fetchAllWinningSubmissions(
     page++;
   }
   return allSubs;
+}
+
+async function fetchActiveNumberLimits(roundId: string): Promise<any[]> {
+  if (!roundId) return [];
+  const { data, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from('number_limits')
+      .select('id, round_id, bet_type, numbers, payout_percent, include_reversed, reversed_numbers, time_condition, is_active, limit_type, use_default_limit, max_amount')
+      .eq('round_id', roundId)
+      .order('id', { ascending: true })
+      .range(from, to)
+  );
+  if (error) {
+    console.error('[fetchActiveNumberLimits] Error fetching number_limits:', error);
+    return [];
+  }
+  return (data || []).filter((nl: any) => nl.is_active === undefined || nl.is_active === true);
 }
 
 async function calculateRoundOutgoingProfit(
@@ -3804,9 +3830,10 @@ async function generateRoundSummaryFlex(
 
   const userSummaries: Record<string, UserSummary> = {};
 
-  // Fetch user_settings for member dynamic commission calculation
+  // Fetch user_settings and active number_limits in parallel when announced
   const memberSettingsMap: Record<string, any> = {};
-  if (uniqueUserIds.length > 0) {
+  const fetchSettingsPromise = (async () => {
+    if (uniqueUserIds.length === 0) return;
     const roundDealerId = activeRound.dealer_id || dealerId;
     let settingsQuery = supabase
       .from('user_settings')
@@ -3820,7 +3847,12 @@ async function generateRoundSummaryFlex(
     (memberSettings || []).forEach((s: any) => {
       memberSettingsMap[s.user_id] = s;
     });
-  }
+  })();
+
+  const [_, roundNumberLimits] = await Promise.all([
+    fetchSettingsPromise,
+    isAnnounced ? fetchActiveNumberLimits(activeRound.id) : Promise.resolve([])
+  ]);
 
   const setPrice = activeRound?.set_prices?.['4_top'] || 120;
 
@@ -3862,11 +3894,12 @@ async function generateRoundSummaryFlex(
         if (winResult.wins) {
           const settingsKey = getBetSettingsKey(sub.bet_type, betKey);
           const customPayout = uSetting?.lottery_settings?.[betKey]?.[settingsKey]?.payout;
-          if (customPayout && sub.bet_type !== '4_set' && sub.bet_type !== '4_top') {
-            win = amt * Number(customPayout);
-          } else {
-            win = winResult.payout;
-          }
+          win = calculateFallbackSubmissionWin({
+            sub,
+            basePayout: winResult.payout,
+            customPayoutRate: customPayout,
+            numberLimits: roundNumberLimits
+          });
         }
       }
     }
@@ -10598,6 +10631,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               let currentGroupProcessed = false;
               const groupList = (allGroups || []).map((g: any) => g.line_group_id?.slice(-6)).join(', ');
               console.log(`[แจ้งผล] allGroups=${allGroups.length} groups=[${groupList}] managerLineIds=${[...managerLineUserIds].join(',')}`);
+              const roundNumberLimits = activeRound.winning_numbers
+                ? await fetchActiveNumberLimits(activeRound.id)
+                : [];
 
               // Loop through each group to calculate and broadcast results
               for (const g of allGroups) {
@@ -10709,8 +10745,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                         DEFAULT_4_SET_SETTINGS.prizes
                       );
                       if (winResult.wins) {
-                        const pct = (sub.actual_payout_percent != null ? Number(sub.actual_payout_percent) : 100) / 100;
-                        win = Math.round(winResult.payout * pct);
+                        win = calculateFallbackSubmissionWin({
+                          sub,
+                          basePayout: winResult.payout,
+                          numberLimits: roundNumberLimits
+                        });
                       }
                     }
                   }
@@ -11026,20 +11065,25 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   const { data: submissions } = await fetchAllRows(
                     (from, to) => supabase
                       .from('submissions')
-                      .select('amount, commission_amount, prize_amount, is_winner, bet_type, numbers')
+                      .select('amount, commission_amount, prize_amount, is_winner, bet_type, numbers, actual_payout_percent, created_at')
                       .eq('round_id', round.id)
                       .eq('is_deleted', false)
+                      .order('created_at', { ascending: false })
                       .range(from, to)
                   );
 
-                  // 2. Fetch transfers for this round
-                  const { data: transfers } = await fetchAllRows(
-                    (from, to) => supabase
-                      .from('bet_transfers')
-                      .select('*')
-                      .eq('round_id', round.id)
-                      .range(from, to)
-                  );
+                  // 2. Fetch transfers and active number_limits for this round
+                  const [{ data: transfers }, roundNumberLimits] = await Promise.all([
+                    fetchAllRows(
+                      (from, to) => supabase
+                        .from('bet_transfers')
+                        .select('*')
+                        .eq('round_id', round.id)
+                        .order('created_at', { ascending: false })
+                        .range(from, to)
+                    ),
+                    fetchActiveNumberLimits(round.id)
+                  ]);
 
                   // 3. Calculate aggregates
                   const setPrice = round.set_prices?.['4_top'] || 120;
@@ -11073,8 +11117,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                           DEFAULT_4_SET_SETTINGS.prizes
                         );
                         if (winResult.wins) {
-                          const pct = (sub.actual_payout_percent != null ? Number(sub.actual_payout_percent) : 100) / 100;
-                          win = Math.round(winResult.payout * pct);
+                          win = calculateFallbackSubmissionWin({
+                            sub,
+                            basePayout: winResult.payout,
+                            numberLimits: roundNumberLimits
+                          });
                         }
                       }
                     }
@@ -12113,6 +12160,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const isAnnounced = (activeRound?.status === 'announced' || activeRound?.is_result_announced === true) && !!roundWinningNumbers && Object.keys(roundWinningNumbers).length > 0;
               const setPrice = activeRound?.set_prices?.['4_top'] || 120;
               const isSingleMember = !!matchedUserId || showOwnOnly;
+              const roundNumberLimits = isAnnounced ? await fetchActiveNumberLimits(activeRound.id) : [];
 
               interface BetTypeSummary {
                 amount: number;
@@ -12161,8 +12209,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       DEFAULT_4_SET_SETTINGS.prizes
                     );
                     if (winResult.wins) {
-                      const pct = (s.actual_payout_percent != null ? Number(s.actual_payout_percent) : 100) / 100;
-                      win = Math.round(winResult.payout * pct);
+                      win = calculateFallbackSubmissionWin({
+                        sub: s,
+                        basePayout: winResult.payout,
+                        numberLimits: roundNumberLimits
+                      });
                     }
                   }
                   if (win > 0 || s.is_winner) {
@@ -12958,6 +13009,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               }
               const isAnnounced = (activeRound?.status === 'announced' || activeRound?.is_result_announced === true) && !!roundWinningNumbers && Object.keys(roundWinningNumbers).length > 0;
               const setPrice = activeRound?.set_prices?.['4_top'] || 120;
+              const roundNumberLimits = isAnnounced ? await fetchActiveNumberLimits(activeRound.id) : [];
 
               // Group submissions by lookupKey = `${lookupBetType}|${normNum}`
               interface RetainedSubItem {
@@ -13003,8 +13055,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       DEFAULT_4_SET_SETTINGS.prizes
                     );
                     if (winResult.wins) {
-                      const pct = (s.actual_payout_percent != null ? Number(s.actual_payout_percent) : 100) / 100;
-                      win = Math.round(winResult.payout * pct);
+                      win = calculateFallbackSubmissionWin({
+                        sub: s,
+                        basePayout: winResult.payout,
+                        numberLimits: roundNumberLimits
+                      });
                     }
                   }
                   if (win > 0 || s.is_winner) isWin = true;
@@ -19065,10 +19120,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 continue;
               }
 
-              // Fetch user_settings for member custom payout calculation
+              // Fetch user_settings and active number_limits in parallel for member custom payout calculation
               const memberSettingsMap: Record<string, any> = {};
               const relevantUserIds = queryUserId ? [queryUserId] : [...new Set(winningSubs.map((s: any) => s.user_id))];
-              if (relevantUserIds.length > 0) {
+              const fetchSettingsPromise = (async () => {
+                if (relevantUserIds.length === 0) return;
                 const roundDealerId = activeRound.dealer_id || listDealerId;
                 let settingsQuery = supabase
                   .from('user_settings')
@@ -19081,7 +19137,12 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 (memberSettings || []).forEach((s: any) => {
                   memberSettingsMap[s.user_id] = s;
                 });
-              }
+              })();
+
+              const [_, roundNumberLimits] = await Promise.all([
+                fetchSettingsPromise,
+                fetchActiveNumberLimits(activeRound.id)
+              ]);
 
               const roundDateStr = getRoundDisplayDate(activeRound, false);
               const setPrice = activeRound.set_prices?.['4_top'] || 120;
@@ -19113,12 +19174,12 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   if (winResult.wins) {
                     const settingsKey = getBetSettingsKey(sub.bet_type, betKey);
                     const customPayout = uSetting?.lottery_settings?.[betKey]?.[settingsKey]?.payout;
-                    const pct = (sub.actual_payout_percent != null ? Number(sub.actual_payout_percent) : 100) / 100;
-                    if (customPayout && sub.bet_type !== '4_set' && sub.bet_type !== '4_top') {
-                      win = Math.round(amt * Number(customPayout) * pct);
-                    } else {
-                      win = Math.round(winResult.payout * pct);
-                    }
+                    win = calculateFallbackSubmissionWin({
+                      sub,
+                      basePayout: winResult.payout,
+                      customPayoutRate: customPayout,
+                      numberLimits: roundNumberLimits
+                    });
                   }
                 }
                 return win;
