@@ -577,6 +577,32 @@ export default function DealerLineBotTab({ user, profile }) {
         }
     }
 
+    const handleToggleAdminGroup = async (groupId, isAdmin) => {
+        setLineGroups(prev => prev.map(g => g.id === groupId ? { ...g, is_admin_group: isAdmin } : g))
+
+        try {
+            const { error } = await supabase
+                .from('line_groups')
+                .update({
+                    is_admin_group: isAdmin,
+                    updated_at: new Date().toISOString()
+                })
+                .eq('id', groupId)
+
+            if (error) throw error
+
+            toast.success(
+                isAdmin
+                    ? 'ตั้งค่ากลุ่มนี้เป็น "กลุ่มแอดมิน" แล้ว!'
+                    : 'เปลี่ยนกลุ่มนี้กลับเป็น "กลุ่มสมาชิก" แล้ว!'
+            )
+        } catch (error) {
+            console.error('Error toggling admin group:', error)
+            toast.error('ไม่สามารถอัปเดตสถานะกลุ่มแอดมินได้')
+            fetchLineGroups()
+        }
+    }
+
     const handleUpdateStaffMember = async (groupId, staffMemberId) => {
         const value = staffMemberId === '' ? null : staffMemberId
         // Optimistic update
@@ -735,6 +761,16 @@ export default function DealerLineBotTab({ user, profile }) {
                         onChange={e => handleToggleDisableAutoRegister(group.id, e.target.checked)}
                     />
                     <span style={{ fontSize: '0.85rem', color: '#f59e0b', fontWeight: 600 }}>ปิดรับสมาชิกอัตโนมัติ</span>
+                </label>
+                <label className="staff-bet-label" style={{ cursor: isOwnerOrSuper ? 'pointer' : 'not-allowed' }} title="เปิดเฉพาะกลุ่มแอดมิน/เจ้ามือเท่านั้น เพื่อให้ใช้คำสั่งภาพรวม เช่น /กำไร, /สรุป, /ยอดรวม, /โพยถูก ได้ (กลุ่มสมาชิกจะดูได้เฉพาะคำสั่งที่ระบุรหัส [id] หรือของตนเองเท่านั้น)">
+                    <input
+                        type="checkbox"
+                        className="staff-bet-checkbox"
+                        checked={group.is_admin_group || false}
+                        disabled={!isOwnerOrSuper}
+                        onChange={e => handleToggleAdminGroup(group.id, e.target.checked)}
+                    />
+                    <span style={{ fontSize: '0.85rem', color: '#38bdf8', fontWeight: 600 }}>🛡️ กลุ่มแอดมิน</span>
                 </label>
                 <label className="staff-bet-label" style={{ cursor: isOwnerOrSuper ? 'pointer' : 'not-allowed' }}>
                     <input
@@ -1346,8 +1382,21 @@ export default function DealerLineBotTab({ user, profile }) {
                                                             }}
                                                             title="คลิกเพื่อดูรายชื่อสมาชิกกลุ่ม"
                                                         >
-                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                                                                 <div style={{ fontWeight: 600, color: 'var(--color-primary)' }}>{group.group_name || 'กลุ่มไลน์รับยอด'}</div>
+                                                                {group.is_admin_group && (
+                                                                    <span style={{
+                                                                        fontSize: '0.7rem',
+                                                                        color: '#38bdf8',
+                                                                        background: 'rgba(56, 189, 248, 0.14)',
+                                                                        border: '1px solid rgba(56, 189, 248, 0.35)',
+                                                                        padding: '0.1rem 0.4rem',
+                                                                        borderRadius: '4px',
+                                                                        fontWeight: 600
+                                                                    }}>
+                                                                        🛡️ กลุ่มแอดมิน
+                                                                    </span>
+                                                                )}
                                                                 <span style={{ 
                                                                     fontSize: '0.7rem', 
                                                                     color: 'var(--color-text-muted)', 
@@ -1491,6 +1540,20 @@ export default function DealerLineBotTab({ user, profile }) {
                                                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                             {group.group_name || 'กลุ่มไลน์รับยอด'}
                                                         </span>
+                                                        {group.is_admin_group && (
+                                                            <span style={{
+                                                                fontSize: '0.68rem',
+                                                                color: '#38bdf8',
+                                                                background: 'rgba(56, 189, 248, 0.14)',
+                                                                border: '1px solid rgba(56, 189, 248, 0.35)',
+                                                                padding: '0.1rem 0.35rem',
+                                                                borderRadius: '4px',
+                                                                fontWeight: 600,
+                                                                whiteSpace: 'nowrap'
+                                                            }}>
+                                                                🛡️ แอดมิน
+                                                            </span>
+                                                        )}
                                                         <span 
                                                             className="line-group-mobile-member-pill"
                                                             onClick={() => {

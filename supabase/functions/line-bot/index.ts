@@ -9,6 +9,11 @@ import { parseWinningNumbers, getWinningNumberFormatHelp, isRoundOpenBeforeClose
 import { isConversationMessage } from "./conversationHelper.ts"
 import { buildMemberResultFlexBubble } from "./memberResultFlex.ts"
 import { calculateFallbackSubmissionWin } from "./payoutLimitHelper.ts"
+import {
+  ADMIN_GROUP_ONLY_MESSAGE,
+  isWinningBillsCommandAllowedInMemberGroup,
+  shouldBlockAdminCommandInMemberGroup
+} from "./groupScopeHelper.ts"
 import { PDFDocument, rgb } from "npm:pdf-lib@1.17.1"
 import fontkit from "npm:@pdf-lib/fontkit@0.0.4"
 import {
@@ -9163,6 +9168,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               await sendLineReply(replyToken, `❌ คำสั่งนี้ใช้ได้เฉพาะ เจ้ามือ / แอดมิน / ผู้จัดการ เท่านั้นค่ะ`);
               continue;
             }
+            if (!isPrivateChat && !groupLink?.is_admin_group) {
+              await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+              continue;
+            }
 
             // 2. Discover latest announced round (is_result_announced = true)
             const { data: targetRounds } = await supabase
@@ -9801,6 +9810,19 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             const permissions = isAdminOrDealer
               ? { can_view_stats: true, can_view_total: true, can_view_excess: true, can_transfer: true }
               : (manager?.permissions || {});
+
+            const chatScopeCtx = {
+              isPrivateChat,
+              isAdminGroup: Boolean(groupLink?.is_admin_group),
+              isAuthorizedSender: !showOwnOnly
+            };
+
+            if (!text.startsWith('/summary') && !text.startsWith('/สรุป')) {
+              if (shouldBlockAdminCommandInMemberGroup({ text, normText, ctx: chatScopeCtx })) {
+                await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+                continue;
+              }
+            }
 
             // ─── COMMAND: /สมาชิก หรือ /stats ───
             if (text.startsWith('/stats') || text.startsWith('/สมาชิก') || text.startsWith('/ยอดสมาชิก')) {
@@ -11718,6 +11740,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์ดูสรุปของสมาชิกคนอื่น\nพิมพ์ /สรุป เพื่อดูสรุปของตัวเอง`);
                   continue;
                 }
+              } else if (shouldBlockAdminCommandInMemberGroup({ text, normText, ctx: chatScopeCtx })) {
+                await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+                continue;
               }
 
               const summaryLotteryType = groupLink ? (groupLink.lottery_type || 'thai') : (privateSession?.lottery_type || 'lao');
@@ -11759,6 +11784,16 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
               // Check if the param is a valid winning number format (only when NOT a past round date)
               const isValidWinningNum = !requestedRoundDate && memberLookupParam !== "" && !!parseWinningNumbers(memberLookupParam, activeRound.lottery_type);
+
+              if (shouldBlockAdminCommandInMemberGroup({
+                text,
+                normText,
+                ctx: chatScopeCtx,
+                isValidSummaryWinningNum: isValidWinningNum
+              })) {
+                await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+                continue;
+              }
 
               let targetMember: any = null;
               if (memberLookupParam !== "" && !isValidWinningNum && !showOwnOnly) {
@@ -17571,6 +17606,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตรวจสอบยอดอั้นเฉพาะเลขได้`);
             continue;
           }
+          if (!isPrivateChat && !groupLink.is_admin_group) {
+            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+            continue;
+          }
 
           // Find the active round
           const { data: targetRounds } = await supabase
@@ -17733,6 +17772,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
           if (!isAuthorized) {
             await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตั้งค่าอั้นเฉพาะเลขได้`);
+            continue;
+          }
+          if (!isPrivateChat && !groupLink.is_admin_group) {
+            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
             continue;
           }
 
@@ -18003,6 +18046,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตรวจสอบยอดอั้นหลักได้`);
             continue;
           }
+          if (!isPrivateChat && !groupLink.is_admin_group) {
+            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+            continue;
+          }
 
           // Find the active round
           const { data: targetRounds } = await supabase
@@ -18179,6 +18226,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
           if (!isAuthorized) {
             await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตั้งค่าอั้นได้`);
+            continue;
+          }
+          if (!isPrivateChat && !groupLink.is_admin_group) {
+            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
             continue;
           }
 
@@ -18452,6 +18503,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           }
           const isAuthorized = isStaffSender || isManagerSender;
 
+          if (isAuthorized && !isPrivateChat && !groupLink.is_admin_group) {
+            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+            continue;
+          }
+
           const rawSearchKey = text.substring('/ดูอัตรา'.length).trim();
           let targetLotteryType = listLotteryType;
           let searchKey = rawSearchKey;
@@ -18674,6 +18730,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
           if (!isAuthorized) {
             await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตั้งค่าเรทสมาชิกได้`);
+            continue;
+          }
+          if (!isPrivateChat && !groupLink.is_admin_group) {
+            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
             continue;
           }
 
@@ -18982,9 +19042,13 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               billCode = text.substring('/โพย'.length).trim();
             }
 
-            const winMatch = billCode.match(/^(?:ถูก|win|won)(?:\s+(.+)|(\d+))?$/i);
+            const winMatch = billCode.match(/^(?:ถูก|win|won)(?:\s+(.+)|(\d.*))?$/i);
             const isWinningAny = !!winMatch;
-            const targetMemberId = (winMatch?.[1] || winMatch?.[2])?.trim() || null;
+            const rawWinArg = (winMatch?.[1] || winMatch?.[2])?.trim() || '';
+            const parsedWinParam = parseMemberAndRoundDateParam(rawWinArg);
+            const requestedWinRoundDate = parsedWinParam?.dateStr || null;
+            const rawWinDateParam = parsedWinParam?.rawDate || '';
+            const targetMemberId = parsedWinParam?.memberParam || null;
             const isWinningMemberQuery = isWinningAny && !!targetMemberId;
             const isWinningQuery = isWinningAny && !targetMemberId;
 
@@ -19071,6 +19135,13 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               // 3. Check sender permissions (Authorized roles: superadmin, admin, dealer, manager)
               const isAuthorized = isStaffSender || isManagerSender;
 
+              // In member groups (!is_admin_group), block admin/manager from dumping all-member winners
+              // unless they explicitly target a specific member [id] (e.g. /โพยถูก 10028 or /โพยถูก 10028 01-12-69)
+              if (isAuthorized && !isPrivateChat && !groupLink?.is_admin_group && !isWinningBillsCommandAllowedInMemberGroup(rawWinArg)) {
+                await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+                continue;
+              }
+
               // Non-admin trying to query another member's winning slips
               if (isWinningMemberQuery && targetMemberId && !isAuthorized) {
                 await sendLineReply(replyToken, `❌ คำสั่งดูโพยถูกของสมาชิกเฉพาะเจาะจง ใช้ได้เฉพาะแอดมิน/เจ้ามือ/ผู้จัดการ เท่านั้นค่ะ\n💡 หากต้องการดูโพยถูกของตัวเอง พิมพ์ /โพย ถูก`);
@@ -19088,27 +19159,65 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   targetQuery = targetQuery.eq('member_code', targetMemberId);
                 }
                 const { data: foundProfile } = await targetQuery.maybeSingle();
-                if (!foundProfile) {
-                  await sendLineReply(replyToken, `❌ ไม่พบสมาชิกที่มีรหัส "${targetMemberId}" ในระบบค่ะ`);
+                if (foundProfile) {
+                  targetProfile = foundProfile;
+                } else if (!isUuid && listDealerId) {
+                  // Fallback to active membership name search when not matched by member_code
+                  const { data: dealerMemberships } = await supabase
+                    .from('user_dealer_memberships')
+                    .select('user_id, profiles:user_id (id, full_name, member_code)')
+                    .eq('dealer_id', listDealerId)
+                    .eq('status', 'active');
+                  const searchLower = targetMemberId.trim().toLowerCase();
+                  const nameMatches = (dealerMemberships || [])
+                    .map((m: any) => m.profiles)
+                    .filter((p: any) => p && (p.full_name || '').toLowerCase().includes(searchLower));
+                  if (nameMatches.length === 1) {
+                    targetProfile = nameMatches[0];
+                  } else if (nameMatches.length > 1) {
+                    const namesList = nameMatches.map((p: any) => `- คุณ ${p.full_name || 'ไม่ทราบชื่อ'} (รหัส: ${p.member_code || '-'})`).join('\n');
+                    await sendLineReply(replyToken, `⚠️ พบสมาชิกมากกว่า 1 คนที่ตรงกับ "${targetMemberId}":\n${namesList}\nกรุณาระบุรหัสสมาชิกแทนค่ะ`);
+                    continue;
+                  }
+                }
+                if (!targetProfile) {
+                  await sendLineReply(replyToken, `❌ ไม่พบสมาชิกที่มีรหัสหรือชื่อ "${targetMemberId}" ในระบบค่ะ`);
                   continue;
                 }
-                targetProfile = foundProfile;
               }
 
-              // 4. Find the latest announced round (is_result_announced = true)
-              const { data: targetRounds } = await supabase
-                .from('lottery_rounds')
-                .select('*')
-                .eq('dealer_id', listDealerId)
-                .eq('lottery_type', listLotteryType)
-                .eq('is_result_announced', true)
-                .order('close_time', { ascending: false })
-                .limit(1);
+              // 4. Find the target announced round (by requested date if provided, else latest announced)
+              let activeRound: any = null;
+              if (requestedWinRoundDate) {
+                const { data: recentAnnouncedRounds } = await supabase
+                  .from('lottery_rounds')
+                  .select('*')
+                  .eq('dealer_id', listDealerId)
+                  .eq('lottery_type', listLotteryType)
+                  .eq('is_result_announced', true)
+                  .order('close_time', { ascending: false })
+                  .limit(100);
 
-              const activeRound = targetRounds?.[0];
-              if (!activeRound) {
-                await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่ประกาศผลรางวัลค่ะ`);
-                continue;
+                activeRound = findRoundByDate(recentAnnouncedRounds || [], requestedWinRoundDate);
+                if (!activeRound) {
+                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${listLotteryType.toUpperCase()} ที่ประกาศผลแล้วของวันที่ ${rawWinDateParam || requestedWinRoundDate}`);
+                  continue;
+                }
+              } else {
+                const { data: targetRounds } = await supabase
+                  .from('lottery_rounds')
+                  .select('*')
+                  .eq('dealer_id', listDealerId)
+                  .eq('lottery_type', listLotteryType)
+                  .eq('is_result_announced', true)
+                  .order('close_time', { ascending: false })
+                  .limit(1);
+
+                activeRound = targetRounds?.[0];
+                if (!activeRound) {
+                  await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่ประกาศผลรางวัลค่ะ`);
+                  continue;
+                }
               }
 
               // Determine user filter for query:
