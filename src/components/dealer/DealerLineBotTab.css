@@ -1,6 +1,254 @@
-/* DealerLineBotTab.css */
+/* DealerLineBotTab.css - Minimal, clean, mobile-first layout */
 
-/* Desktop / Mobile view toggle */
+.lb-root {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* Surface panel (replaces heavy .card padding & hover jump) */
+.lb-panel {
+    background: var(--bg-card, #1a1a2e);
+    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
+    border-radius: 12px;
+    padding: 1.15rem 1.25rem;
+    box-sizing: border-box;
+}
+
+[data-theme="light"] .lb-panel,
+html.theme-light .lb-panel {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.1);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+
+/* Top compact strip: Member code + quick bind button */
+.lb-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.lb-dealer-code-group {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.lb-label-muted {
+    font-size: 0.78rem;
+    color: var(--color-text-muted, #94a3b8);
+}
+
+.lb-code-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: rgba(212, 175, 55, 0.1);
+    border: 1px solid rgba(212, 175, 55, 0.28);
+    border-radius: 8px;
+    padding: 0.25rem 0.6rem;
+}
+
+.lb-code-chip code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--color-primary, #d4af37);
+    letter-spacing: 0.04em;
+}
+
+.lb-top-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+/* Pending bind banner (inline compact) */
+.lb-pending-banner {
+    margin-top: 0.75rem;
+    padding: 0.65rem 0.85rem;
+    background: rgba(212, 175, 55, 0.08);
+    border: 1px dashed rgba(212, 175, 55, 0.45);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.lb-pending-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.lb-pending-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--color-primary, #d4af37);
+    background: rgba(0, 0, 0, 0.2);
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+}
+
+[data-theme="light"] .lb-pending-code,
+html.theme-light .lb-pending-code {
+    background: rgba(212, 175, 55, 0.14);
+}
+
+/* Segmented navigation tabs */
+.lb-subtabs {
+    display: flex;
+    gap: 0.35rem;
+    padding: 0.3rem;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
+    border-radius: 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.lb-subtabs::-webkit-scrollbar {
+    display: none;
+}
+
+[data-theme="light"] .lb-subtabs,
+html.theme-light .lb-subtabs {
+    background: #f1f5f9;
+    border-color: rgba(15, 23, 42, 0.08);
+}
+
+.lb-subtab-btn {
+    flex: 1 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 38px;
+    padding: 0.45rem 0.85rem;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-text-muted, #94a3b8);
+    font-size: 0.84rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.lb-subtab-btn:hover {
+    color: var(--color-text, #ffffff);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="light"] .lb-subtab-btn:hover,
+html.theme-light .lb-subtab-btn:hover {
+    color: #0f172a;
+    background: rgba(15, 23, 42, 0.05);
+}
+
+.lb-subtab-btn.active {
+    background: var(--color-primary, #d4af37);
+    color: #111827;
+    font-weight: 600;
+}
+
+.lb-subtab-count {
+    font-size: 0.72rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.18);
+    color: inherit;
+    font-weight: 600;
+}
+
+.lb-subtab-btn.active .lb-subtab-count {
+    background: rgba(0, 0, 0, 0.16);
+}
+
+/* Section header */
+.lb-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.85rem;
+}
+
+.lb-section-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.lb-section-sub {
+    margin: 0.15rem 0 0 0;
+    font-size: 0.78rem;
+    color: var(--color-text-muted, #94a3b8);
+}
+
+/* Filter Bar */
+.line-groups-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin-bottom: 0.9rem;
+}
+
+.line-groups-search-wrapper {
+    position: relative;
+    flex: 1 1 200px;
+    display: flex;
+    align-items: center;
+}
+
+.line-groups-search-input {
+    width: 100%;
+    padding: 0.48rem 2.1rem 0.48rem 0.75rem;
+    font-size: 0.84rem;
+    border-radius: 8px;
+    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.14));
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--color-text, #ffffff);
+    outline: none;
+    transition: border-color 0.2s;
+    box-sizing: border-box;
+}
+
+[data-theme="light"] .line-groups-search-input,
+html.theme-light .line-groups-search-input {
+    background: #f8fafc;
+    color: #0f172a;
+    border-color: rgba(15, 23, 42, 0.15);
+}
+
+.line-groups-search-input:focus {
+    border-color: var(--color-primary, #d4af37);
+}
+
+.line-groups-type-filter {
+    flex: 0 1 155px;
+    min-width: 130px;
+}
+
+/* Desktop vs Mobile visibility */
 .line-groups-table-desktop {
     display: block;
 }
@@ -9,125 +257,200 @@
     display: none;
 }
 
-@media (max-width: 768px) {
-    .line-groups-table-desktop {
-        display: none !important;
-    }
-
-    .line-groups-cards-mobile {
-        display: flex !important;
-        flex-direction: column;
-        gap: 0.85rem;
-    }
+/* Desktop Table styling */
+.lb-table-wrap {
+    overflow-x: auto;
 }
 
-/* Filter Bar */
-.line-groups-filter-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    align-items: center;
-    margin-bottom: 1.25rem;
-}
-
-.line-groups-search-wrapper {
-    position: relative;
-    flex: 1 1 240px;
-    display: flex;
-    align-items: center;
-}
-
-.line-groups-search-input {
+.lb-table {
     width: 100%;
-    padding: 0.5rem 2.25rem 0.5rem 0.85rem;
-    font-size: 0.85rem;
-    border-radius: var(--radius-md, 8px);
-    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.15));
-    background: var(--color-surface, #1e1e38);
-    color: var(--color-text, #ffffff);
-    outline: none;
-    transition: border-color 0.2s;
-    box-sizing: border-box;
+    border-collapse: collapse;
+    font-size: 0.84rem;
 }
 
-.line-groups-search-input:focus {
-    border-color: var(--color-primary, #d4af37);
-}
-
-.line-groups-type-filter {
-    flex: 0 1 180px;
-    min-width: 140px;
-}
-
-@media (max-width: 480px) {
-    .line-groups-type-filter {
-        flex: 1 1 100%;
-    }
-}
-
-/* Staff Bet Controls (combobox & dropdown left-alignment) */
-.staff-bet-controls {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.45rem;
-    width: 190px;
-    max-width: 100%;
-    margin: 0 auto;
+.lb-table th {
     text-align: left;
-    box-sizing: border-box;
-}
-
-.staff-bet-controls.mobile {
-    width: 100%;
-    max-width: 100%;
-    min-width: unset;
-    margin: 0;
-}
-
-.staff-bet-controls .staff-bet-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 0;
-    padding: 0;
-    cursor: pointer;
-    user-select: none;
+    padding: 0.55rem 0.65rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--color-text-muted, #94a3b8);
+    border-bottom: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
     white-space: nowrap;
 }
 
-.staff-bet-controls .staff-bet-checkbox {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    padding: 0;
-    cursor: pointer;
-    flex-shrink: 0;
+.lb-table td {
+    padding: 0.65rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    vertical-align: middle;
 }
 
-.staff-bet-controls .staff-bet-select {
+[data-theme="light"] .lb-table td,
+html.theme-light .lb-table td {
+    border-bottom-color: rgba(15, 23, 42, 0.06);
+}
+
+/* Compact toggle chips grid (replaces heavy vertical checkbox stacks) */
+.lb-toggle-grid {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: 0.3rem;
+    align-items: center;
+}
+
+.lb-toggle-grid.mobile {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+    width: 100%;
+}
+
+/* Inline toggle grid for manager role / permission radios & checkboxes */
+.lb-toggle-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    align-items: center;
+}
+
+.lb-toggle-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.55rem;
+    min-height: 30px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.12));
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 0.76rem;
+    font-weight: 500;
+    color: var(--color-text-muted, #94a3b8);
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s ease;
+    box-sizing: border-box;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+[data-theme="light"] .lb-toggle-pill,
+html.theme-light .lb-toggle-pill {
+    background: #f8fafc;
+    border-color: rgba(15, 23, 42, 0.12);
+    color: #475569;
+}
+
+.lb-toggle-pill input {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.lb-toggle-pill.active-danger {
+    background: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #f87171;
+    font-weight: 600;
+}
+
+.lb-toggle-pill.active-warning {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #fbbf24;
+    font-weight: 600;
+}
+
+.lb-toggle-pill.active-info {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.4);
+    color: #38bdf8;
+    font-weight: 600;
+}
+
+.lb-toggle-pill.active-success {
+    background: rgba(34, 197, 94, 0.12);
+    border-color: rgba(34, 197, 94, 0.35);
+    color: #4ade80;
+    font-weight: 600;
+}
+
+[data-theme="light"] .lb-toggle-pill.active-danger,
+html.theme-light .lb-toggle-pill.active-danger {
+    color: #dc2626;
+}
+
+[data-theme="light"] .lb-toggle-pill.active-warning,
+html.theme-light .lb-toggle-pill.active-warning {
+    color: #b45309;
+}
+
+[data-theme="light"] .lb-toggle-pill.active-info,
+html.theme-light .lb-toggle-pill.active-info {
+    color: #0284c7;
+}
+
+[data-theme="light"] .lb-toggle-pill.active-success,
+html.theme-light .lb-toggle-pill.active-success {
+    color: #15803d;
+}
+
+.lb-staff-select {
+    margin-top: 0.4rem;
     width: 100%;
     padding: 0.35rem 0.5rem;
-    font-size: 0.82rem;
-    margin: 0.15rem 0 0 0;
+    font-size: 0.8rem;
+}
+
+/* Group badges */
+.lb-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 5px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.lb-badge-admin {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.lb-badge-open {
+    color: #22c55e;
+    background: rgba(34, 197, 94, 0.12);
+}
+
+.lb-badge-closed {
+    color: #ef4444;
+    background: rgba(239, 68, 68, 0.12);
+}
+
+/* Mobile Card Styling - spacious edge-to-edge */
+.line-group-mobile-card {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.09));
+    border-radius: 10px;
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
     box-sizing: border-box;
 }
 
-/* Mobile Card Styling */
-.line-group-mobile-card {
-    background: var(--color-surface, #1a1a2e);
-    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
-    border-radius: var(--radius-lg, 12px);
-    padding: 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    transition: border-color 0.2s, box-shadow 0.2s;
+[data-theme="light"] .line-group-mobile-card,
+html.theme-light .line-group-mobile-card {
+    background: #f8fafc;
+    border-color: rgba(15, 23, 42, 0.1);
 }
 
 .line-group-mobile-card.expanded {
-    border-color: rgba(212, 175, 55, 0.4);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    border-color: rgba(212, 175, 55, 0.45);
 }
 
 .line-group-mobile-header {
@@ -138,42 +461,24 @@
 }
 
 .line-group-mobile-title {
-    font-weight: 700;
-    font-size: 1rem;
+    font-weight: 600;
+    font-size: 0.94rem;
     color: var(--color-primary, #d4af37);
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
     flex-wrap: wrap;
-}
-
-.line-group-mobile-member-pill {
-    font-size: 0.72rem;
-    color: var(--color-text-muted, #94a3b8);
-    background: rgba(255, 255, 255, 0.08);
-    padding: 0.15rem 0.45rem;
-    border-radius: 4px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-    user-select: none;
-    transition: background-color 0.2s;
-}
-
-.line-group-mobile-member-pill:hover {
-    background: rgba(255, 255, 255, 0.15);
 }
 
 .line-group-mobile-id {
     display: flex;
     align-items: center;
     gap: 0.35rem;
-    margin-top: 0.25rem;
+    margin-top: 0.15rem;
 }
 
 .line-group-mobile-id code {
-    font-size: 0.75rem;
+    font-size: 0.7rem;
     color: var(--color-text-muted, #94a3b8);
     word-break: break-all;
 }
@@ -181,50 +486,252 @@
 .line-group-mobile-actions {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
     flex-shrink: 0;
 }
 
-.line-group-mobile-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.55rem 0.75rem;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 8px;
+/* Compact 2-column selects on mobile */
+.lb-mobile-selects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
 }
 
-.line-group-mobile-row label {
-    font-size: 0.85rem;
-    color: var(--color-text-muted, #94a3b8);
-    margin: 0;
-    flex-shrink: 0;
-}
-
-.line-group-mobile-section {
-    padding: 0.75rem;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 8px;
+.lb-mobile-field {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.2rem;
 }
 
-.line-group-mobile-section-title {
-    font-size: 0.8rem;
-    font-weight: 600;
+.lb-mobile-field label {
+    font-size: 0.7rem;
     color: var(--color-text-muted, #94a3b8);
-    margin-bottom: 0.1rem;
+    font-weight: 500;
+}
+
+.lb-mobile-field select {
+    padding: 0.38rem 0.45rem;
+    font-size: 0.8rem;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.line-group-mobile-member-pill {
+    font-size: 0.72rem;
+    color: var(--color-text-muted, #94a3b8);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
+    padding: 0.25rem 0.55rem;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    user-select: none;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .line-group-mobile-expanded {
-    background: var(--color-background-dark, #121224);
+    background: rgba(0, 0, 0, 0.2);
     border-radius: 8px;
-    padding: 0.85rem;
-    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
-    margin-top: 0.25rem;
-    animation: fadeIn 0.25s ease-in-out;
+    padding: 0.65rem;
+    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
+}
+
+[data-theme="light"] .line-group-mobile-expanded,
+html.theme-light .line-group-mobile-expanded {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.08);
+}
+
+/* Group member compact rows (no horizontal table overflow on small screens) */
+.lb-member-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.lb-member-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    padding: 0.45rem 0.6rem;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 6px;
+    font-size: 0.8rem;
+}
+
+[data-theme="light"] .lb-member-row,
+html.theme-light .lb-member-row {
+    background: #f1f5f9;
+}
+
+/* Form grid for SlipOK / Manager */
+.lb-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 0.85rem;
+}
+
+.lb-field-label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+}
+
+.lb-field-hint {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--color-text-muted, #94a3b8);
+    margin-top: 0.22rem;
+}
+
+/* Native accessible details/summary collapsible */
+.lb-details {
+    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.09));
+    border-radius: 10px;
+    padding: 0.65rem 0.85rem;
+    background: rgba(255, 255, 255, 0.02);
+}
+
+[data-theme="light"] .lb-details,
+html.theme-light .lb-details {
+    background: #f8fafc;
+    border-color: rgba(15, 23, 42, 0.1);
+}
+
+.lb-details > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--color-primary, #d4af37);
+    user-select: none;
+}
+
+.lb-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.lb-details[open] > summary {
+    margin-bottom: 0.75rem;
+}
+
+/* Command card list (mobile) & category pills */
+.lb-cat-pills {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+
+.lb-cat-pill {
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.12));
+    background: transparent;
+    color: var(--color-text-muted, #94a3b8);
+    font-size: 0.76rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.lb-cat-pill.active {
+    background: rgba(212, 175, 55, 0.16);
+    border-color: rgba(212, 175, 55, 0.45);
+    color: var(--color-primary, #d4af37);
+    font-weight: 600;
+}
+
+.lb-cmd-cards {
+    display: none;
+}
+
+.lb-cmd-card {
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.02);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.lb-cmd-card code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--color-primary, #d4af37);
+    word-break: break-word;
+}
+
+.lb-cmd-perms {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.74rem;
+    color: var(--color-text-muted, #94a3b8);
+    margin-top: 0.15rem;
+}
+
+/* Responsive Overrides (use spacious cards below 960px, maximize mobile screen width) */
+@media (max-width: 960px) {
+    .line-groups-table-desktop {
+        display: none !important;
+    }
+
+    .line-groups-cards-mobile,
+    .lb-cmd-cards {
+        display: flex !important;
+        flex-direction: column;
+        gap: 0.65rem;
+    }
+}
+
+@media (max-width: 768px) {
+    .lb-panel {
+        padding: 0.8rem 0.7rem;
+        border-radius: 10px;
+    }
+
+    .lb-root {
+        gap: 0.65rem;
+        padding-bottom: 5rem;
+    }
+
+    .line-groups-type-filter {
+        flex: 1 1 calc(50% - 0.25rem);
+        min-width: 120px;
+    }
+
+    .lb-form-grid {
+        grid-template-columns: 1fr;
+        gap: 0.65rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .lb-panel {
+        padding: 0.7rem 0.55rem;
+    }
+
+    .line-group-mobile-card {
+        padding: 0.65rem 0.55rem;
+    }
+
+    .lb-subtab-btn {
+        padding: 0.4rem 0.65rem;
+        font-size: 0.8rem;
+    }
 }
