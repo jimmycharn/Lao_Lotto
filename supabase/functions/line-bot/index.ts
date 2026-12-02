@@ -11937,16 +11937,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   continue;
                 }
 
-                // If editing, reset previous winners first
-                if (isEditing) {
-                  await supabase
-                    .from('submissions')
-                    .update({ is_winner: false, prize_amount: 0 })
-                    .eq('round_id', activeRound.id)
-                    .eq('is_deleted', false);
-                }
-
-                // Calculate winners
+                // Calculate winners atomically (calculate_round_winners resets & recalculates inside one transaction)
                 const { error: rpcErr } = await supabase
                   .rpc('calculate_round_winners', { p_round_id: activeRound.id });
 

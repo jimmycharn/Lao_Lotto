@@ -651,14 +651,28 @@ export default function RoundAccordionItem({
         // fetchSummaryData called
         setSummaryData(prev => ({ ...prev, loading: true }))
         try {
-            const { data: submissionsData, error: submissionsError } = await fetchAllRows(
-                (from, to) => supabase
-                    .from('submissions')
-                    .select('*, profiles:user_id(id, full_name, email)')
-                    .eq('round_id', round.id)
-                    .order('created_at', { ascending: false })
-                    .range(from, to)
-            )
+            const [submissionsRes, numLimitsRes] = await Promise.all([
+                fetchAllRows(
+                    (from, to) => supabase
+                        .from('submissions')
+                        .select('*, profiles:user_id(id, full_name, email)')
+                        .eq('round_id', round.id)
+                        .order('created_at', { ascending: false })
+                        .range(from, to)
+                ),
+                fetchAllRows(
+                    (from, to) => supabase
+                        .from('number_limits')
+                        .select('*')
+                        .eq('round_id', round.id)
+                        .order('created_at', { ascending: false })
+                        .range(from, to)
+                )
+            ])
+            const submissionsData = submissionsRes.data
+            if (numLimitsRes.data) {
+                setInlineNumberLimits(numLimitsRes.data)
+            }
             
             const userIds = [...new Set((submissionsData || []).map(s => s.user_id))]
             const settingsMap = {}

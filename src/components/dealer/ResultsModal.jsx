@@ -131,20 +131,13 @@ export default function ResultsModal({ round, onClose }) {
 
             if (roundError) throw roundError
 
-            if (isEditing) {
-                await supabase
-                    .from('submissions')
-                    .update({ is_winner: false, prize_amount: 0 })
-                    .eq('round_id', round.id)
-                    .eq('is_deleted', false)
-            }
-
             let winCount = 0
-            try {
-                const { data } = await supabase.rpc('calculate_round_winners', { p_round_id: round.id })
+            const { data, error: rpcError } = await supabase.rpc('calculate_round_winners', { p_round_id: round.id })
+            if (rpcError) {
+                console.error('Error running calculate_round_winners:', rpcError)
+                toast.warning('บันทึกผลรางวัลแล้ว แต่คำนวณผู้ถูกรางวัลไม่สำเร็จ กรุณาลองกดบันทึกผลอีกครั้ง')
+            } else {
                 winCount = data || 0
-            } catch (rpcError) {
-                console.warn('RPC function not available:', rpcError)
             }
 
             // Check dealer's billing model to decide credit deduction method
