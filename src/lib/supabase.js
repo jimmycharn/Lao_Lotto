@@ -63,17 +63,58 @@ export function hasRole(userRole, requiredRole) {
  * @param {number} pageSize - Number of rows per page (default 1000, max allowed by Supabase)
  * @returns {Promise<{data: Array, error: any}>}
  */
-export async function fetchAllRows(queryBuilder, pageSize = 1000) {
-  let allData = []
-  let from = 0
+export async function fetchAllRows(queryBuilder, pageSize = 1000, concurrency = 4) {
+  const executePage = (from, to) =>
+    typeof queryBuilder === 'function'
+      ? queryBuilder(from, to)
+      : (typeof queryBuilder?.range === 'function' ? queryBuilder.range(from, to) : queryBuilder)
+
+  const firstRes = await executePage(0, pageSize - 1)
+  if (firstRes.error) {
+    return { data: null, error: firstRes.error }
+  }
+
+  const firstData = firstRes.data || []
+  let allData = [...firstData]
+
+  if (firstData.length < pageSize) {
+    return { data: allData, error: null }
+  }
+
+  if (typeof firstRes.count === 'number') {
+    if (firstRes.count <= pageSize) {
+      return { data: allData, error: null }
+    }
+    const totalPages = Math.ceil(firstRes.count / pageSize)
+    const remainingRanges = []
+    for (let pageIdx = 1; pageIdx < totalPages; pageIdx++) {
+      const from = pageIdx * pageSize
+      const to = from + pageSize - 1
+      remainingRanges.push([from, to])
+    }
+
+    for (let i = 0; i < remainingRanges.length; i += concurrency) {
+      const batch = remainingRanges.slice(i, i + concurrency)
+      const results = await Promise.all(batch.map(([from, to]) => executePage(from, to)))
+      for (const res of results) {
+        if (res.error) {
+          return { data: allData.length > 0 ? allData : null, error: res.error }
+        }
+        if (res.data && res.data.length > 0) {
+          allData = allData.concat(res.data)
+        }
+      }
+    }
+
+    return { data: allData, error: null }
+  }
+
+  let from = pageSize
   let hasMore = true
 
   while (hasMore) {
     const to = from + pageSize - 1
-    const query = typeof queryBuilder === 'function'
-      ? queryBuilder(from, to)
-      : (typeof queryBuilder?.range === 'function' ? queryBuilder.range(from, to) : queryBuilder)
-    const { data, error } = await query
+    const { data, error } = await executePage(from, to)
 
     if (error) {
       return { data: allData.length > 0 ? allData : null, error }

@@ -178,13 +178,23 @@ export default function RoundAccordionItem({
     roundPendingData, // Direct pending credit data from parent (avoids stale DB fetch)
     isExpanded: isExpandedProp, // Controlled expanded state from parent
     onToggle, // Callback to toggle expanded state
-    onRoundUpdate // Optional callback when round is updated
+    onRoundUpdate, // Optional callback when round is updated
+    upstreamDealersProp, // Pre-fetched upstream dealers from parent (avoids N*2 duplicate fetches)
+    cachedHeaderSummary, // Pre-cached header summary from parent across tab switches
+    onHeaderSummaryLoaded, // Callback to store header summary in parent cache
+    cachedUpstreamSummary, // Pre-cached upstream summary from parent across tab switches
+    onUpstreamSummaryLoaded // Callback to store upstream summary in parent cache
 }) {
     const { toast } = useToast()
     // Use controlled state if provided, otherwise use internal state
     const [internalExpanded, setInternalExpanded] = useState(false)
     const isExpanded = isExpandedProp !== undefined ? isExpandedProp : internalExpanded
     const setIsExpanded = onToggle || setInternalExpanded
+    const [headerSummary, setHeaderSummary] = useState(() => (
+        cachedHeaderSummary
+            ? { ...cachedHeaderSummary, loading: false, loaded: true }
+            : { loading: false, loaded: false, totalRows: 0, activeCount: 0, totalBet: 0, totalCommission: 0, totalWin: 0 }
+    ))
     const [summaryData, setSummaryData] = useState({ loading: false, submissions: [], userSettings: {} })
     const [allMemberSettings, setAllMemberSettings] = useState({}) // { userId: { lottery_settings: {...} } }
 
@@ -341,7 +351,11 @@ export default function RoundAccordionItem({
     // Summary tab for results: 'incoming' = รับเข้า, 'outgoing' = ตีออก
     const [summaryTab, setSummaryTab] = useState('incoming')
     // Upstream summaries data (for outgoing tab)
-    const [upstreamSummaries, setUpstreamSummaries] = useState({ loading: false, dealers: [] })
+    const [upstreamSummaries, setUpstreamSummaries] = useState(() => (
+        cachedUpstreamSummary
+            ? { ...cachedUpstreamSummary, loading: false }
+            : { loading: false, dealers: [] }
+    ))
 
     const isAnnounced = round.is_result_announced === true || round.status === 'announced'
     const isClosed = round.status === 'closed' || (round.status !== 'announced' && !round.is_result_announced && new Date() > new Date(round.close_time))
@@ -465,10 +479,12 @@ export default function RoundAccordionItem({
     }
 
 
-    // Fetch summary data on mount or when results change
+    // Fetch fast header summary on mount or when results change; defer full rows until expanded
     useEffect(() => {
-        // Always fetch summary data to show stats in header
-        fetchSummaryData()
+        fetchHeaderSummary()
+        if (summaryData.submissions.length > 0 || (isExpanded && closedRoundTab === 'results')) {
+            fetchSummaryData()
+        }
     }, [round.id, round.is_result_announced, JSON.stringify(round.winning_numbers)])
 
     // Fetch all member settings (for blocked lottery types)
@@ -520,12 +536,16 @@ export default function RoundAccordionItem({
     // Members that the dealer is allowed to key bets for (used in write modal dropdown & button visibility)
     const keyableMembers = allowedMembers.filter(canDealerKeyForMember)
 
-    // Fetch upstream dealers on mount
+    // Use pre-fetched upstream dealers from parent when provided; only fetch locally if absent
     useEffect(() => {
+        if (upstreamDealersProp !== undefined) {
+            setUpstreamDealers(upstreamDealersProp)
+            return
+        }
         if (user?.id) {
             fetchUpstreamDealers()
         }
-    }, [user?.id])
+    }, [user?.id, upstreamDealersProp])
 
     // Fetch upstream summaries for closed/announced rounds (needed for header stats and outgoing tab)
     useEffect(() => {
@@ -647,6 +667,36 @@ export default function RoundAccordionItem({
         }
     }, [round.is_result_announced, JSON.stringify(round.winning_numbers)])
 
+    async function fetchHeaderSummary() {
+        if (!round?.id) return
+        setHeaderSummary(prev => (prev.loaded ? prev : { ...prev, loading: true }))
+        try {
+            const { data, error } = await supabase.rpc('get_round_header_summary', {
+                p_round_id: round.id
+            })
+            if (error || !data) {
+                throw error || new Error('Empty header summary')
+            }
+            const nextStats = {
+                loading: false,
+                loaded: true,
+                totalRows: Number(data.total_rows || 0),
+                activeCount: Number(data.active_count || 0),
+                totalBet: Number(data.total_bet || 0),
+                totalCommission: Number(data.total_commission || 0),
+                totalWin: Number(data.total_win || 0)
+            }
+            setHeaderSummary(nextStats)
+            if (onHeaderSummaryLoaded) {
+                onHeaderSummaryLoaded(round.id, nextStats)
+            }
+        } catch (err) {
+            console.warn('Fast header summary RPC unavailable, falling back to full fetch:', err)
+            setHeaderSummary(prev => ({ ...prev, loading: false }))
+            fetchSummaryData()
+        }
+    }
+
     async function fetchSummaryData() {
         // fetchSummaryData called
         setSummaryData(prev => ({ ...prev, loading: true }))
@@ -655,7 +705,7 @@ export default function RoundAccordionItem({
                 fetchAllRows(
                     (from, to) => supabase
                         .from('submissions')
-                        .select('*, profiles:user_id(id, full_name, email)')
+                        .select('*, profiles:user_id(id, full_name, email)', { count: 'exact' })
                         .eq('round_id', round.id)
                         .order('created_at', { ascending: false })
                         .range(from, to)
@@ -663,7 +713,7 @@ export default function RoundAccordionItem({
                 fetchAllRows(
                     (from, to) => supabase
                         .from('number_limits')
-                        .select('*')
+                        .select('*', { count: 'exact' })
                         .eq('round_id', round.id)
                         .order('created_at', { ascending: false })
                         .range(from, to)
@@ -726,8 +776,8 @@ export default function RoundAccordionItem({
 
     // Fetch summaries from upstream dealers we transferred bets to (both linked and non-linked/external)
     async function fetchUpstreamSummaries() {
-        // fetchUpstreamSummaries called
-        setUpstreamSummaries(prev => ({ ...prev, loading: true }))
+        // Only show loading spinner if we do not already have cached upstream dealers
+        setUpstreamSummaries(prev => (prev.dealers.length > 0 ? prev : { ...prev, loading: true }))
         try {
             // Get ALL transfers from this round (linked + non-linked/external)
             const { data: transfers, error: transferError } = await supabase
@@ -738,7 +788,9 @@ export default function RoundAccordionItem({
             // transfers fetched
             if (transferError) throw transferError
             if (!transfers || transfers.length === 0) {
-                setUpstreamSummaries({ loading: false, dealers: [] })
+                const emptySummary = { loading: false, dealers: [] }
+                setUpstreamSummaries(emptySummary)
+                if (onUpstreamSummaryLoaded) onUpstreamSummaryLoaded(round.id, emptySummary)
                 return
             }
 
@@ -786,9 +838,9 @@ export default function RoundAccordionItem({
                 return mapped
             }
 
-            // For each group, fetch details
+            // For each group, fetch details in parallel
             const groupKeys = Object.keys(dealerTransfers)
-            for (const groupKey of groupKeys) {
+            await Promise.all(groupKeys.map(async (groupKey) => {
                 const dealer = dealerTransfers[groupKey]
                 
                 // For linked transfers: fetch upstream round info and win data
@@ -995,12 +1047,14 @@ export default function RoundAccordionItem({
                         dealer.isAnnounced = false
                     }
                 }
-            }
+            }))
 
-            setUpstreamSummaries({ loading: false, dealers: Object.values(dealerTransfers) })
+            const finalSummary = { loading: false, dealers: Object.values(dealerTransfers) }
+            setUpstreamSummaries(finalSummary)
+            if (onUpstreamSummaryLoaded) onUpstreamSummaryLoaded(round.id, finalSummary)
         } catch (error) {
             console.error('Error fetching upstream summaries:', error)
-            setUpstreamSummaries({ loading: false, dealers: [] })
+            setUpstreamSummaries(prev => ({ loading: false, dealers: prev.dealers || [] }))
         }
     }
 
@@ -1020,7 +1074,7 @@ export default function RoundAccordionItem({
                 fetchAllRows(
                     (from, to) => supabase
                         .from('submissions')
-                        .select(`*, profiles:user_id (full_name, email)`)
+                        .select(`*, profiles:user_id (full_name, email)`, { count: 'exact' })
                         .eq('round_id', round.id)
                         .order('created_at', { ascending: false })
                         .range(from, to)
@@ -2705,7 +2759,8 @@ export default function RoundAccordionItem({
 
             toast.success(`ยกเลิกใบโพย ${billItems.length} รายการสำเร็จ`)
             await fetchInlineSubmissions(true)
-            fetchSummaryData()
+            fetchHeaderSummary()
+            if (summaryData.submissions.length > 0) fetchSummaryData()
             if (onCreditUpdate) onCreditUpdate()
             if (onSyncRoundToHistory && (round.is_result_announced || round.status === 'announced')) {
                 onSyncRoundToHistory(round.id, true)
@@ -2731,7 +2786,8 @@ export default function RoundAccordionItem({
 
             toast.success(`ลบใบโพย ${billItems.length} รายการออกจากฐานข้อมูลสำเร็จ`)
             await fetchInlineSubmissions(true)
-            fetchSummaryData()
+            fetchHeaderSummary()
+            if (summaryData.submissions.length > 0) fetchSummaryData()
             if (onCreditUpdate) onCreditUpdate()
             if (onSyncRoundToHistory && (round.is_result_announced || round.status === 'announced')) {
                 onSyncRoundToHistory(round.id, true)
@@ -2767,7 +2823,8 @@ export default function RoundAccordionItem({
 
                 toast.success(`ลบใบโพย ${billItems.length} รายการออกจากฐานข้อมูลสำเร็จ`)
                 await fetchInlineSubmissions(true)
-                fetchSummaryData()
+                fetchHeaderSummary()
+                if (summaryData.submissions.length > 0) fetchSummaryData()
                 if (onCreditUpdate) onCreditUpdate()
                 if (onSyncRoundToHistory && (round.is_result_announced || round.status === 'announced')) {
                     onSyncRoundToHistory(round.id, true)
@@ -3298,13 +3355,20 @@ export default function RoundAccordionItem({
     // Debug: log userSummaries
     // userSummaries ready
 
-    // Incoming (รับเข้า) totals
-    const grandTotalBet = userSummaries.reduce((sum, u) => sum + u.totalBet, 0)
-    const grandTotalWin = userSummaries.reduce((sum, u) => sum + u.totalWin, 0)
-    const grandTotalCommission = userSummaries.reduce((sum, u) => sum + u.totalCommission, 0)
-    const roundedGrandTotalBet = Math.round(grandTotalBet)
-    const roundedGrandTotalCommission = Math.round(grandTotalCommission)
-    const roundedGrandTotalWin = Math.round(grandTotalWin)
+    // Incoming (รับเข้า) totals: prefer full userSummaries when loaded, else fast SQL RPC headerSummary
+    const fullGrandTotalBet = userSummaries.reduce((sum, u) => sum + u.totalBet, 0)
+    const fullGrandTotalWin = userSummaries.reduce((sum, u) => sum + u.totalWin, 0)
+    const fullGrandTotalCommission = userSummaries.reduce((sum, u) => sum + u.totalCommission, 0)
+    const hasLoadedFullSummary = !summaryData.loading && summaryData.submissions.length > 0
+    const headerIncomingCount = hasLoadedFullSummary
+        ? summaryData.submissions.length
+        : (headerSummary.loaded ? headerSummary.totalRows : 0)
+    const isHeaderStatsLoading = hasLoadedFullSummary
+        ? false
+        : (headerSummary.loaded ? false : (headerSummary.loading || summaryData.loading))
+    const roundedGrandTotalBet = hasLoadedFullSummary ? Math.round(fullGrandTotalBet) : Math.round(headerSummary.totalBet || 0)
+    const roundedGrandTotalCommission = hasLoadedFullSummary ? Math.round(fullGrandTotalCommission) : Math.round(headerSummary.totalCommission || 0)
+    const roundedGrandTotalWin = hasLoadedFullSummary ? Math.round(fullGrandTotalWin) : Math.round(headerSummary.totalWin || 0)
     // Displayed profit matches displayed components: ยอดรวม - ค่าคอม - จ่าย = กำไร
     const dealerProfit = roundedGrandTotalBet - roundedGrandTotalCommission - roundedGrandTotalWin
 
@@ -3349,7 +3413,7 @@ export default function RoundAccordionItem({
                                             <button className="icon-btn-sm warning" onClick={(e) => { e.stopPropagation(); onShowNumberLimits(); }} title="ตั้งค่าเลขอั้น"><FiAlertTriangle /></button>
                                         </>
                                     )}
-                                    <button className="icon-btn-sm" onClick={(e) => { e.stopPropagation(); fetchSummaryData(); fetchInlineSubmissions(true); if (onCreditUpdate) onCreditUpdate(); }} title="รีเฟรชทั้งหมด"><FiRefreshCw /></button>
+                                    <button className="icon-btn-sm" onClick={(e) => { e.stopPropagation(); fetchHeaderSummary(); fetchUpstreamSummaries(); if (isExpanded) { fetchSummaryData(); fetchInlineSubmissions(true); } if (onCreditUpdate) onCreditUpdate(); }} title="รีเฟรชทั้งหมด"><FiRefreshCw /></button>
                                 </div>
                                 <svg className={`chevron ${isExpanded ? 'rotated' : ''}`} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                     <polyline points="6 9 12 15 18 9"></polyline>
@@ -3408,12 +3472,12 @@ export default function RoundAccordionItem({
                         </div>
                         
                         {/* Stats Section */}
-                        {!summaryData.loading && (
+                        {!isHeaderStatsLoading && (
                             <div className="closed-round-stats">
                                 {/* ยอดรับ Row */}
                                 <div className="stats-row incoming-stats">
                                     <div className="stats-section">
-                                        <span className="section-label">ยอดรับ {summaryData.submissions?.length || 0} รายการ</span>
+                                        <span className="section-label">ยอดรับ {headerIncomingCount} รายการ</span>
                                         <div className="stats-items">
                                             <span className="stat-box">
                                                 <span className="stat-label">ยอดรวม</span>
@@ -3477,7 +3541,7 @@ export default function RoundAccordionItem({
                                 </div>
                             </div>
                         )}
-                        {summaryData.loading && (
+                        {isHeaderStatsLoading && (
                             <div className="stats-loading">
                                 <div className="spinner-sm"></div>
                             </div>
@@ -3508,7 +3572,7 @@ export default function RoundAccordionItem({
                                     <button className="icon-btn" onClick={(e) => { e.stopPropagation(); onEditRound(); }} title="แก้ไขงวด"><FiEdit2 /></button>
                                     {round.status === 'open' && !isAnnounced && <button className="icon-btn warning" onClick={(e) => { e.stopPropagation(); onCloseRound(); }} title="ปิดงวด"><FiLock /></button>}
                                     <button className="icon-btn warning" onClick={(e) => { e.stopPropagation(); onShowNumberLimits(); }} title="ตั้งค่าเลขอั้น"><FiAlertTriangle /></button>
-                                    <button className="icon-btn" onClick={(e) => { e.stopPropagation(); fetchSummaryData(); fetchInlineSubmissions(true); if (onCreditUpdate) onCreditUpdate(); }} title="รีเฟรชทั้งหมด"><FiRefreshCw /></button>
+                                    <button className="icon-btn" onClick={(e) => { e.stopPropagation(); fetchHeaderSummary(); fetchUpstreamSummaries(); if (isExpanded) { fetchSummaryData(); fetchInlineSubmissions(true); } if (onCreditUpdate) onCreditUpdate(); }} title="รีเฟรชทั้งหมด"><FiRefreshCw /></button>
                                     <button
                                         className="icon-btn"
                                         onClick={(e) => { e.stopPropagation(); if (onEditInactiveMessage) onEditInactiveMessage(round); }}
@@ -3561,20 +3625,20 @@ export default function RoundAccordionItem({
                             </div>
                             
                             {/* Row 3: Stats - ยอดรับ/ยอดส่ง (แสดงเฉพาะเมื่อมีรายการ) */}
-                            {!summaryData.loading && ((summaryData.submissions?.length || 0) > 0 || outgoingTicketCount > 0) && (
+                            {!isHeaderStatsLoading && (headerIncomingCount > 0 || outgoingTicketCount > 0) && (
                                 <div className="open-round-stats">
                                     {/* ยอดรับ - only show if there are submissions */}
-                                    {(summaryData.submissions?.length || 0) > 0 && (
+                                    {headerIncomingCount > 0 && (
                                         <div className="stats-block incoming">
-                                            <div className="stats-block-header">ยอดรับ  {summaryData.submissions?.length || 0} รายการ</div>
+                                            <div className="stats-block-header">ยอดรับ  {headerIncomingCount} รายการ</div>
                                             <div className="stats-block-items">
                                                 <span className="stat-item">
                                                     <span className="stat-label">ยอดรวม</span>
-                                                    <span className="stat-value success">+{round.currency_symbol}{Math.round(grandTotalBet).toLocaleString()}</span>
+                                                    <span className="stat-value success">+{round.currency_symbol}{roundedGrandTotalBet.toLocaleString()}</span>
                                                 </span>
                                                 <span className="stat-item">
                                                     <span className="stat-label">ค่าคอม</span>
-                                                    <span className="stat-value danger">-{round.currency_symbol}{Math.round(grandTotalCommission).toLocaleString()}</span>
+                                                    <span className="stat-value danger">-{round.currency_symbol}{roundedGrandTotalCommission.toLocaleString()}</span>
                                                 </span>
                                                 <span className="stat-item">
                                                     <span className="stat-label">จ่าย</span>
@@ -3582,8 +3646,8 @@ export default function RoundAccordionItem({
                                                 </span>
                                                 <span className="stat-item">
                                                     <span className="stat-label">กำไร</span>
-                                                    <span className={`stat-value ${(grandTotalBet - grandTotalCommission) >= 0 ? 'success' : 'danger'}`}>
-                                                        {(grandTotalBet - grandTotalCommission) >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(Math.round(grandTotalBet - grandTotalCommission)).toLocaleString()}
+                                                    <span className={`stat-value ${(roundedGrandTotalBet - roundedGrandTotalCommission) >= 0 ? 'success' : 'danger'}`}>
+                                                        {(roundedGrandTotalBet - roundedGrandTotalCommission) >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(roundedGrandTotalBet - roundedGrandTotalCommission).toLocaleString()}
                                                     </span>
                                                 </span>
                                             </div>
@@ -3662,7 +3726,7 @@ export default function RoundAccordionItem({
                                 onClick={() => {
                                     setClosedRoundTab('results')
                                     // Fetch summary data when switching to results tab
-                                    if (isAnnounced && summaryData.submissions.length === 0 && !summaryData.loading) {
+                                    if (summaryData.submissions.length === 0 && !summaryData.loading) {
                                         fetchSummaryData()
                                     }
                                 }}
@@ -7579,7 +7643,8 @@ export default function RoundAccordionItem({
                     }}
                     onSuccess={() => {
                         fetchInlineSubmissions(true)
-                        fetchSummaryData()
+                        fetchHeaderSummary()
+                        if (summaryData.submissions.length > 0) fetchSummaryData()
                         if (onCreditUpdate) onCreditUpdate()
                         if (onSyncRoundToHistory && (round.is_result_announced || round.status === 'announced')) {
                             onSyncRoundToHistory(round.id, true)
@@ -7716,7 +7781,7 @@ export default function RoundAccordionItem({
                 user={user}
                 submissions={inlineSubmissions.filter(s => !s.is_deleted)}
                 transfers={inlineTransfers}
-                userSettingsMap={summaryData.userSettings}
+                userSettingsMap={Object.keys(summaryData.userSettings || {}).length > 0 ? summaryData.userSettings : allMemberSettings}
                 onApplyRecommendations={(recommendations) => {
                     const currentSetPrice = round?.set_prices?.['4_top'] || 120
                     const isSetBased = ['lao', 'hanoi'].includes(round.lottery_type)

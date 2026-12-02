@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, Fragment } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef, Fragment } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
@@ -388,6 +388,9 @@ export default function Dealer() {
     }, [settlementOverview, historyDetails])
     const [upstreamDealers, setUpstreamDealers] = useState([])
     const [loadingUpstream, setLoadingUpstream] = useState(false)
+    const roundHeaderSummaryCacheRef = useRef({})
+    const roundUpstreamSummaryCacheRef = useRef({})
+    const historyLastFetchedRef = useRef(0)
 
     const upstreamSettingsMap = useMemo(() => {
         const map = {}
@@ -465,7 +468,7 @@ export default function Dealer() {
                 const { data: subData } = await fetchAllRows(
                     (from, to) => supabase
                         .from('submissions')
-                        .select('id, user_id, amount, commission_amount, prize_amount, is_winner, bet_type, is_deleted')
+                        .select('id, user_id, amount, commission_amount, prize_amount, is_winner, bet_type, is_deleted', { count: 'exact' })
                         .eq('round_id', historyItem.round_id)
                         .eq('is_deleted', false)
                         .range(from, to)
@@ -2605,21 +2608,24 @@ export default function Dealer() {
     // Fetch round history for dealer (both archived round_history and active closed/announced rounds)
     async function fetchRoundHistory(isBackground = false) {
         if (!user?.id) return
-        if (!isBackground) setHistoryLoading(true)
+        const showSpinner = !isBackground && roundHistory.length === 0
+        if (showSpinner) setHistoryLoading(true)
         try {
-            // 1. Fetch all round history and settlement overview data in parallel with full pagination
+            // 1. Fetch all round history and settlement overview data in parallel with parallel pagination
+            const needFallbackUpstreamSettings = Object.keys(upstreamSettingsMap).length === 0
             const [
                 { data: dbHistoryList, error: rhErr },
                 { data: activeClosedRounds, error: acErr },
                 { data: dealerUserSettings, error: usErr },
                 { data: allUserHistories, error: uhErr },
                 { data: allMemberPayments, error: mpErr },
-                { data: allUpstreamPayments, error: upErr }
+                { data: allUpstreamPayments, error: upErr },
+                directUpstreamRes
             ] = await Promise.all([
                 fetchAllRows((from, to) =>
                     supabase
                         .from('round_history')
-                        .select('*')
+                        .select('*', { count: 'exact' })
                         .eq('dealer_id', user.id)
                         .order('created_at', { ascending: false })
                         .range(from, to)
@@ -2637,7 +2643,7 @@ export default function Dealer() {
                 fetchAllRows((from, to) =>
                     supabase
                         .from('user_round_history')
-                        .select('id, round_id, user_id, total_amount, total_commission, total_winnings, lottery_type, round_date, total_entries, open_time, close_time, lottery_name, winning_numbers')
+                        .select('id, round_id, user_id, total_amount, total_commission, total_winnings, lottery_type, round_date, total_entries, open_time, close_time, lottery_name, winning_numbers', { count: 'exact' })
                         .eq('dealer_id', user.id)
                         .order('created_at', { ascending: false })
                         .range(from, to)
@@ -2645,7 +2651,7 @@ export default function Dealer() {
                 fetchAllRows((from, to) =>
                     supabase
                         .from('member_round_payments')
-                        .select('id, round_id, user_id, amount, direction, payment_type, paid_at, notes, lottery_type, round_date')
+                        .select('id, round_id, user_id, amount, direction, payment_type, paid_at, notes, lottery_type, round_date', { count: 'exact' })
                         .eq('dealer_id', user.id)
                         .order('created_at', { ascending: false })
                         .range(from, to)
@@ -2653,11 +2659,17 @@ export default function Dealer() {
                 fetchAllRows((from, to) =>
                     supabase
                         .from('upstream_round_payments')
-                        .select('id, round_id, upstream_dealer_name, amount, direction, payment_type, paid_at, notes, lottery_type, round_date')
+                        .select('id, round_id, upstream_dealer_name, amount, direction, payment_type, paid_at, notes, lottery_type, round_date', { count: 'exact' })
                         .eq('dealer_id', user.id)
                         .order('created_at', { ascending: false })
                         .range(from, to)
-                )
+                ),
+                needFallbackUpstreamSettings
+                    ? supabase
+                        .from('dealer_upstream_connections')
+                        .select('*')
+                        .eq('dealer_id', user.id)
+                    : Promise.resolve({ data: null })
             ])
 
             if (rhErr) console.error('Error fetching round_history:', rhErr)
@@ -2681,53 +2693,55 @@ export default function Dealer() {
             }
 
             let activeUpstreamSettings = upstreamSettingsMap
-            if (Object.keys(activeUpstreamSettings).length === 0) {
-                const { data: directUpstream } = await supabase
-                    .from('dealer_upstream_connections')
-                    .select('*')
-                    .eq('dealer_id', user.id)
-                if (directUpstream && directUpstream.length > 0) {
-                    const fallbackMap = {}
-                    directUpstream.forEach(d => {
-                        if (d.lottery_settings) {
-                            if (d.upstream_name) {
-                                fallbackMap[d.upstream_name.trim()] = d.lottery_settings
-                                fallbackMap[d.upstream_name] = d.lottery_settings
-                            }
-                            if (d.upstream_dealer_id) fallbackMap[d.upstream_dealer_id] = d.lottery_settings
-                            if (d.id) fallbackMap[d.id] = d.lottery_settings
+            if (needFallbackUpstreamSettings && directUpstreamRes?.data?.length > 0) {
+                const fallbackMap = {}
+                directUpstreamRes.data.forEach(d => {
+                    if (d.lottery_settings) {
+                        if (d.upstream_name) {
+                            fallbackMap[d.upstream_name.trim()] = d.lottery_settings
+                            fallbackMap[d.upstream_name] = d.lottery_settings
                         }
-                    })
-                    activeUpstreamSettings = fallbackMap
-                }
+                        if (d.upstream_dealer_id) fallbackMap[d.upstream_dealer_id] = d.lottery_settings
+                        if (d.id) fallbackMap[d.id] = d.lottery_settings
+                    }
+                })
+                activeUpstreamSettings = fallbackMap
             }
 
             const activeHistoryItems = []
             const activeRoundUserHistories = []
             const activeRoundTransfers = []
 
-            if (activeClosedRounds && activeClosedRounds.length > 0) {
-                for (const round of activeClosedRounds) {
-                    // Critical domain rule: unannounced rounds cannot be displayed in history tab
-                    if (!round.is_result_announced && round.status !== 'announced') continue
-                    if (existingRoundIds.has(round.id) || existingUrhRoundIds.has(round.id)) continue
+            const pendingActiveRounds = (activeClosedRounds || []).filter(round => {
+                // Critical domain rule: unannounced rounds cannot be displayed in history tab
+                if (!round.is_result_announced && round.status !== 'announced') return false
+                if (existingRoundIds.has(round.id) || existingUrhRoundIds.has(round.id)) return false
+                return true
+            })
 
-                    // Fetch submissions for this active closed round
-                    const { data: submissions } = await fetchAllRows(
-                        (from, to) => supabase
-                            .from('submissions')
-                            .select('amount, commission_amount, prize_amount, is_winner, bet_type, numbers, is_deleted, user_id')
-                            .eq('round_id', round.id)
-                            .eq('is_deleted', false)
-                            .order('created_at', { ascending: false })
-                            .range(from, to)
-                    )
+            if (pendingActiveRounds.length > 0) {
+                const activeRoundResults = await Promise.all(
+                    pendingActiveRounds.map(async (round) => {
+                        const [{ data: submissions }, { data: transfers }] = await Promise.all([
+                            fetchAllRows(
+                                (from, to) => supabase
+                                    .from('submissions')
+                                    .select('amount, commission_amount, prize_amount, is_winner, bet_type, numbers, is_deleted, user_id', { count: 'exact' })
+                                    .eq('round_id', round.id)
+                                    .eq('is_deleted', false)
+                                    .order('created_at', { ascending: false })
+                                    .range(from, to)
+                            ),
+                            supabase
+                                .from('bet_transfers')
+                                .select('*, upstream_dealer:upstream_dealer_id(full_name)')
+                                .eq('round_id', round.id)
+                        ])
+                        return { round, submissions, transfers }
+                    })
+                )
 
-                    // Fetch transfers for this active closed round
-                    const { data: transfers } = await supabase
-                        .from('bet_transfers')
-                        .select('*, upstream_dealer:upstream_dealer_id(full_name)')
-                        .eq('round_id', round.id)
+                for (const { round, submissions, transfers } of activeRoundResults) {
 
                     if (transfers && transfers.length > 0) {
                         activeRoundTransfers.push(...transfers.map(t => {
@@ -2880,12 +2894,19 @@ export default function Dealer() {
             let fetchedTransfers = []
             if (allRoundIds.length > 0) {
                 const chunkSize = 50
+                const chunks = []
                 for (let i = 0; i < allRoundIds.length; i += chunkSize) {
-                    const chunk = allRoundIds.slice(i, i + chunkSize)
-                    const { data: chunkTransfers, error: transErr } = await supabase
-                        .from('bet_transfers')
-                        .select('*, upstream_dealer:upstream_dealer_id(full_name)')
-                        .in('round_id', chunk)
+                    chunks.push(allRoundIds.slice(i, i + chunkSize))
+                }
+                const chunkResults = await Promise.all(
+                    chunks.map(chunk =>
+                        supabase
+                            .from('bet_transfers')
+                            .select('*, upstream_dealer:upstream_dealer_id(full_name)')
+                            .in('round_id', chunk)
+                    )
+                )
+                for (const { data: chunkTransfers, error: transErr } of chunkResults) {
                     if (transErr) {
                         console.error('Error fetching bet_transfers for history overview:', transErr)
                     } else if (chunkTransfers) {
@@ -3012,10 +3033,11 @@ export default function Dealer() {
                 transfers: allTransfersCombined
             })
             return combinedHistory;
+        historyLastFetchedRef.current = Date.now()
         } catch (error) {
             console.error('Error fetching round history:', error)
         } finally {
-            if (!isBackground) setHistoryLoading(false)
+            if (showSpinner) setHistoryLoading(false)
         }
     }
     
@@ -4841,7 +4863,13 @@ export default function Dealer() {
                                     </button>
                                     <button
                                         className={`sub-tab-btn ${roundsTab === 'history' ? 'active' : ''}`}
-                                        onClick={() => { setRoundsTab('history'); fetchRoundHistory(); }}
+                                        onClick={() => {
+                                            setRoundsTab('history')
+                                            const hasCachedHistory = roundHistory.length > 0
+                                            if (!hasCachedHistory || (Date.now() - historyLastFetchedRef.current > 15000)) {
+                                                fetchRoundHistory(hasCachedHistory)
+                                            }
+                                        }}
                                     >
                                         ประวัติ
                                     </button>
@@ -6122,6 +6150,15 @@ export default function Dealer() {
                                                         setRounds(prev => prev.map(r => r.id === updatedRound.id ? updatedRound : r))
                                                         setSelectedRound(prev => prev?.id === updatedRound.id ? updatedRound : prev)
                                                     }}
+                                                    upstreamDealersProp={upstreamDealers}
+                                                    cachedHeaderSummary={roundHeaderSummaryCacheRef.current[round.id]}
+                                                    onHeaderSummaryLoaded={(id, stats) => {
+                                                        roundHeaderSummaryCacheRef.current[id] = stats
+                                                    }}
+                                                    cachedUpstreamSummary={roundUpstreamSummaryCacheRef.current[round.id]}
+                                                    onUpstreamSummaryLoaded={(id, data) => {
+                                                        roundUpstreamSummaryCacheRef.current[id] = data
+                                                    }}
                                                 />
                                             ))}
                                         </div>
@@ -7271,6 +7308,7 @@ export default function Dealer() {
                 <ResultsModal
                     round={selectedRound}
                     onClose={() => {
+                        delete roundHeaderSummaryCacheRef.current[selectedRound.id]
                         setShowResultsModal(false)
                         fetchData()
                     }}
@@ -7281,7 +7319,10 @@ export default function Dealer() {
             {showNumberLimitsModal && selectedRound && (
                 <NumberLimitsModal
                     round={selectedRound}
-                    onClose={() => setShowNumberLimitsModal(false)}
+                    onClose={() => {
+                        delete roundHeaderSummaryCacheRef.current[selectedRound.id]
+                        setShowNumberLimitsModal(false)
+                    }}
                 />
             )}
 
