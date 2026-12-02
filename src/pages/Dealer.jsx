@@ -70,6 +70,8 @@ import { getAvailableClosedLotteryTypes, filterClosedRounds } from '../utils/clo
 import ResultsModal from '../components/dealer/ResultsModal'
 import NumberLimitsModal from '../components/dealer/NumberLimitsModal'
 import SummaryModal from '../components/dealer/SummaryModal'
+import InactiveNoticeModal from '../components/dealer/InactiveNoticeModal'
+import { DEFAULT_INACTIVE_ROUND_MESSAGE } from '../utils/roundInactiveNotice'
 import RoundAccordionItem from '../components/dealer/RoundAccordionItem'
 import ChangePasswordModal from '../components/ChangePasswordModal'
 import DealerLineBotTab from '../components/dealer/DealerLineBotTab'
@@ -312,6 +314,7 @@ export default function Dealer() {
 
     const [showNumberLimitsModal, setShowNumberLimitsModal] = useState(false)
     const [showSummaryModal, setShowSummaryModal] = useState(false)
+    const [inactiveNoticeRound, setInactiveNoticeRound] = useState(null)
     const [saving, setSaving] = useState(false)
     const [expandedMemberId, setExpandedMemberId] = useState(null)
     const [expandedRoundId, setExpandedRoundId] = useState(null) // Only one round can be expanded at a time
@@ -4053,7 +4056,8 @@ export default function Dealer() {
                     currency_name: roundForm.currency_name,
                     set_prices: roundForm.set_prices,
                     notify_close_to_groups: roundForm.notify_close_to_groups,
-                    is_active: false
+                    is_active: false,
+                    inactive_message: DEFAULT_INACTIVE_ROUND_MESSAGE
                 })
                 .select()
                 .single()
@@ -6105,6 +6109,7 @@ export default function Dealer() {
                                                     isSyncingHistory={!!syncingRoundIds[round.id]}
                                                     onShowResults={() => { setSelectedRound(round); setShowResultsModal(true); }}
                                                     onToggleActive={() => handleToggleRoundActive(round)}
+                                                    onEditInactiveMessage={(r) => setInactiveNoticeRound(r)}
                                                     getStatusBadge={(r) => getStatusBadge(r, true)}
                                                     formatDate={formatDate}
                                                     formatTime={formatTime}
@@ -7279,6 +7284,17 @@ export default function Dealer() {
                     onClose={() => setShowNumberLimitsModal(false)}
                 />
             )}
+
+            {/* Inactive Notice Modal */}
+            <InactiveNoticeModal
+                isOpen={!!inactiveNoticeRound}
+                round={inactiveNoticeRound}
+                onClose={() => setInactiveNoticeRound(null)}
+                onSaved={(updatedRound) => {
+                    setRounds(prev => prev.map(r => r.id === updatedRound.id ? updatedRound : r))
+                    setSelectedRound(prev => prev?.id === updatedRound.id ? updatedRound : prev)
+                }}
+            />
 
             {/* Topup Credit Modal */}
             {showTopupModal && (

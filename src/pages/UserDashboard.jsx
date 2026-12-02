@@ -5,6 +5,7 @@ import { useTheme, DASHBOARDS } from '../contexts/ThemeContext'
 import { supabase, fetchAllRows } from '../lib/supabase'
 import { checkDealerCreditForBet, updatePendingDeduction } from '../utils/creditCheck'
 import { fetchNumberLimits, fetchCurrentTotals, checkBatchSubmissions } from '../utils/numberLimits'
+import { resolveRoundInactiveMessage, shouldShowRoundInactiveNotice } from '../utils/roundInactiveNotice'
 import { Html5Qrcode } from 'html5-qrcode'
 import { jsPDF } from 'jspdf'
 import { addThaiFont } from '../utils/thaiFontLoader'
@@ -78,6 +79,7 @@ export default function UserDashboard() {
         setActiveDashboard(DASHBOARDS.USER)
     }, [setActiveDashboard])
     const [rounds, setRounds] = useState([])
+    const [inactiveNoticeRounds, setInactiveNoticeRounds] = useState([])
     const [selectedRound, setSelectedRound] = useState(null)
     const [submissions, setSubmissions] = useState([])
     const [loading, setLoading] = useState(true)
@@ -561,19 +563,21 @@ export default function UserDashboard() {
                     type_limits (*)
                 `)
                 .eq('dealer_id', selectedDealer.id)
-                .eq('is_active', true)
                 .in('status', ['open', 'closed'])
                 .eq('is_result_announced', false)
                 .order('round_date', { ascending: false })
                 .limit(50)
 
             if (!error) {
-                setRounds(data || [])
+                const activeList = (data || []).filter(r => r.is_active === true)
+                const inactiveList = (data || []).filter(r => shouldShowRoundInactiveNotice(r))
+                setRounds(activeList)
+                setInactiveNoticeRounds(inactiveList)
                 // Don't auto-select round - let user click to expand
                 // Reset selectedRound when switching tabs or dealers
                 setSelectedRound(null)
                 // Fetch lightweight per-round summaries for collapsed headers
-                fetchRoundSummaries(data || [])
+                fetchRoundSummaries(activeList)
             }
         } catch (error) {
             console.error('Error:', error)
@@ -3259,19 +3263,62 @@ export default function UserDashboard() {
                                 <div className="loading-state">
                                     <div className="spinner"></div>
                                 </div>
-                            ) : rounds.filter(r => {
+                            ) : (() => {
                                 const blocked = userSettings?.lottery_settings?._blocked_lottery_types || []
-                                return !blocked.includes(r.lottery_type)
-                            }).length === 0 ? (
-                                <div className="empty-state card">
-                                    <FiCalendar className="empty-icon" />
-                                    <p>ไม่มีงวดที่เปิดรับ</p>
-                                </div>
-                            ) : (
-                                rounds.filter(r => {
-                                    const blocked = userSettings?.lottery_settings?._blocked_lottery_types || []
-                                    return !blocked.includes(r.lottery_type)
-                                }).map(round => {
+                                const visibleActiveRounds = rounds.filter(r => !blocked.includes(r.lottery_type))
+                                const visibleInactiveRounds = inactiveNoticeRounds.filter(r => !blocked.includes(r.lottery_type))
+
+                                if (visibleActiveRounds.length === 0 && visibleInactiveRounds.length === 0) {
+                                    return (
+                                        <div className="empty-state card">
+                                            <FiCalendar className="empty-icon" />
+                                            <p>ไม่มีงวดที่เปิดรับ</p>
+                                        </div>
+                                    )
+                                }
+
+                                return (
+                                    <>
+                                        {visibleInactiveRounds.map(noticeRound => (
+                                            <div
+                                                key={`inactive-${noticeRound.id}`}
+                                                className="card"
+                                                style={{
+                                                    padding: '0.9rem 1.1rem',
+                                                    marginBottom: '0.75rem',
+                                                    borderLeft: '4px solid var(--color-warning, #f59e0b)',
+                                                    background: 'rgba(245, 158, 11, 0.08)',
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: '0.4rem'
+                                                }}
+                                            >
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                                    <span className={`lottery-badge ${noticeRound.lottery_type}`}>
+                                                        {LOTTERY_TYPES[noticeRound.lottery_type]}
+                                                    </span>
+                                                    <strong style={{ fontSize: '0.95rem' }}>
+                                                        {noticeRound.lottery_name || LOTTERY_TYPES[noticeRound.lottery_type]}
+                                                    </strong>
+                                                    <span style={{
+                                                        fontSize: '0.75rem',
+                                                        padding: '0.12rem 0.45rem',
+                                                        borderRadius: '6px',
+                                                        background: 'rgba(245, 158, 11, 0.18)',
+                                                        color: '#fbbf24',
+                                                        fontWeight: 600
+                                                    }}>
+                                                        ปิดรับชั่วคราว
+                                                    </span>
+                                                </div>
+                                                <div style={{ fontSize: '0.92rem', color: 'var(--color-text)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                    <FiAlertCircle size={16} style={{ color: '#f59e0b', flexShrink: 0 }} />
+                                                    <span>{resolveRoundInactiveMessage(noticeRound)}</span>
+                                                </div>
+                                            </div>
+                                        ))}
+
+                                        {visibleActiveRounds.map(round => {
                                     try {
                                     const isExpanded = selectedRound?.id === round.id;
                                     return (
@@ -4201,8 +4248,10 @@ export default function UserDashboard() {
                                             </div>
                                         )
                                     }
-                                })
-                            )}
+                                })}
+                                    </>
+                                )
+                            })()}
                         </div>
                     )}
 

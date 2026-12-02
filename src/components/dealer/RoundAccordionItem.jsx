@@ -28,7 +28,8 @@ import {
     FiCheckSquare,
     FiTag,
     FiHash,
-    FiBarChart2
+    FiBarChart2,
+    FiMessageSquare
 } from 'react-icons/fi'
 import {
     LOTTERY_TYPES,
@@ -48,6 +49,7 @@ import {
 import { findMatchingLimit, getEffectivePayoutPercent, isRateLimitDefault, resolveEffectivePayoutPercent } from '../../utils/numberLimits'
 import { checkBetWin, deriveWinningNumbers } from '../../utils/scenarioCalculator'
 import { resolveSubmissionWinInfo } from '../../utils/submissionPayoutHelper'
+import { hasCustomInactiveMessage, resolveRoundInactiveMessage } from '../../utils/roundInactiveNotice'
 import {
     mergeTodToTopExcessItems,
     encodeTodConversionNote,
@@ -159,6 +161,7 @@ export default function RoundAccordionItem({
     onShowSubmissions, 
     onCloseRound, 
     onToggleActive,
+    onEditInactiveMessage,
     onEditRound, 
     onShowNumberLimits, 
     onDeleteRound, 
@@ -3492,6 +3495,14 @@ export default function RoundAccordionItem({
                                     {round.status === 'open' && !isAnnounced && <button className="icon-btn warning" onClick={(e) => { e.stopPropagation(); onCloseRound(); }} title="ปิดงวด"><FiLock /></button>}
                                     <button className="icon-btn warning" onClick={(e) => { e.stopPropagation(); onShowNumberLimits(); }} title="ตั้งค่าเลขอั้น"><FiAlertTriangle /></button>
                                     <button className="icon-btn" onClick={(e) => { e.stopPropagation(); fetchSummaryData(); fetchInlineSubmissions(true); if (onCreditUpdate) onCreditUpdate(); }} title="รีเฟรชทั้งหมด"><FiRefreshCw /></button>
+                                    <button
+                                        className={`icon-btn ${hasCustomInactiveMessage(round) ? 'active' : ''}`}
+                                        onClick={(e) => { e.stopPropagation(); if (onEditInactiveMessage) onEditInactiveMessage(round); }}
+                                        title={`ข้อความแจ้งสมาชิกเมื่อปิดอยู่: ${resolveRoundInactiveMessage(round)}`}
+                                        style={hasCustomInactiveMessage(round) ? { color: 'var(--color-primary)', borderColor: 'rgba(212, 175, 55, 0.4)' } : undefined}
+                                    >
+                                        <FiMessageSquare />
+                                    </button>
                                 </div>
                                 <svg className={`chevron ${isExpanded ? 'rotated' : ''}`} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                     <polyline points="6 9 12 15 18 9"></polyline>

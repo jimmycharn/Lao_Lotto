@@ -62,6 +62,8 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+const DEFAULT_INACTIVE_ROUND_MESSAGE = 'ขณะนี้ระบบยังไม่เปิดรับแทง กรุณารอสักครู่';
+
 const LOTTERY_TYPE_NAMES: Record<string, string> = {
   thai: 'หวยไทย',
   lao: 'หวยลาว',
@@ -7355,7 +7357,8 @@ serve(async (req) => {
               set_prices: tmpl?.set_prices || {},
               notify_close_to_groups: job.layoff_notify_group_enabled || false,
               created_by_job_id: job.id,
-              is_active: true
+              is_active: true,
+              inactive_message: DEFAULT_INACTIVE_ROUND_MESSAGE
             })
             .select('id')
             .single()
@@ -7538,7 +7541,8 @@ serve(async (req) => {
               currency_name: template.currency_name || 'บาท',
               set_prices: template.set_prices || {},
               notify_close_to_groups: template.notify_close_to_groups || false,
-              is_active: true
+              is_active: true,
+              inactive_message: DEFAULT_INACTIVE_ROUND_MESSAGE
             })
             .select('id')
             .single()
@@ -10170,7 +10174,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   notify_close_to_groups: notifyCloseToGroups,
                   is_active: true,
                   status: 'open',
-                  set_prices: setPrices
+                  set_prices: setPrices,
+                  inactive_message: DEFAULT_INACTIVE_ROUND_MESSAGE
                 })
                 .select()
                 .single();
@@ -20340,6 +20345,12 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         });
 
         if (!activeRound) {
+          const inactiveOpenRound = (openRounds || []).find((round: any) => round.status === 'open' && !round.is_active);
+          if (inactiveOpenRound) {
+            const customMsg = (inactiveOpenRound.inactive_message || '').trim() || DEFAULT_INACTIVE_ROUND_MESSAGE;
+            await sendLineReply(replyToken, `⏸️ ${customMsg}`);
+            continue;
+          }
           await sendLineReply(
             replyToken,
             `❌ ขออภัยค่ะ ขณะนี้ยังไม่มีงวดหวยประเภท ${lotteryType.toUpperCase()} เปิดให้ป้อนข้อมูล หรือยังไม่ถึงเวลาเปิดรับแทงตามที่กลุ่มนี้ผูกอยู่ค่ะ`

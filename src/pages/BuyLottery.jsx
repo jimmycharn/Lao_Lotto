@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
+import { resolveRoundInactiveMessage, shouldShowRoundInactiveNotice } from '../utils/roundInactiveNotice'
 import LotteryCard from '../components/LotteryCard'
 import { FiCheck, FiX, FiPlus, FiMinus, FiShoppingCart, FiRefreshCw } from 'react-icons/fi'
 import { toast } from 'react-hot-toast'
@@ -76,6 +77,7 @@ export default function BuyLottery() {
     const navigate = useNavigate()
 
     const [activeRound, setActiveRound] = useState(null)
+    const [inactiveRoundNotice, setInactiveRoundNotice] = useState(null)
     const [selectedType, setSelectedType] = useState(null)
     const [selectedBetTypes, setSelectedBetTypes] = useState([])
     const [numbers, setNumbers] = useState('')
@@ -132,17 +134,19 @@ export default function BuyLottery() {
                 .select('*')
                 .eq('dealer_id', profile.dealer_id)
                 .eq('status', 'open')
-                .eq('is_active', true)
+                .order('is_active', { ascending: false })
                 .order('close_time', { ascending: true })
-                .limit(1)
-                .single()
+                .limit(10)
 
             if (error) {
                 console.error('Error fetching round:', error)
             } else {
-                setActiveRound(data)
+                const active = (data || []).find(r => r.is_active === true) || null
+                const inactive = !active ? ((data || []).find(r => shouldShowRoundInactiveNotice(r)) || null) : null
+                setActiveRound(active)
+                setInactiveRoundNotice(inactive)
                 // Fetch user settings for commission calculation
-                if (data && user?.id && profile?.dealer_id) {
+                if (active && user?.id && profile?.dealer_id) {
                     const { data: settings } = await supabase
                         .from('user_settings')
                         .select('*')
@@ -352,7 +356,11 @@ export default function BuyLottery() {
             <div className="container" style={{ padding: '4rem 2rem', textAlign: 'center' }}>
                 <div className="card">
                     <h2>ปิดรับแทงชั่วคราว</h2>
-                    <p>ขณะนี้ยังไม่มีงวดที่เปิดรับแทง กรุณารอเจ้ามือเปิดงวดใหม่</p>
+                    <p>
+                        {inactiveRoundNotice
+                            ? resolveRoundInactiveMessage(inactiveRoundNotice)
+                            : 'ขณะนี้ยังไม่มีงวดที่เปิดรับแทง กรุณารอเจ้ามือเปิดงวดใหม่'}
+                    </p>
                 </div>
             </div>
         )
