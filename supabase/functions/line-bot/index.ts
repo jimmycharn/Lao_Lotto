@@ -57,12 +57,18 @@ import {
 
 
 
+import {
+  DEFAULT_INACTIVE_ROUND_MESSAGE,
+  getMemberTempAccessStatus,
+  resolveLineBotBetRound
+} from "./inactiveNoticeHelper.ts"
+
+
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
-
-const DEFAULT_INACTIVE_ROUND_MESSAGE = 'ขณะนี้ระบบยังไม่เปิดรับแทง กรุณารอสักครู่';
 
 const LOTTERY_TYPE_NAMES: Record<string, string> = {
   thai: 'หวยไทย',
@@ -20338,19 +20344,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         }
 
         const now = new Date();
-        const activeRound = (openRounds || []).find(round => {
-          if (!round.is_active) return false;
-          const openTime = new Date(round.open_time);
-          return now >= openTime;
-        });
+        const roundResolution = resolveLineBotBetRound(openRounds, profile.id, now);
 
-        if (!activeRound) {
-          const inactiveOpenRound = (openRounds || []).find((round: any) => round.status === 'open' && !round.is_active);
-          if (inactiveOpenRound) {
-            const customMsg = (inactiveOpenRound.inactive_message || '').trim() || DEFAULT_INACTIVE_ROUND_MESSAGE;
-            await sendLineReply(replyToken, `⏸️ ${customMsg}`);
-            continue;
-          }
+        if (roundResolution.kind === 'inactive_notice') {
+          await sendLineReply(replyToken, `⏸️ ${roundResolution.message}`);
+          continue;
+        }
+
+        if (roundResolution.kind === 'none') {
           await sendLineReply(
             replyToken,
             `❌ ขออภัยค่ะ ขณะนี้ยังไม่มีงวดหวยประเภท ${lotteryType.toUpperCase()} เปิดให้ป้อนข้อมูล หรือยังไม่ถึงเวลาเปิดรับแทงตามที่กลุ่มนี้ผูกอยู่ค่ะ`
@@ -20358,25 +20359,17 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           continue;
         }
 
+        const activeRound: any = roundResolution.round;
+
         // Check member-specific deadline / extension
-        const memberExt = activeRound.temp_open_members?.[profile.id];
-        const isMultiTempExpired = !!(memberExt?.expires_at && now >= new Date(memberExt.expires_at));
-
-        // Check if this member has been granted temp open access (single or multi)
-        const tempMemberId = activeRound.temp_open_member_id;
-        const tempExpiry = activeRound.temp_open_expires_at;
-        const isTempExpired = !!(tempExpiry && now >= new Date(tempExpiry));
-        const hasSingleTempAccess = !!(tempMemberId && tempMemberId === profile.id && !isTempExpired);
-        const hasMultiTempAccess = !!(memberExt && !isMultiTempExpired);
-        const hasTempAccess = hasSingleTempAccess || hasMultiTempAccess;
-
-        const memberEffectiveCloseTime: Date | null = memberExt?.expires_at
-          ? new Date(memberExt.expires_at)
-          : (tempMemberId === profile.id && tempExpiry ? new Date(tempExpiry) : null);
+        const {
+          hasTempAccess,
+          memberEffectiveCloseTime,
+          expiredAt
+        } = getMemberTempAccessStatus(activeRound, profile.id, now);
 
         // If member had an individual close time that has already expired
-        if ((memberExt?.expires_at && isMultiTempExpired) || (tempMemberId === profile.id && tempExpiry && isTempExpired)) {
-          const expiredAt = memberExt?.expires_at || tempExpiry;
+        if (expiredAt) {
           const formattedCloseTime = new Date(expiredAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
           await sendLineReply(
             replyToken,
