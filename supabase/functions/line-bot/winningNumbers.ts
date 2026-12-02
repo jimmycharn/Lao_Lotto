@@ -99,3 +99,20 @@ export function getWinningNumberFormatHelp(lotteryType: string): string {
   }
   return `หวยประเภท ${lotteryType.toUpperCase()} ยังไม่รองรับการประกาศผลผ่านคำสั่ง /สรุป`;
 }
+
+/**
+ * Determine whether a round is still open for betting and therefore should block
+ * `/สรุป [เลขที่ออก]` result announcement. Once `close_time` has elapsed (`now >= close_time`),
+ * the round is effectively closed even if `status` in DB is still `'open'` (for instance,
+ * Thai lottery rounds where `notify_close_to_groups` is disabled).
+ */
+export function isRoundOpenBeforeCloseTime(
+  round: { status?: string | null; close_time?: string | null } | null | undefined,
+  now: Date = new Date()
+): boolean {
+  if (!round || round.status !== 'open') return false;
+  if (!round.close_time) return true;
+  const closeMs = new Date(round.close_time).getTime();
+  if (isNaN(closeMs)) return true;
+  return now.getTime() < closeMs;
+}

@@ -5,7 +5,7 @@ import { parseMultiLinePaste, ParsedBet, getPermutations, getUnique3DigitPermsFr
 import { buildBetItems, calculateScenarios, greedyRecommendations } from "./layoffCalculator.ts"
 import { convertAndMergeTodItems } from "./layoffTodConverter.ts"
 import { isMemberCodeParam, matchMembersByCode, parseRoundDateParam, parseMemberAndRoundDateParam } from "./memberCode.ts"
-import { parseWinningNumbers, getWinningNumberFormatHelp } from "./winningNumbers.ts"
+import { parseWinningNumbers, getWinningNumberFormatHelp, isRoundOpenBeforeCloseTime } from "./winningNumbers.ts"
 import { isConversationMessage } from "./conversationHelper.ts"
 import { buildMemberResultFlexBubble } from "./memberResultFlex.ts"
 import { calculateFallbackSubmissionWin } from "./payoutLimitHelper.ts"
@@ -11840,9 +11840,22 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
               // Winning-number announcement only when param is provided AND is NOT a date AND is a valid winning number
               if (memberLookupParam !== "" && !requestedRoundDate && isValidWinningNum) {
-                // ต้องปิดรับก่อนถึงจะประกาศผลได้
-                if (activeRound.status === 'open') {
-                  await sendLineReply(replyToken, `❌ ไม่สามารถประกาศผลได้ เพราะงวดนี้ยังเปิดรับแทงอยู่\nกรุณาปิดรับก่อนโดยใช้คำสั่ง /ปิด`);
+                // ต้องปิดรับก่อน หรือหมดเวลารับแทง (close_time) แล้ว ถึงจะประกาศผลได้
+                if (isRoundOpenBeforeCloseTime(activeRound)) {
+                  let closeHint = '';
+                  if (activeRound.close_time) {
+                    const ct = new Date(activeRound.close_time);
+                    if (!isNaN(ct.getTime())) {
+                      const ctStr = ct.toLocaleTimeString('th-TH', {
+                        timeZone: 'Asia/Bangkok',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: false
+                      });
+                      closeHint = ` (ปิดรับ ${ctStr} น.)`;
+                    }
+                  }
+                  await sendLineReply(replyToken, `❌ ไม่สามารถประกาศผลได้ เพราะงวดนี้ยังเปิดรับแทงอยู่${closeHint}\nกรุณารอให้หมดเวลาส่ง หรือปิดรับก่อนโดยใช้คำสั่ง /ปิด`);
                   continue;
                 }
                 if (showOwnOnly) {
@@ -11858,13 +11871,17 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
                 const isEditing = activeRound.is_result_announced === true;
 
-                // Update lottery round with winning numbers
+                // Update lottery round with winning numbers (and ensure round/temp access are closed)
                 const { error: updateRoundErr } = await supabase
                   .from('lottery_rounds')
                   .update({
                     winning_numbers: parsedWinning,
                     is_result_announced: true,
-                    status: 'announced'
+                    status: 'announced',
+                    temp_open_member_id: null,
+                    temp_open_expires_at: null,
+                    temp_open_members: {},
+                    updated_at: new Date().toISOString()
                   })
                   .eq('id', activeRound.id);
 

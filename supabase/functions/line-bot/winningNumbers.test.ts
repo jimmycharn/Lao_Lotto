@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseWinningNumbers, getWinningNumberFormatHelp, THAI_MAX_3_BOTTOM } from './winningNumbers.ts'
+import { parseWinningNumbers, getWinningNumberFormatHelp, THAI_MAX_3_BOTTOM, isRoundOpenBeforeCloseTime } from './winningNumbers.ts'
 
 describe('parseWinningNumbers - lao / hanoi', () => {
     it('parses a 4-digit set and derives the sub-prizes', () => {
@@ -149,5 +149,31 @@ describe('getWinningNumberFormatHelp', () => {
 
     it('explains that other types are unsupported', () => {
         expect(getWinningNumberFormatHelp('yeekee')).toContain('ยังไม่รองรับ')
+    })
+})
+
+describe('isRoundOpenBeforeCloseTime', () => {
+    it('returns false when round is closed or announced regardless of close_time', () => {
+        const future = new Date('2026-12-01T14:00:00+07:00')
+        expect(isRoundOpenBeforeCloseTime({ status: 'closed', close_time: '2026-12-01T15:00:00+07:00' }, future)).toBe(false)
+        expect(isRoundOpenBeforeCloseTime({ status: 'announced', close_time: '2026-12-01T15:00:00+07:00' }, future)).toBe(false)
+    })
+
+    it('returns true when round status is open and current time is strictly before close_time', () => {
+        const beforeClose = new Date('2026-12-01T14:04:59+07:00')
+        expect(isRoundOpenBeforeCloseTime({ status: 'open', close_time: '2026-12-01T14:05:00+07:00' }, beforeClose)).toBe(true)
+    })
+
+    it('returns false when round status is open and current time is at or past close_time (allows /สรุป without /ปิด)', () => {
+        const atClose = new Date('2026-12-01T14:05:00+07:00')
+        const afterClose = new Date('2026-12-01T16:00:00+07:00')
+        expect(isRoundOpenBeforeCloseTime({ status: 'open', close_time: '2026-12-01T14:05:00+07:00' }, atClose)).toBe(false)
+        expect(isRoundOpenBeforeCloseTime({ status: 'open', close_time: '2026-12-01T14:05:00+07:00' }, afterClose)).toBe(false)
+    })
+
+    it('returns true when round status is open and close_time is missing or invalid', () => {
+        const now = new Date('2026-12-01T16:00:00+07:00')
+        expect(isRoundOpenBeforeCloseTime({ status: 'open', close_time: null }, now)).toBe(true)
+        expect(isRoundOpenBeforeCloseTime({ status: 'open', close_time: 'invalid-date' }, now)).toBe(true)
     })
 })
