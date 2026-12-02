@@ -3496,10 +3496,10 @@ export default function RoundAccordionItem({
                                     <button className="icon-btn warning" onClick={(e) => { e.stopPropagation(); onShowNumberLimits(); }} title="ตั้งค่าเลขอั้น"><FiAlertTriangle /></button>
                                     <button className="icon-btn" onClick={(e) => { e.stopPropagation(); fetchSummaryData(); fetchInlineSubmissions(true); if (onCreditUpdate) onCreditUpdate(); }} title="รีเฟรชทั้งหมด"><FiRefreshCw /></button>
                                     <button
-                                        className={`icon-btn ${hasCustomInactiveMessage(round) ? 'active' : ''}`}
+                                        className="icon-btn"
                                         onClick={(e) => { e.stopPropagation(); if (onEditInactiveMessage) onEditInactiveMessage(round); }}
                                         title={`ข้อความแจ้งสมาชิกเมื่อปิดอยู่: ${resolveRoundInactiveMessage(round)}`}
-                                        style={hasCustomInactiveMessage(round) ? { color: 'var(--color-primary)', borderColor: 'rgba(212, 175, 55, 0.4)' } : undefined}
+                                        style={hasCustomInactiveMessage(round) ? { color: 'var(--color-primary)' } : undefined}
                                     >
                                         <FiMessageSquare />
                                     </button>
