@@ -332,8 +332,8 @@ export default function Admin() {
                                     <p>ไม่พบสมาชิกตรงตามเงื่อนไขค้นหา</p>
                                 </div>
                             ) : (
-                                <div className="table-wrap">
-                                    <table className="admin-table">
+                                <div className="table-wrap" tabIndex={0} role="region" aria-label="รายชื่อสมาชิกทั้งหมด">
+                                    <table className="admin-table admin-users-table">
                                         <thead>
                                             <tr>
                                                 <th>ชื่อ</th>
@@ -350,21 +350,21 @@ export default function Admin() {
                                                 const isSelf = user.id === currentUser?.id
                                                 return (
                                                     <tr key={user.id} className={user.is_active === false ? 'row-blocked' : ''}>
-                                                        <td>
-                                                            {user.full_name || '-'}
+                                                        <td className="col-name">
+                                                            <span className="member-name-text">{user.full_name || '-'}</span>
                                                             {isSelf && (
-                                                                <span className="status-badge current-user" style={{ marginLeft: '6px', background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', fontSize: '0.75rem' }}>(คุณ)</span>
+                                                                <span className="status-badge current-user" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', fontSize: '0.75rem' }}>(คุณ)</span>
                                                             )}
                                                             {user.allow_multi_device_login && (
-                                                                <span className="status-badge multi-device" style={{ marginLeft: '6px' }} title="เข้าสู่ระบบได้หลายเครื่องพร้อมกัน">📱 หลายเครื่อง</span>
+                                                                <span className="status-badge multi-device" title="เข้าสู่ระบบได้หลายเครื่องพร้อมกัน">📱 หลายเครื่อง</span>
                                                             )}
                                                             {user.is_active === false && (
-                                                                <span className="status-badge blocked" style={{ marginLeft: '6px' }}>🔴 โดนบล็อก</span>
+                                                                <span className="status-badge blocked">🔴 โดนบล็อก</span>
                                                             )}
                                                         </td>
-                                                        <td>{user.email}</td>
-                                                        <td>฿{(user.balance || 0).toLocaleString()}</td>
-                                                        <td>
+                                                        <td className="col-email" title={user.email}>{user.email}</td>
+                                                        <td className="col-balance">฿{(user.balance || 0).toLocaleString()}</td>
+                                                        <td className="col-role">
                                                             <select
                                                                 className={`role-select ${getRoleBadgeClass(user.role)}`}
                                                                 value={user.role || 'user'}
@@ -376,16 +376,16 @@ export default function Admin() {
                                                                 <option value="superadmin">Admin</option>
                                                             </select>
                                                         </td>
-                                                        <td className="time-cell">
+                                                        <td className="time-cell col-last-login">
                                                             {user.last_login_at
                                                                 ? new Date(user.last_login_at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })
                                                                 : '-'}
                                                         </td>
-                                                        <td className="time-cell">
+                                                        <td className="time-cell col-joined">
                                                             {new Date(user.created_at).toLocaleDateString('th-TH')}
                                                         </td>
-                                                        <td>
-                                                            <div className="action-buttons" style={{ justifyContent: 'center' }}>
+                                                        <td className="col-actions">
+                                                            <div className="action-buttons">
                                                                 <button
                                                                     className={`action-btn multi-device ${user.allow_multi_device_login ? 'active' : 'single'}`}
                                                                     title={user.allow_multi_device_login ? 'อนุญาต Login หลายเครื่อง (คลิกเพื่อเปลี่ยนเป็น Login ทีละเครื่อง)' : 'จำกัด Login ทีละเครื่อง (คลิกเพื่ออนุญาต Login หลายเครื่อง)'}

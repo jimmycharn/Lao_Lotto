@@ -197,12 +197,27 @@
 
 /* Table */
 .table-wrap {
+    width: 100%;
     overflow-x: auto;
+    container-type: inline-size;
 }
 
 .admin-table {
     width: 100%;
     border-collapse: collapse;
+}
+
+.admin-users-table .col-name {
+    display: table-cell;
+}
+
+.admin-users-table .col-name .status-badge {
+    margin-left: 6px;
+}
+
+.admin-users-table .col-actions .action-buttons {
+    justify-content: center;
+    flex-wrap: nowrap;
 }
 
 .admin-table th,
@@ -543,6 +558,28 @@ tr.row-blocked {
         font-size: 0.8125rem;
     }
 
+    .filter-select-wrap {
+        width: 100%;
+    }
+
+    .role-filter-select {
+        width: 100%;
+        padding: 0.45rem 0.85rem 0.45rem 2.25rem;
+        font-size: 0.8125rem;
+    }
+
+    .tree-mode-toggle {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .tree-mode-btn {
+        justify-content: center;
+        padding: 0.45rem 0.5rem;
+        font-size: 0.8rem;
+    }
+
     .form-row {
         grid-template-columns: 1fr;
     }
@@ -555,5 +592,166 @@ tr.row-blocked {
         max-width: calc(100vw - 8px) !important;
         width: calc(100vw - 8px) !important;
         border-radius: 12px !important;
+    }
+}
+
+/* Compact minimal card layout for Members Table on narrow containers / phones */
+@container (max-width: 719px) {
+    .admin-users-table,
+    .admin-users-table tbody {
+        display: block;
+        width: 100%;
+    }
+
+    .admin-users-table thead {
+        display: none;
+    }
+
+    .admin-users-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .admin-users-table tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.3rem 0.65rem;
+        align-items: center;
+        padding: 0.65rem 0.75rem;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .admin-users-table tbody tr:hover {
+        background: rgba(255, 255, 255, 0.04);
+    }
+
+    .admin-users-table tbody tr.row-blocked {
+        border-color: rgba(239, 68, 68, 0.3);
+        background: rgba(239, 68, 68, 0.05);
+    }
+
+    .admin-users-table td {
+        padding: 0;
+        border-bottom: none;
+        min-width: 0;
+    }
+
+    .admin-users-table .col-name {
+        grid-column: 1 / 2;
+        grid-row: 1;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: var(--text-primary);
+    }
+
+    .admin-users-table .col-name .member-name-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+    }
+
+    .admin-users-table .col-name .status-badge {
+        margin-left: 0;
+        font-size: 0.68rem;
+        padding: 1px 6px;
+    }
+
+    .admin-users-table .col-balance {
+        grid-column: 2 / 3;
+        grid-row: 1;
+        text-align: right;
+        font-weight: 600;
+        font-size: 0.875rem;
+        color: var(--color-primary);
+        white-space: nowrap;
+    }
+
+    .admin-users-table .col-email {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        font-size: 0.775rem;
+        color: var(--text-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .admin-users-table .col-last-login {
+        grid-column: 1 / 2;
+        grid-row: 3;
+        font-size: 0.72rem;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .admin-users-table .col-last-login::before {
+        content: 'ล่าสุด: ';
+        opacity: 0.7;
+    }
+
+    .admin-users-table .col-joined {
+        grid-column: 2 / 3;
+        grid-row: 3;
+        font-size: 0.72rem;
+        color: var(--text-muted);
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .admin-users-table .col-joined::before {
+        content: 'สมัคร: ';
+        opacity: 0.7;
+    }
+
+    .admin-users-table .col-role {
+        grid-column: 1 / 2;
+        grid-row: 4;
+        margin-top: 0.2rem;
+        display: flex;
+        align-items: center;
+    }
+
+    .admin-users-table .role-select {
+        padding: 0.28rem 0.55rem;
+        font-size: 0.78rem;
+        border-radius: 6px;
+    }
+
+    .admin-users-table .col-actions {
+        grid-column: 2 / 3;
+        grid-row: 4;
+        margin-top: 0.2rem;
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    .admin-users-table .col-actions .action-buttons {
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        justify-content: flex-end;
+        gap: 0.35rem;
+    }
+
+    .admin-users-table .action-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        flex-shrink: 0;
+    }
+
+    :root.theme-light .admin-users-table tbody tr,
+    [data-theme="light"] .admin-users-table tbody tr {
+        background: rgba(15, 23, 42, 0.025);
+        border-color: rgba(15, 23, 42, 0.1);
     }
 }
