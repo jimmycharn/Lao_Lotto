@@ -26,3 +26,17 @@ export function resolveDefaultButtonIndex({ typeButtons, digitCount, topBottomTo
     const idx = typeButtons.findIndex(btn => btn.value === defaultType)
     return idx >= 0 ? idx : 0
 }
+
+export function shouldPersistDefaultType({ numbers, type, availableButtonsCount }) {
+    if (!numbers || !type || numbers.length < 1 || numbers.length > 5) {
+        return false
+    }
+    if (type === '4ตัวชุด') {
+        return false
+    }
+    const allSame = numbers.length >= 2 && numbers.split('').every(ch => ch === numbers[0])
+    if (allSame && availableButtonsCount <= 1) {
+        return false
+    }
+    return true
+}

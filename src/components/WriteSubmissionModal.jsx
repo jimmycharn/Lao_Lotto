@@ -7,7 +7,7 @@ import { fetchNumberLimits, findMatchingLimit, getEffectivePayoutPercent } from 
 import { useModalBackButton } from '../utils/useModalBackButton'
 import { useAuth } from '../contexts/AuthContext'
 import { getForcedBillNote } from '../utils/forcedBillNote'
-import { getDefaultTypeKey, getSavedDefaultType, resolveDefaultButtonIndex } from '../utils/writeSubmissionDefaults'
+import { getDefaultTypeKey, getSavedDefaultType, resolveDefaultButtonIndex, shouldPersistDefaultType } from '../utils/writeSubmissionDefaults'
 import './WriteSubmissionModal.css'
 
 // Shared AudioContext for low-latency sound playback
@@ -883,6 +883,18 @@ export default function WriteSubmissionModal({
         })
     }, [defaultTypes, topBottomToggle])
 
+    const persistDefaultType = useCallback((numbers, typeValue, buttonsCount) => {
+        if (!shouldPersistDefaultType({ numbers, type: typeValue, availableButtonsCount: buttonsCount })) {
+            return
+        }
+        const defaultKey = getDefaultTypeKey(topBottomToggle, numbers.length)
+        setDefaultTypes(prev => (
+            prev[defaultKey] === typeValue
+                ? prev
+                : { ...prev, [defaultKey]: typeValue }
+        ))
+    }, [topBottomToggle])
+
     // Get available type buttons for a specific input string (used when we can't rely on currentInput state)
     const getAvailableTypeButtonsForInput = (inputStr) => {
         let input = inputStr.trim()
@@ -1300,6 +1312,9 @@ export default function WriteSubmissionModal({
             if (e.key === 'Enter' && focusedTypeIndex >= 0 && currentTypeButtons[focusedTypeIndex]) {
                 e.preventDefault()
                 const btn = currentTypeButtons[focusedTypeIndex]
+                const eqIdx = currentInput.trim().indexOf('=')
+                const nums = eqIdx !== -1 ? currentInput.trim().substring(0, eqIdx) : currentInput.trim()
+                persistDefaultType(nums, btn.value, currentTypeButtons.length)
                 handleTypeClick(btn.value, btn.autoSubmit)
                 setFocusedTypeIndex(-1)
                 return
@@ -1319,16 +1334,9 @@ export default function WriteSubmissionModal({
                 const currentTypeButtons = typeButtons
                 if (buttonIndex < currentTypeButtons.length) {
                     const btn = currentTypeButtons[buttonIndex]
-                    const digitCount = getCurrentDigitCount()
-                    
-                    // Set this button as default for current (top/bottom, digitCount)
-                    if (digitCount >= 1 && digitCount <= 5) {
-                        const defaultKey = getDefaultTypeKey(topBottomToggle, digitCount)
-                        setDefaultTypes(prev => ({
-                            ...prev,
-                            [defaultKey]: btn.value
-                        }))
-                    }
+                    const eqIdx = currentInput.trim().indexOf('=')
+                    const nums = eqIdx !== -1 ? currentInput.trim().substring(0, eqIdx) : currentInput.trim()
+                    persistDefaultType(nums, btn.value, currentTypeButtons.length)
                     
                     // Click the button
                     handleTypeClick(btn.value, btn.autoSubmit)
@@ -1468,7 +1476,7 @@ export default function WriteSubmissionModal({
 
         window.addEventListener('keydown', handleKeyDown)
         return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [isOpen, showPasteModal, showCloseConfirm, currentInput, isLocked, lockedAmount, focusedTypeIndex, topBottomToggle, defaultTypes, isDealerMode, allMembers, onMemberChange, selectedMember, isMemberDropdownOpen, pasteText])
+    }, [isOpen, showPasteModal, showCloseConfirm, currentInput, isLocked, lockedAmount, focusedTypeIndex, topBottomToggle, defaultTypes, persistDefaultType, isDealerMode, allMembers, onMemberChange, selectedMember, isMemberDropdownOpen, pasteText])
 
     // Prevent body scroll when modal is open
     useEffect(() => {
@@ -1710,6 +1718,7 @@ export default function WriteSubmissionModal({
                 if (!(await addLineWithLimitCheck(displayLine.trim(), editingIndex !== null, editingIndex))) {
                     return
                 }
+                persistDefaultType(numbers, type, getAvailableTypeButtonsForInput(input).length)
                 playSound('success')
                 if (editingIndex !== null) setEditingIndex(null)
                 setCurrentInput('')
@@ -1811,6 +1820,7 @@ export default function WriteSubmissionModal({
                 if (!(await addLineWithLimitCheck(displayLine.trim(), editingIndex !== null, editingIndex))) {
                     return
                 }
+                persistDefaultType(numbers, type, getAvailableTypeButtonsForInput(input).length)
                 playSound('success')
                 if (editingIndex !== null) setEditingIndex(null)
                 setCurrentInput('')
@@ -2119,6 +2129,7 @@ export default function WriteSubmissionModal({
                 
                 // Build the line with locked amount and default type
                 // Special handling for types that require 2 amounts (amount1*amount2)
+                const lockedNumbers = trimmed
                 const isGlabType = defaultType === 'บนกลับ' || defaultType === 'ล่างกลับ' || defaultType === 'หน้ากลับ' || defaultType === 'ถ่างกลับ'
                 const isTengTod = defaultType === 'เต็งโต๊ด' && numLen === 3
                 
@@ -2148,6 +2159,7 @@ export default function WriteSubmissionModal({
                 if (!(await addLineWithLimitCheck(trimmed, editingIndex !== null, editingIndex))) {
                     return
                 }
+                persistDefaultType(lockedNumbers, defaultType, currentTypeButtons.length)
                 playSound('success')
                 if (editingIndex !== null) setEditingIndex(null)
                 setCurrentInput('')
@@ -2157,6 +2169,7 @@ export default function WriteSubmissionModal({
         }
 
         // ถ้ามี = แต่ไม่มีประเภท ให้เติม default type
+        let autoResolvedDefault = null
         if (trimmed.includes('=')) {
             const eqIndex = trimmed.indexOf('=')
             const numbers = trimmed.substring(0, eqIndex)
@@ -2184,6 +2197,7 @@ export default function WriteSubmissionModal({
                     const defaultIndex = getDefaultButtonIndex(currentTypeButtons)
                     const defaultType = currentTypeButtons[defaultIndex].value
                     trimmed = `${trimmed} ${defaultType}`
+                    autoResolvedDefault = { numbers, type: defaultType, buttonsCount: currentTypeButtons.length }
                 } else {
                     // Fallback to getDefaultBetType if no buttons available
                     const defaultResult = getDefaultBetType(numbers, hasSecondAmount)
@@ -2207,6 +2221,9 @@ export default function WriteSubmissionModal({
         // Check number limits before adding
         if (!(await addLineWithLimitCheck(trimmed, editingIndex !== null, editingIndex))) {
             return
+        }
+        if (autoResolvedDefault) {
+            persistDefaultType(autoResolvedDefault.numbers, autoResolvedDefault.type, autoResolvedDefault.buttonsCount)
         }
         playSound('success')
         if (editingIndex !== null) setEditingIndex(null)
@@ -3292,13 +3309,9 @@ export default function WriteSubmissionModal({
                                         ref={el => typeButtonsRef.current[index] = el}
                                         onClick={() => {
                                             // Set this button as default for current (top/bottom, digitCount)
-                                            if (digitCount >= 1 && digitCount <= 5) {
-                                                const defaultKey = getDefaultTypeKey(topBottomToggle, digitCount)
-                                                setDefaultTypes(prev => ({
-                                                    ...prev,
-                                                    [defaultKey]: btn.value
-                                                }))
-                                            }
+                                            const eqIdx = currentInput.trim().indexOf('=')
+                                            const nums = eqIdx !== -1 ? currentInput.trim().substring(0, eqIdx) : currentInput.trim()
+                                            persistDefaultType(nums, btn.value, typeButtons.length)
                                             handleTypeClick(btn.value, btn.autoSubmit)
                                             setFocusedTypeIndex(-1)
                                         }}

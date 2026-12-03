@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
     getDefaultTypeKey,
     getSavedDefaultType,
-    resolveDefaultButtonIndex
+    resolveDefaultButtonIndex,
+    shouldPersistDefaultType
 } from './writeSubmissionDefaults'
 
 describe('writeSubmissionDefaults', () => {
@@ -105,5 +106,35 @@ describe('writeSubmissionDefaults', () => {
     it('falls back cleanly to legacy numeric key if scoped key not set yet', () => {
         expect(getSavedDefaultType({ 2: 'ลอย' }, 'top', 2)).toBe('ลอย')
         expect(getSavedDefaultType({ top_2: 'บนกลับ', 2: 'ลอย' }, 'top', 2)).toBe('บนกลับ')
+    })
+
+    it('persists เต็งโต๊ด default when submitting 3-digit asterisk bet while skipping 4ตัวชุด and forced single-button triples', () => {
+        // 254=20*20 -> เต็งโต๊ด (3 buttons available: เต็งโต๊ด, กลับ, คูณชุด) => should persist!
+        expect(shouldPersistDefaultType({
+            numbers: '254',
+            type: 'เต็งโต๊ด',
+            availableButtonsCount: 3
+        })).toBe(true)
+
+        // 222=30 -> all same digits with only 1 forced button (ตรง) => should NOT clobber เต็งโต๊ด
+        expect(shouldPersistDefaultType({
+            numbers: '222',
+            type: 'ตรง',
+            availableButtonsCount: 1
+        })).toBe(false)
+
+        // 22=30 (top) -> all same digits with multiple choices (บน, หน้าบน, ถ่างบน) => should persist
+        expect(shouldPersistDefaultType({
+            numbers: '22',
+            type: 'หน้าบน',
+            availableButtonsCount: 3
+        })).toBe(true)
+
+        // 1234 Ctrl+Enter 4ตัวชุด shortcut => should NOT persist into 4-digit =amount group
+        expect(shouldPersistDefaultType({
+            numbers: '1234',
+            type: '4ตัวชุด',
+            availableButtonsCount: 1
+        })).toBe(false)
     })
 })
