@@ -54,6 +54,23 @@ import {
   canAssistantCancelBill,
   isLineUserIdFormat
 } from "./assistantHelper.ts"
+import {
+  parseOnboardingPostback,
+  canActorActOnOnboarding,
+  isValidEmailAddress,
+  extractMemberRefCandidate,
+  generateReadablePassword,
+  normalizeOnboardingChoiceText,
+  selectMatchingOnboardingState,
+  buildOnboardingChoiceMessage,
+  buildAwaitingEmailMessage,
+  buildAwaitingPrimaryRefMessage,
+  buildNewAccountWelcomeMessage,
+  buildAssistantWelcomeMessage,
+  buildExistingMemberWelcomeMessage,
+  type OnboardingAction,
+  type OnboardingStateRecord,
+} from "./onboardingHelper.ts"
 
 
 
@@ -1903,6 +1920,364 @@ async function sendLinePush(
     }
   } catch (pushErr: any) {
     console.error(`Error sending LINE push:`, pushErr);
+  }
+}
+
+// Helper: Handle onboarding button choice / switch / cancel
+async function handleOnboardingAction(params: {
+  action: OnboardingAction;
+  stateRow: OnboardingStateRecord;
+  actorUid: string;
+  replyToken: string;
+  disableAutoRegister: boolean;
+}) {
+  const { action, stateRow, actorUid, replyToken, disableAutoRegister } = params;
+
+  if (action === 'cancel') {
+    await supabase
+      .from('line_group_onboarding_states')
+      .update({
+        status: 'cancelled',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', stateRow.id);
+
+    await sendLineReply(
+      replyToken,
+      `🚫 ยกเลิกขั้นตอนการลงทะเบียนสำหรับคุณ ${stateRow.display_name} เรียบร้อยค่ะ`
+    );
+    return;
+  }
+
+  if (action === 'new_account' && disableAutoRegister) {
+    await sendLineReply(
+      replyToken,
+      buildAwaitingPrimaryRefMessage({
+        displayName: stateRow.display_name,
+        targetUid: stateRow.target_line_user_id,
+        disableAutoRegister: true,
+      })
+    );
+    return;
+  }
+
+  const nextStep = action === 'new_account' ? 'awaiting_email' : 'awaiting_primary_ref';
+  const nextExpiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
+  await supabase
+    .from('line_group_onboarding_states')
+    .update({
+      step: nextStep,
+      disable_auto_register: disableAutoRegister,
+      initiated_by_line_user_id: actorUid,
+      expires_at: nextExpiry,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', stateRow.id);
+
+  if (nextStep === 'awaiting_email') {
+    await sendLineReply(
+      replyToken,
+      buildAwaitingEmailMessage({
+        displayName: stateRow.display_name,
+        targetUid: stateRow.target_line_user_id,
+        disableAutoRegister,
+      })
+    );
+  } else {
+    await sendLineReply(
+      replyToken,
+      buildAwaitingPrimaryRefMessage({
+        displayName: stateRow.display_name,
+        targetUid: stateRow.target_line_user_id,
+        disableAutoRegister,
+      })
+    );
+  }
+}
+
+// Helper: Complete onboarding when awaiting real email or primary account reference
+async function processOnboardingTextResponse(params: {
+  stateRow: OnboardingStateRecord;
+  text: string;
+  replyToken: string;
+  groupId: string;
+  sourceType: string;
+  disableAutoRegister: boolean;
+}) {
+  const { stateRow, text, replyToken, groupId, sourceType, disableAutoRegister } = params;
+  const targetUid = stateRow.target_line_user_id;
+  const displayName = stateRow.display_name || 'สมาชิกใหม่';
+
+  if (stateRow.step === 'awaiting_email') {
+    if (disableAutoRegister) {
+      await sendLineReply(
+        replyToken,
+        `🔒 กลุ่มนี้ปิดการสมัครสมาชิกอัตโนมัติ กรุณาเลือกเป็นผู้ช่วยคีย์ข้อมูลค่ะ`,
+        groupId
+      );
+      return;
+    }
+
+    if (!isValidEmailAddress(text)) {
+      const prompt = buildAwaitingEmailMessage({
+        displayName,
+        targetUid,
+        disableAutoRegister,
+      });
+      await sendLineReply(replyToken, {
+        ...prompt,
+        text:
+          `❌ รูปแบบอีเมลไม่ถูกต้องค่ะ\n` +
+          `กรุณาพิมพ์อีเมลจริงของคุณ ${displayName} อีกครั้ง (เช่น sommai@gmail.com)`,
+      }, groupId);
+      return;
+    }
+
+    const realEmail = text.trim().toLowerCase();
+
+    // Reject duplicate email to prevent claiming an existing user account from group chat
+    const { data: emailOwner } = await supabase
+      .from('profiles')
+      .select('id')
+      .ilike('email', realEmail)
+      .maybeSingle();
+
+    if (emailOwner) {
+      const prompt = buildAwaitingEmailMessage({
+        displayName,
+        targetUid,
+        disableAutoRegister,
+      });
+      await sendLineReply(replyToken, {
+        ...prompt,
+        text:
+          `❌ อีเมล "${realEmail}" ถูกใช้งานในระบบแล้วค่ะ\n` +
+          `กรุณาพิมพ์อีเมลอื่น หรือเข้าสู่ระบบเว็บแอปเพื่อนำ LINE User ID ไปผูกในหน้าโปรไฟล์ค่ะ`,
+      }, groupId);
+      return;
+    }
+
+    // Double-check UID has not already been bound in the meantime
+    const { data: existingUidProfile } = await supabase
+      .from('profiles')
+      .select('id, full_name, member_code')
+      .eq('line_user_id', targetUid)
+      .maybeSingle();
+
+    if (existingUidProfile) {
+      const { data: mem } = await supabase
+        .from('user_dealer_memberships')
+        .select('id')
+        .eq('user_id', existingUidProfile.id)
+        .eq('dealer_id', stateRow.dealer_id)
+        .maybeSingle();
+
+      if (!mem) {
+        await supabase.from('user_dealer_memberships').insert({
+          user_id: existingUidProfile.id,
+          dealer_id: stateRow.dealer_id,
+          status: 'active',
+        });
+      }
+
+      await supabase
+        .from('line_group_onboarding_states')
+        .update({ status: 'completed', updated_at: new Date().toISOString() })
+        .eq('id', stateRow.id);
+
+      await sendLineReply(
+        replyToken,
+        buildExistingMemberWelcomeMessage({
+          fullName: existingUidProfile.full_name,
+          memberCode: existingUidProfile.member_code,
+          targetUid,
+        }),
+        groupId
+      );
+      return;
+    }
+
+    const generatedPassword = generateReadablePassword(8);
+    const { data: authUser, error: authErr } = await supabase.auth.admin.createUser({
+      email: realEmail,
+      password: generatedPassword,
+      email_confirm: true,
+      user_metadata: { full_name: displayName },
+    });
+
+    if (authErr || !authUser?.user?.id) {
+      console.error(`Error creating real-email auth user for LINE member ${targetUid}:`, authErr);
+      const prompt = buildAwaitingEmailMessage({
+        displayName,
+        targetUid,
+        disableAutoRegister,
+      });
+      const duplicateAuthMsg = authErr?.message?.toLowerCase().includes('already')
+        ? `❌ อีเมล "${realEmail}" มีบัญชีอยู่ในระบบแล้วค่ะ กรุณาพิมพ์อีเมลอื่นอีกครั้ง`
+        : `❌ ไม่สามารถใช้อีเมล "${realEmail}" ได้ (${authErr?.message || 'เกิดข้อผิดพลาด'}) กรุณาพิมพ์อีเมลอื่นอีกครั้ง`;
+      await sendLineReply(replyToken, { ...prompt, text: duplicateAuthMsg }, groupId);
+      return;
+    }
+
+    const newUserId = authUser.user.id;
+    const { data: updatedProfile } = await supabase
+      .from('profiles')
+      .update({
+        line_user_id: targetUid,
+        full_name: displayName,
+        email: realEmail,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', newUserId)
+      .select('id, full_name, email, member_code')
+      .maybeSingle();
+
+    const { data: existingMem } = await supabase
+      .from('user_dealer_memberships')
+      .select('id')
+      .eq('user_id', newUserId)
+      .eq('dealer_id', stateRow.dealer_id)
+      .maybeSingle();
+
+    if (!existingMem) {
+      await supabase.from('user_dealer_memberships').insert({
+        user_id: newUserId,
+        dealer_id: stateRow.dealer_id,
+        status: 'active',
+      });
+    }
+
+    await supabase
+      .from('line_group_onboarding_states')
+      .update({ status: 'completed', updated_at: new Date().toISOString() })
+      .eq('id', stateRow.id);
+
+    upsertGroupMember(groupId, targetUid, sourceType, displayName, newUserId).catch(err => {
+      console.error(`Error updating line_group_members after onboarding ${targetUid}:`, err);
+    });
+
+    await sendLineReply(
+      replyToken,
+      buildNewAccountWelcomeMessage({
+        displayName: updatedProfile?.full_name || displayName,
+        targetUid,
+        memberCode: updatedProfile?.member_code,
+        email: realEmail,
+        password: generatedPassword,
+      }),
+      groupId
+    );
+    return;
+  }
+
+  if (stateRow.step === 'awaiting_primary_ref') {
+    const ref = extractMemberRefCandidate(text);
+    if (!ref) {
+      const prompt = buildAwaitingPrimaryRefMessage({
+        displayName,
+        targetUid,
+        disableAutoRegister,
+      });
+      await sendLineReply(replyToken, {
+        ...prompt,
+        text:
+          `❌ รูปแบบรหัสไม่ถูกต้องค่ะ\n` +
+          `กรุณาพิมพ์ รหัสสมาชิก 5 ตัว (เช่น 10050) หรือ LINE UID (ขึ้นต้นด้วย U...) ของบัญชีหลักค่ะ`,
+      }, groupId);
+      return;
+    }
+
+    let primaryQuery = supabase
+      .from('profiles')
+      .select('id, full_name, member_code, line_user_id');
+
+    if (ref.kind === 'uid') {
+      primaryQuery = primaryQuery.eq('line_user_id', ref.value);
+    } else {
+      primaryQuery = primaryQuery.eq('member_code', ref.value);
+    }
+
+    const { data: primaryProfile } = await primaryQuery.maybeSingle();
+    if (!primaryProfile) {
+      const prompt = buildAwaitingPrimaryRefMessage({
+        displayName,
+        targetUid,
+        disableAutoRegister,
+      });
+      await sendLineReply(replyToken, {
+        ...prompt,
+        text:
+          `❌ ไม่พบบัญชีหลัก "${ref.value}" ในระบบค่ะ\n` +
+          `กรุณาตรวจสอบ รหัสสมาชิก 5 ตัว หรือ LINE UID แล้วพิมพ์ใหม่อีกครั้งค่ะ`,
+      }, groupId);
+      return;
+    }
+
+    if (primaryProfile.id !== stateRow.dealer_id) {
+      const { data: primaryMem } = await supabase
+        .from('user_dealer_memberships')
+        .select('status')
+        .eq('user_id', primaryProfile.id)
+        .eq('dealer_id', stateRow.dealer_id)
+        .eq('status', 'active')
+        .maybeSingle();
+
+      if (!primaryMem) {
+        const prompt = buildAwaitingPrimaryRefMessage({
+          displayName,
+          targetUid,
+          disableAutoRegister,
+        });
+        await sendLineReply(replyToken, {
+          ...prompt,
+          text:
+            `❌ บัญชีคุณ ${primaryProfile.full_name || ref.value} ยังไม่ได้เป็นสมาชิกที่ใช้งานอยู่ของห้องเจ้ามือนี้ค่ะ\n` +
+            `กรุณาระบุรหัสสมาชิกหรือ LINE UID อื่นค่ะ`,
+        }, groupId);
+        return;
+      }
+    }
+
+    const { data: bindRes, error: bindErr } = await supabase.rpc('bind_member_line_assistant', {
+      p_dealer_id: stateRow.dealer_id,
+      p_profile_id: primaryProfile.id,
+      p_line_user_id: targetUid,
+      p_assistant_name: displayName,
+    });
+
+    if (bindErr || !bindRes?.success) {
+      const prompt = buildAwaitingPrimaryRefMessage({
+        displayName,
+        targetUid,
+        disableAutoRegister,
+      });
+      await sendLineReply(replyToken, {
+        ...prompt,
+        text: `❌ ไม่สามารถผูกผู้ช่วยคีย์ได้: ${bindRes?.message || bindErr?.message || 'เกิดข้อผิดพลาด'}`,
+      }, groupId);
+      return;
+    }
+
+    await supabase
+      .from('line_group_onboarding_states')
+      .update({ status: 'completed', updated_at: new Date().toISOString() })
+      .eq('id', stateRow.id);
+
+    upsertGroupMember(groupId, targetUid, sourceType, displayName, primaryProfile.id).catch(err => {
+      console.error(`Error updating line_group_members for assistant ${targetUid}:`, err);
+    });
+
+    await sendLineReply(
+      replyToken,
+      buildAssistantWelcomeMessage({
+        assistantName: displayName,
+        targetUid,
+        primaryName: bindRes.primary_name || primaryProfile.full_name || 'บัญชีหลัก',
+        primaryCode: bindRes.primary_code || primaryProfile.member_code,
+      }),
+      groupId
+    );
   }
 }
 
@@ -8580,7 +8955,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
         const dealerId = groupLink.dealer_id;
         const disableAutoRegister = groupLink.disable_auto_register === true;
-        const welcomeMsgs: string[] = [];
+        const welcomePayloads: Array<string | Record<string, any>> = [];
+        let lastChoiceIndex = -1;
+        let lastChoiceQuickReply: Record<string, any> | null = null;
 
         for (const member of joinedMembers) {
           const mUserId = member.userId;
@@ -8602,11 +8979,13 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           if (assistantLink && assistantLink.profile_id) {
             const primaryInfo = assistantLink.profiles as any;
             const primaryName = primaryInfo?.full_name || 'บัญชีหลัก';
-            const primaryCode = primaryInfo?.member_code ? ` (${primaryInfo.member_code})` : '';
-            welcomeMsgs.push(
-              `ยินดีต้อนรับคุณ ${assistantLink.assistant_name || displayName} เข้าสู่กลุ่มค่ะ! 🎉\n` +
-              `📝 สถานะ: ผู้ช่วยคีย์ข้อมูลของ คุณ ${primaryName}${primaryCode}\n` +
-              `สามารถพิมพ์ส่งโพยได้ทันทีค่ะ`
+            welcomePayloads.push(
+              buildAssistantWelcomeMessage({
+                assistantName: assistantLink.assistant_name || displayName,
+                targetUid: mUserId,
+                primaryName,
+                primaryCode: primaryInfo?.member_code,
+              })
             );
             upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, assistantLink.profile_id).catch(err => {
               console.error(`Error background upserting joined assistant ${mUserId} in group ${groupId}:`, err);
@@ -8617,7 +8996,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           // 2. Check if profile exists
           const { data: existingProfile } = await supabase
             .from('profiles')
-            .select('id, full_name')
+            .select('id, full_name, member_code')
             .eq('line_user_id', mUserId)
             .maybeSingle();
 
@@ -8642,50 +9021,49 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   status: 'active'
                 });
             }
-            welcomeMsgs.push(`ยินดีต้อนรับคุณ ${existingProfile.full_name} กลับสู่กลุ่มค่ะ! 🎉\n(LINE User ID: ${mUserId})`);
-          } else if (disableAutoRegister) {
-            // Auto-registration is disabled for this group: do NOT create auth user or profile
-            welcomeMsgs.push(
-              `ยินดีต้อนรับคุณ ${displayName} เข้าสู่กลุ่มค่ะ! 🎉\n` +
-              `(กลุ่มนี้ปิดการสมัครสมาชิกอัตโนมัติ)\n` +
-              `LINE User ID: ${mUserId}\n\n` +
-              `💡 แอดมินสามารถผูกเป็นผู้ช่วยคีย์ได้ด้วยคำสั่ง:\n/ผูกผู้ช่วย [รหัสสมาชิก 5 ตัว] ${mUserId}`
+            welcomePayloads.push(
+              buildExistingMemberWelcomeMessage({
+                fullName: existingProfile.full_name,
+                memberCode: existingProfile.member_code,
+                targetUid: mUserId,
+              })
             );
           } else {
-            // Create dummy auth user
-            const shortId = mUserId.slice(-8).toLowerCase();
-            const dummyEmail = `line_${shortId}@biglotto.app`;
-            const generatedPassword = Math.random().toString(36).substring(2, 10);
-            const { data: authUser, error: authErr } = await supabase.auth.admin.createUser({
-              email: dummyEmail,
-              password: generatedPassword,
-              email_confirm: true,
-              user_metadata: { full_name: displayName }
-            });
+            // Unbound LINE UID: record interactive onboarding state and send Flex + Quick Reply card
+            const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+            const { error: stateErr } = await supabase
+              .from('line_group_onboarding_states')
+              .upsert({
+                line_group_id: groupId,
+                dealer_id: dealerId,
+                target_line_user_id: mUserId,
+                display_name: displayName,
+                step: 'pending_choice',
+                status: 'pending',
+                disable_auto_register: disableAutoRegister,
+                initiated_by_line_user_id: null,
+                expires_at: expiresAt,
+                updated_at: new Date().toISOString()
+              }, { onConflict: 'line_group_id,target_line_user_id' });
 
-            if (authErr) {
-              console.error(`Error auto-creating auth user for LINE member ${mUserId}:`, authErr);
-              welcomeMsgs.push(`ยินดีต้อนรับสมาชิกใหม่เข้าสู่กลุ่มค่ะ! 🎉\n(LINE User ID: ${mUserId})\n\n* กรุณาแจ้งให้เจ้ามือแอดชื่อในระบบด้วยนะคะ`);
-            } else {
-              const newUserId = authUser.user.id;
-              targetProfileId = newUserId;
-              // Update profile
-              await supabase
-                .from('profiles')
-                .update({ line_user_id: mUserId, full_name: displayName })
-                .eq('id', newUserId);
-
-              // Insert membership
-              await supabase
-                .from('user_dealer_memberships')
-                .insert({
-                  user_id: newUserId,
-                  dealer_id: dealerId,
-                  status: 'active'
-                });
-
-              welcomeMsgs.push(`ยินดีต้อนรับคุณ ${displayName} สมาชิกใหม่เข้าสู่กลุ่มค่ะ! 🎉\n(LINE User ID: ${mUserId})\n\nบอทได้ทำการบันทึกข้อมูลเรียบร้อยแล้วค่ะ สมาชิกสามารถพิมพ์ส่งโพยได้ทันที 🤖\n\n📧 ข้อมูลเข้าสู่ระบบเว็บแอป:\nอีเมล: ${dummyEmail}\nรหัสผ่าน: ${generatedPassword}\nลิงก์: https://biglotto.app/login\n\n⚠️ กรุณาเปลี่ยนรหัสผ่านหลังเข้าสู่ระบบ`);
+            if (stateErr) {
+              console.error(`Error upserting onboarding state for ${mUserId}:`, stateErr);
             }
+
+            const choiceCard = buildOnboardingChoiceMessage({
+              displayName,
+              targetUid: mUserId,
+              disableAutoRegister,
+              attachQuickReply: false,
+            });
+            lastChoiceIndex = welcomePayloads.length;
+            lastChoiceQuickReply = buildOnboardingChoiceMessage({
+              displayName,
+              targetUid: mUserId,
+              disableAutoRegister,
+              attachQuickReply: true,
+            }).quickReply;
+            welcomePayloads.push(choiceCard);
           }
 
           // 3. Upsert into line_group_members in the background
@@ -8694,8 +9072,20 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           });
         }
 
-        if (welcomeMsgs.length > 0) {
-          await sendLineReply(replyToken, welcomeMsgs.join('\n\n------------------\n\n'));
+        if (welcomePayloads.length > 0) {
+          // Attach Quick Reply to the last message in the reply batch (LINE API puts quickReply on the final message)
+          if (lastChoiceQuickReply && welcomePayloads.length > 0) {
+            const lastIdx = welcomePayloads.length - 1;
+            const lastItem = welcomePayloads[lastIdx];
+            if (typeof lastItem === 'string') {
+              welcomePayloads[lastIdx] = { type: 'text', text: lastItem, quickReply: lastChoiceQuickReply };
+            } else if (lastIdx === lastChoiceIndex) {
+              welcomePayloads[lastIdx] = { ...lastItem, quickReply: lastChoiceQuickReply };
+            } else {
+              welcomePayloads[lastIdx] = { ...lastItem, quickReply: lastChoiceQuickReply };
+            }
+          }
+          await sendLineReply(replyToken, welcomePayloads);
         }
         continue;
       }
@@ -8708,6 +9098,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         for (const member of leftMembers) {
           const mUserId = member.userId;
           if (!mUserId) continue;
+
+          // Cancel any pending onboarding state for the departed member
+          await supabase
+            .from('line_group_onboarding_states')
+            .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+            .eq('line_group_id', groupId)
+            .eq('target_line_user_id', mUserId)
+            .eq('status', 'pending');
 
           // Delete from line_group_members
           const { error: deleteErr } = await supabase
@@ -8740,6 +9138,71 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           .delete()
           .eq('line_group_id', groupId);
 
+        continue;
+      }
+
+      // Handle Postback Actions (e.g. Onboarding Quick Reply / Flex buttons)
+      if (event.type === 'postback') {
+        const obPostback = parseOnboardingPostback(event.postback?.data);
+        if (obPostback && groupId && userId) {
+          const { data: groupLink } = await supabase
+            .from('line_groups')
+            .select('dealer_id, disable_auto_register')
+            .eq('line_group_id', groupId)
+            .eq('is_active', true)
+            .maybeSingle();
+
+          if (!groupLink) continue;
+
+          const { data: stateRow } = await supabase
+            .from('line_group_onboarding_states')
+            .select('*')
+            .eq('line_group_id', groupId)
+            .eq('target_line_user_id', obPostback.targetUid)
+            .eq('status', 'pending')
+            .maybeSingle();
+
+          if (!stateRow || (stateRow.expires_at && new Date(stateRow.expires_at) <= new Date())) {
+            await sendLineReply(replyToken, `ℹ️ รายการลงทะเบียนนี้ดำเนินการเสร็จแล้วหรือหมดเวลาแล้วค่ะ`);
+            continue;
+          }
+
+          let isStaff = false;
+          if (userId !== obPostback.targetUid) {
+            const [{ data: actorProfile }, { data: actorMgr }] = await Promise.all([
+              supabase
+                .from('profiles')
+                .select('id, role')
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle(),
+              supabase
+                .from('line_managers')
+                .select('id')
+                .eq('dealer_id', groupLink.dealer_id)
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle(),
+            ]);
+            isStaff = checkLayoffAuthorization(actorProfile, groupLink.dealer_id, !!actorMgr);
+          }
+
+          if (!canActorActOnOnboarding(userId, obPostback.targetUid, isStaff)) {
+            await sendLineReply(
+              replyToken,
+              `⚠️ ปุ่มนี้สำหรับคุณ ${stateRow.display_name} หรือเจ้ามือ/แอดมินในกลุ่มเท่านั้นค่ะ`
+            );
+            continue;
+          }
+
+          await handleOnboardingAction({
+            action: obPostback.action,
+            stateRow: stateRow as OnboardingStateRecord,
+            actorUid: userId,
+            replyToken,
+            disableAutoRegister: groupLink.disable_auto_register === true,
+          });
+        }
         continue;
       }
 
@@ -20147,6 +20610,70 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         const isDealer = senderProfile?.role === 'dealer';
         const isAdmin = senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
         const isManager = !!managerRecord;
+        const isStaffMember = isDealer || isAdmin || isManager;
+
+        // Intercept interactive member onboarding responses in bound groups
+        // Runs ONLY when sender is unbound or staff assisting, so normal member bets add 0 queries
+        if (groupLink && !isPrivateChat && (!profile || isStaffMember)) {
+          const { data: pendingStates } = await supabase
+            .from('line_group_onboarding_states')
+            .select('*')
+            .eq('line_group_id', groupId)
+            .eq('status', 'pending')
+            .order('updated_at', { ascending: false });
+
+          const matchedState = selectMatchingOnboardingState({
+            states: (pendingStates || []) as OnboardingStateRecord[],
+            userId,
+            isStaff: isStaffMember,
+            text,
+          });
+
+          if (matchedState) {
+            const disableAutoReg = groupLink.disable_auto_register === true;
+            const textAction = normalizeOnboardingChoiceText(text);
+            if (textAction) {
+              await handleOnboardingAction({
+                action: textAction,
+                stateRow: matchedState,
+                actorUid: userId,
+                replyToken,
+                disableAutoRegister: disableAutoReg,
+              });
+            } else {
+              await processOnboardingTextResponse({
+                stateRow: matchedState,
+                text,
+                replyToken,
+                groupId,
+                sourceType,
+                disableAutoRegister: disableAutoReg,
+              });
+            }
+            continue;
+          }
+
+          // If unbound user hasn't picked an option yet, re-prompt them with Flex + Quick Reply card
+          const ownPendingChoice = (pendingStates || []).find(
+            (s: any) =>
+              s.status === 'pending' &&
+              s.target_line_user_id === userId &&
+              s.step === 'pending_choice' &&
+              (!s.expires_at || new Date(s.expires_at) > new Date())
+          );
+          if (!profile && ownPendingChoice) {
+            await sendLineReply(
+              replyToken,
+              buildOnboardingChoiceMessage({
+                displayName: ownPendingChoice.display_name,
+                targetUid: userId,
+                disableAutoRegister: groupLink.disable_auto_register === true,
+              }),
+              groupId
+            );
+            continue;
+          }
+        }
 
         // Override profile if sender is a group key-in assistant (takes priority for non-staff key-in)
         if (groupAssistant && !isDealer && !isAdmin && !isManager) {
