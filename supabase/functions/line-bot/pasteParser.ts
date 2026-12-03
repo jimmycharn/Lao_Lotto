@@ -896,7 +896,7 @@ function expandLines(rawLines: string[], lotteryType = 'lao', settings?: { x_sep
         } else {
             // No = sign: check for "nums space amount" pattern
             // e.g., "123,456 20*20" or "บ05-50 20*20"
-            const spaceAmtMatch = line.match(/^((?:[ก-๛a-zA-Z.]+\s*)?[\d,/\-\s')]+?)\s+(\d+[*]\d+.*)$/);
+            const spaceAmtMatch = line.match(/^((?:[ก-๛a-zA-Z.]+\s*)?[\d,/\-\s')]+?)\s+(\d+[*](?:\d+|ชุด).*)$/);
             if (spaceAmtMatch) {
                 const numsPart = spaceAmtMatch[1].trim();
                 const amtPart = spaceAmtMatch[2].trim();
@@ -2114,15 +2114,17 @@ function determineBetType(
 
     // === 2 digits ===
     if (numLen === 2) {
+        const isReverseSet = (hasChud || hasMultiplierChud || isReverseBet) && !shouldStraightOnly;
+        const effectiveAmount2 = amount2 !== null ? amount2 : (isReverseSet ? amount1 : null);
         if (amount1 === null) return null;
 
         if (contextMode === 'front' || contextMode === 'center') {
             const betType = contextMode === 'front' ? '2_front' : '2_center';
             const baseLabel = contextMode === 'front' ? 'หน้า' : 'ถ่าง';
-            if (amount2 !== null && !shouldStraightOnly) {
+            if (effectiveAmount2 !== null && !shouldStraightOnly) {
                 const isDouble = numbers[0] === numbers[1];
                 if (isDouble) {
-                    const totalAmount = amount1 + amount2;
+                    const totalAmount = amount1 + effectiveAmount2;
                     results.push({
                         numbers,
                         amount: totalAmount,
@@ -2137,12 +2139,12 @@ function determineBetType(
                     results.push({
                         numbers,
                         amount: amount1,
-                        amount2,
+                        amount2: effectiveAmount2,
                         betType,
                         specialType: 'reverse',
                         typeLabel,
                         rawLine,
-                        formattedLine: `${numbers}=${amount1}*${amount2} ${typeLabel}`
+                        formattedLine: `${numbers}=${amount1}*${effectiveAmount2} ${typeLabel}`
                     });
                 }
             } else {
@@ -2184,12 +2186,12 @@ function determineBetType(
             return results;
         }
 
-        if (amount2 !== null && !shouldStraightOnly) {
+        if (effectiveAmount2 !== null && !shouldStraightOnly) {
             const isDouble = numbers[0] === numbers[1];
             if (isDouble) {
                 const betType = isTop ? '2_top' : '2_bottom';
                 const typeLabel = isTop ? 'บน' : 'ล่าง';
-                const totalAmount = amount1 + amount2;
+                const totalAmount = amount1 + effectiveAmount2;
                 results.push({
                     numbers,
                     amount: totalAmount,
@@ -2205,12 +2207,12 @@ function determineBetType(
                 results.push({
                     numbers,
                     amount: amount1,
-                    amount2,
+                    amount2: effectiveAmount2,
                     betType,
                     specialType: 'reverse',
                     typeLabel,
                     rawLine,
-                    formattedLine: `${numbers}=${amount1}*${amount2} ${typeLabel}`
+                    formattedLine: `${numbers}=${amount1}*${effectiveAmount2} ${typeLabel}`
                 });
             }
         } else {

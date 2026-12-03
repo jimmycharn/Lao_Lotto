@@ -2385,5 +2385,52 @@ describe('pasteParser - parseMultiLinePaste', () => {
         typeLabel: 'ลอย'
       })
     })
+
+    it('should parse 2-digit bets with *ชุด and *ช as reverse (กลับ) or doubled straight for double digits', () => {
+      const topBlock = parseMultiLinePaste('98\n65\n68  30*ชุด', 'lao')
+      expect(topBlock.map(b => b.formattedLine)).toEqual([
+        '98=30*30 บนกลับ',
+        '65=30*30 บนกลับ',
+        '68=30*30 บนกลับ',
+      ])
+
+      const shortBlock = parseMultiLinePaste('98\n65\n68  30*ช', 'lao')
+      expect(shortBlock.map(b => b.formattedLine)).toEqual([
+        '98=30*30 บนกลับ',
+        '65=30*30 บนกลับ',
+        '68=30*30 บนกลับ',
+      ])
+
+      const bothBlock = parseMultiLinePaste('บล\n65\n68  30*ชุด', 'lao')
+      expect(bothBlock.map(b => b.formattedLine)).toEqual([
+        '65=30*30 บนกลับ',
+        '65=30*30 ล่างกลับ',
+        '68=30*30 บนกลับ',
+        '68=30*30 ล่างกลับ',
+      ])
+
+      const bottomBlock = parseMultiLinePaste('ล่าง\n65\n68  30*ช', 'lao')
+      expect(bottomBlock.map(b => b.formattedLine)).toEqual([
+        '65=30*30 ล่างกลับ',
+        '68=30*30 ล่างกลับ',
+      ])
+
+      const doubleSingle = parseMultiLinePaste('66 30*ชุด', 'lao')
+      expect(doubleSingle).toHaveLength(1)
+      expect(doubleSingle[0]).toMatchObject({
+        numbers: '66',
+        amount: 60,
+        amount2: null,
+        betType: '2_top',
+        typeLabel: 'บน',
+        formattedLine: '66=60 บน',
+      })
+
+      const commaBoth = parseMultiLinePaste('66, 68 30*ช ล่าง', 'lao')
+      expect(commaBoth.map(b => b.formattedLine)).toEqual([
+        '66=60 ล่าง',
+        '68=30*30 ล่างกลับ',
+      ])
+    })
   })
 })
