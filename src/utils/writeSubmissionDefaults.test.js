@@ -3,7 +3,8 @@ import {
     getDefaultTypeKey,
     getSavedDefaultType,
     resolveDefaultButtonIndex,
-    shouldPersistDefaultType
+    shouldPersistDefaultType,
+    canInsertAsterisk
 } from './writeSubmissionDefaults'
 
 describe('writeSubmissionDefaults', () => {
@@ -136,5 +137,24 @@ describe('writeSubmissionDefaults', () => {
             type: '4ตัวชุด',
             availableButtonsCount: 1
         })).toBe(false)
+    })
+
+    it('allows inserting * only after 2 sets of numbers separated by = and before any existing *', () => {
+        // Allowed cases (2-5 digits = amount)
+        expect(canInsertAsterisk('12=20')).toBe(true)
+        expect(canInsertAsterisk('123=30')).toBe(true)
+        expect(canInsertAsterisk('1234=50')).toBe(true)
+        expect(canInsertAsterisk('12345=100')).toBe(true)
+
+        // Disallowed cases
+        expect(canInsertAsterisk('')).toBe(false)
+        expect(canInsertAsterisk('12')).toBe(false)
+        expect(canInsertAsterisk('12=')).toBe(false)
+        expect(canInsertAsterisk('5=20')).toBe(false) // 1 digit does not support *
+        expect(canInsertAsterisk('22=20')).toBe(false) // all-same digits
+        expect(canInsertAsterisk('222=30')).toBe(false) // all-same digits
+        expect(canInsertAsterisk('12=20*')).toBe(false) // already has *
+        expect(canInsertAsterisk('12=20*20')).toBe(false) // already has *
+        expect(canInsertAsterisk('12=20 บน')).toBe(false) // already has type suffix
     })
 })

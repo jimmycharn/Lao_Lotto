@@ -1310,22 +1310,23 @@
     box-shadow: none;
 }
 
-/* Ctrl button */
-.number-pad-4col button.ctrl-btn {
+/* Asterisk (*) button */
+.number-pad-4col button.asterisk-btn {
     background: rgba(255, 255, 255, 0.08);
-    font-size: 0.85rem;
-    font-weight: 600;
-    letter-spacing: 1px;
+    font-size: 1.4rem;
+    font-weight: 700;
+    line-height: 1;
 }
 
-.number-pad-4col button.ctrl-btn:hover {
+.number-pad-4col button.asterisk-btn:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.15);
 }
 
-.number-pad-4col button.ctrl-btn.pressed {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: #fff;
-    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.5);
+.number-pad-4col button.asterisk-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
 }
 
 /* Lock button */
@@ -2292,15 +2293,14 @@ html.theme-light .number-pad-4col button.clear {
     color: #92700c !important;
 }
 
-[data-theme="light"] .number-pad-4col button.ctrl-btn,
-html.theme-light .number-pad-4col button.ctrl-btn {
+[data-theme="light"] .number-pad-4col button.asterisk-btn,
+html.theme-light .number-pad-4col button.asterisk-btn {
     background: rgba(0, 0, 0, 0.05) !important;
 }
 
-[data-theme="light"] .number-pad-4col button.ctrl-btn.pressed,
-html.theme-light .number-pad-4col button.ctrl-btn.pressed {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
-    color: #fff !important;
+[data-theme="light"] .number-pad-4col button.asterisk-btn:disabled,
+html.theme-light .number-pad-4col button.asterisk-btn:disabled {
+    opacity: 0.35 !important;
 }
 
 [data-theme="light"] .number-pad-4col button.lock-btn.unlocked,

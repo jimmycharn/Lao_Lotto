@@ -7,7 +7,7 @@ import { fetchNumberLimits, findMatchingLimit, getEffectivePayoutPercent } from 
 import { useModalBackButton } from '../utils/useModalBackButton'
 import { useAuth } from '../contexts/AuthContext'
 import { getForcedBillNote } from '../utils/forcedBillNote'
-import { getDefaultTypeKey, getSavedDefaultType, resolveDefaultButtonIndex, shouldPersistDefaultType } from '../utils/writeSubmissionDefaults'
+import { getDefaultTypeKey, getSavedDefaultType, resolveDefaultButtonIndex, shouldPersistDefaultType, canInsertAsterisk } from '../utils/writeSubmissionDefaults'
 import './WriteSubmissionModal.css'
 
 // Shared AudioContext for low-latency sound playback
@@ -600,7 +600,6 @@ export default function WriteSubmissionModal({
             // Ignore localStorage errors
         }
     }
-    const [isCtrlPressed, setIsCtrlPressed] = useState(false) // Virtual Ctrl key state for mobile
     const [defaultTypes, setDefaultTypes] = useState(() => {
         // Load default types from localStorage
         try {
@@ -1355,30 +1354,14 @@ export default function WriteSubmissionModal({
                 handleBackspace()
             }
             // Enter key handling
-            // Ctrl+Enter (real keyboard) OR Enter with on-screen Ctrl pressed
-            // Both trigger save draft with default type when input is "number=amount" or "number=amount*"
             else if (e.key === 'Enter') {
                 e.preventDefault()
                 const input = currentInput.trim()
-                // Pattern: digits=digits (no * and no type)
-                const ctrlEnterPattern = /^\d+=\d+$/
-                // Pattern: digits=digits* (ends with * - waiting for second amount or type)
-                const ctrlEnterWithAsteriskPattern = /^\d+=\d+\*$/
                 // Pattern: exactly 4 digits (for 4ตัวชุด in Lao/Hanoi)
                 const fourDigitPattern = /^\d{4}$/
                 const isLaoOrHanoi = ['lao', 'hanoi'].includes(lotteryType)
-                
-                // Check if Ctrl is active (real keyboard OR on-screen button)
-                const isCtrlActive = e.ctrlKey || e.metaKey || isCtrlPressed
-                
-                if (isCtrlActive && (ctrlEnterPattern.test(input) || ctrlEnterWithAsteriskPattern.test(input))) {
-                    // Ctrl+Enter with "number=amount" or "number=amount*" - save draft with default type button
-                    const currentTypeButtons = typeButtons
-                    if (currentTypeButtons.length > 0) {
-                        const defaultIndex = getDefaultButtonIndex(currentTypeButtons)
-                        handleTypeClick(currentTypeButtons[defaultIndex].value, currentTypeButtons[defaultIndex].autoSubmit)
-                    }
-                } else if (isCtrlActive && isLaoOrHanoi && fourDigitPattern.test(input)) {
+
+                if ((e.ctrlKey || e.metaKey) && isLaoOrHanoi && fourDigitPattern.test(input)) {
                     // Ctrl+Enter with exactly 4 digits in Lao/Hanoi - save as 4ตัวชุด
                     handleTypeClick('4ตัวชุด', true)
                 } else {
@@ -1410,32 +1393,7 @@ export default function WriteSubmissionModal({
             // * key - มีได้ 1 อันเท่านั้น และต้องอยู่หลังเลขชุดที่ 2 (จำนวนเงินแรก)
             else if (e.key === '*') {
                 e.preventDefault()
-                const input = currentInput.trim()
-                // ไม่อนุญาตถ้ามี * อยู่แล้ว
-                if (input.includes('*')) {
-                    playSound('error')
-                    return
-                }
-                const eqIndex = input.indexOf('=')
-                // ต้องมี = ก่อน
-                if (eqIndex === -1) {
-                    playSound('error')
-                    return
-                }
-                const numbers = input.substring(0, eqIndex).trim()
-                // เลขซ้ำกันทุกตัว (เช่น 22, 222) ไม่อนุญาตให้คีย์ *
-                if (isAllSameDigits(numbers)) {
-                    playSound('error')
-                    return
-                }
-                const afterEq = input.substring(eqIndex + 1).trim()
-                // ต้องมีตัวเลข (จำนวนเงินแรก) หลัง =
-                if (!/^\d+$/.test(afterEq) || afterEq.length === 0) {
-                    playSound('error')
-                    return
-                }
-                playSound('click')
-                setCurrentInput(prev => prev + '*')
+                handleAsteriskClick()
             }
             // Escape - clear current input, exit type button focus, or close modal if no lines
             else if (e.key === 'Escape') {
@@ -1588,6 +1546,18 @@ export default function WriteSubmissionModal({
         
         playSound('click')
         setCurrentInput(prev => prev + num)
+        setError('')
+        setLimitInfo('')
+    }, [])
+
+    // Handle asterisk (*) button/key - allowed only after 2 sets of numbers separated by = (e.g., 12=20)
+    const handleAsteriskClick = useCallback(() => {
+        if (!canInsertAsterisk(currentInputRef.current)) {
+            playSound('error')
+            return
+        }
+        playSound('click')
+        setCurrentInput(prev => prev.trim() + '*')
         setError('')
         setLimitInfo('')
     }, [])
@@ -3408,17 +3378,16 @@ export default function WriteSubmissionModal({
                                 {topBottomToggle === 'top' ? 'บน' : 'ล่าง'}
                             </button>
                             
-                            {/* Row 4: 0, Ctrl, ล็อค, Enter */}
+                            {/* Row 4: 0, *, ล็อค, Enter */}
                             <button type="button" onClick={() => handleNumberClick('0')}>0</button>
-                            <button 
-                                onClick={() => {
-                                    // Toggle Ctrl state on click (both desktop and mobile)
-                                    playSound('click')
-                                    setIsCtrlPressed(prev => !prev)
-                                }}
-                                className={`ctrl-btn ${isCtrlPressed ? 'pressed' : ''}`}
+                            <button
+                                type="button"
+                                onClick={handleAsteriskClick}
+                                disabled={!canInsertAsterisk(currentInput)}
+                                className="asterisk-btn"
+                                title="ใส่เครื่องหมาย * หลังจำนวนเงิน (เช่น 12=20*)"
                             >
-                                Ctrl
+                                *
                             </button>
                             <button 
                                 onClick={handleLockToggle}
@@ -3429,35 +3398,7 @@ export default function WriteSubmissionModal({
                             </button>
                             <button 
                                 className="enter-inline"
-                                onClick={() => {
-                                    // Check if Ctrl is pressed AND input matches "number=amount" or "number=amount*" format
-                                    if (isCtrlPressed) {
-                                        const input = currentInput.trim()
-                                        // Pattern: digits=digits (no * and no type)
-                                        const ctrlEnterPattern = /^\d+=\d+$/
-                                        // Pattern: digits=digits* (ends with * - waiting for second amount or type)
-                                        const ctrlEnterWithAsteriskPattern = /^\d+=\d+\*$/
-                                        // Pattern: exactly 4 digits (for 4ตัวชุด in Lao/Hanoi)
-                                        const fourDigitPattern = /^\d{4}$/
-                                        const isLaoOrHanoi = ['lao', 'hanoi'].includes(lotteryType)
-                                        
-                                        if (ctrlEnterPattern.test(input) || ctrlEnterWithAsteriskPattern.test(input)) {
-                                            // Ctrl+Enter with "number=amount" or "number=amount*" - save draft with default type button
-                                            const currentTypeButtons = typeButtons
-                                            if (currentTypeButtons.length > 0) {
-                                                const defaultIndex = getDefaultButtonIndex(currentTypeButtons)
-                                                handleTypeClick(currentTypeButtons[defaultIndex].value, currentTypeButtons[defaultIndex].autoSubmit)
-                                            }
-                                            return
-                                        } else if (isLaoOrHanoi && fourDigitPattern.test(input)) {
-                                            // Ctrl+Enter with exactly 4 digits in Lao/Hanoi - save as 4ตัวชุด
-                                            handleTypeClick('4ตัวชุด', true)
-                                            return
-                                        }
-                                    }
-                                    // Normal Enter behavior
-                                    handleEnter()
-                                }}
+                                onClick={handleEnter}
                                 disabled={!currentInput.trim() && lines.length === 0}
                             >
                                 ↵

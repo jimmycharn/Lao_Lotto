@@ -27,6 +27,10 @@ export function resolveDefaultButtonIndex({ typeButtons, digitCount, topBottomTo
     return idx >= 0 ? idx : 0
 }
 
+function hasAllSameDigits(numbers) {
+    return numbers.length >= 2 && numbers.split('').every(ch => ch === numbers[0])
+}
+
 export function shouldPersistDefaultType({ numbers, type, availableButtonsCount }) {
     if (!numbers || !type || numbers.length < 1 || numbers.length > 5) {
         return false
@@ -34,9 +38,24 @@ export function shouldPersistDefaultType({ numbers, type, availableButtonsCount 
     if (type === '4ตัวชุด') {
         return false
     }
-    const allSame = numbers.length >= 2 && numbers.split('').every(ch => ch === numbers[0])
-    if (allSame && availableButtonsCount <= 1) {
+    if (hasAllSameDigits(numbers) && availableButtonsCount <= 1) {
         return false
     }
     return true
+}
+
+export function canInsertAsterisk(input) {
+    if (!input || typeof input !== 'string') return false
+    const trimmed = input.trim()
+    if (!trimmed || trimmed.includes('*')) return false
+
+    const eqIndex = trimmed.indexOf('=')
+    if (eqIndex === -1) return false
+
+    const numbers = trimmed.substring(0, eqIndex).trim()
+    if (!/^\d{2,5}$/.test(numbers)) return false
+    if (hasAllSameDigits(numbers)) return false
+
+    const afterEq = trimmed.substring(eqIndex + 1).trim()
+    return afterEq.length > 0 && /^\d+$/.test(afterEq)
 }
