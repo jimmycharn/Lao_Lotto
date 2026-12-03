@@ -7,6 +7,7 @@ import { fetchNumberLimits, findMatchingLimit, getEffectivePayoutPercent } from 
 import { useModalBackButton } from '../utils/useModalBackButton'
 import { useAuth } from '../contexts/AuthContext'
 import { getForcedBillNote } from '../utils/forcedBillNote'
+import { getDefaultTypeKey, getSavedDefaultType, resolveDefaultButtonIndex } from '../utils/writeSubmissionDefaults'
 import './WriteSubmissionModal.css'
 
 // Shared AudioContext for low-latency sound playback
@@ -861,28 +862,26 @@ export default function WriteSubmissionModal({
         return 0
     }, [currentInput, isLocked, lockedAmount])
 
-    // Get default button index for current digit count
+    // Get default button index for current digit count (scoped separately per top/bottom toggle)
     const getDefaultButtonIndex = useCallback((typeButtons) => {
         const digitCount = getCurrentDigitCount()
-        if (digitCount === 0 || typeButtons.length === 0) return 0
-        
-        const defaultType = defaultTypes[digitCount]
-        if (!defaultType) return 0
-        
-        const index = typeButtons.findIndex(btn => btn.value === defaultType)
-        return index >= 0 ? index : 0
-    }, [defaultTypes, getCurrentDigitCount])
+        return resolveDefaultButtonIndex({
+            typeButtons,
+            digitCount,
+            topBottomToggle,
+            defaultTypes
+        })
+    }, [defaultTypes, topBottomToggle, getCurrentDigitCount])
 
     // Get default button index for a specific digit count (used when we can't rely on currentInput state)
     const getDefaultButtonIndexForButtons = useCallback((typeButtons, digitCount) => {
-        if (digitCount === 0 || typeButtons.length === 0) return 0
-        
-        const defaultType = defaultTypes[digitCount]
-        if (!defaultType) return 0
-        
-        const index = typeButtons.findIndex(btn => btn.value === defaultType)
-        return index >= 0 ? index : 0
-    }, [defaultTypes])
+        return resolveDefaultButtonIndex({
+            typeButtons,
+            digitCount,
+            topBottomToggle,
+            defaultTypes
+        })
+    }, [defaultTypes, topBottomToggle])
 
     // Get available type buttons for a specific input string (used when we can't rely on currentInput state)
     const getAvailableTypeButtonsForInput = (inputStr) => {
@@ -1083,17 +1082,18 @@ export default function WriteSubmissionModal({
     // Handle long press to set default type
     const handleTypeButtonMouseDown = useCallback((btn, digitCount) => {
         longPressTimerRef.current = setTimeout(() => {
-            // Set this button as default for current digit count
+            // Set this button as default for current (top/bottom, digitCount)
+            const defaultKey = getDefaultTypeKey(topBottomToggle, digitCount)
             setDefaultTypes(prev => ({
                 ...prev,
-                [digitCount]: btn.value
+                [defaultKey]: btn.value
             }))
             playSound('success')
             // Show feedback
-            setError(`ตั้ง "${btn.label}" เป็นค่าเริ่มต้นสำหรับเลข ${digitCount} หลัก`)
+            setError(`ตั้ง "${btn.label}" เป็นค่าเริ่มต้นสำหรับเลข ${digitCount} หลัก (${topBottomToggle === 'top' ? 'บน' : 'ล่าง'})`)
             setTimeout(() => setError(''), 2000)
         }, 800) // 800ms long press
-    }, [])
+    }, [topBottomToggle])
 
     const handleTypeButtonMouseUp = useCallback(() => {
         if (longPressTimerRef.current) {
@@ -1321,11 +1321,12 @@ export default function WriteSubmissionModal({
                     const btn = currentTypeButtons[buttonIndex]
                     const digitCount = getCurrentDigitCount()
                     
-                    // Set this button as default for current digit count
+                    // Set this button as default for current (top/bottom, digitCount)
                     if (digitCount >= 1 && digitCount <= 5) {
+                        const defaultKey = getDefaultTypeKey(topBottomToggle, digitCount)
                         setDefaultTypes(prev => ({
                             ...prev,
-                            [digitCount]: btn.value
+                            [defaultKey]: btn.value
                         }))
                     }
                     
@@ -1467,7 +1468,7 @@ export default function WriteSubmissionModal({
 
         window.addEventListener('keydown', handleKeyDown)
         return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [isOpen, showPasteModal, showCloseConfirm, currentInput, isLocked, lockedAmount, focusedTypeIndex, topBottomToggle, isDealerMode, allMembers, onMemberChange, selectedMember, isMemberDropdownOpen, pasteText])
+    }, [isOpen, showPasteModal, showCloseConfirm, currentInput, isLocked, lockedAmount, focusedTypeIndex, topBottomToggle, defaultTypes, isDealerMode, allMembers, onMemberChange, selectedMember, isMemberDropdownOpen, pasteText])
 
     // Prevent body scroll when modal is open
     useEffect(() => {
@@ -1837,8 +1838,8 @@ export default function WriteSubmissionModal({
         const topTypes = ['ลอยบน', 'หน้าบน', 'กลางบน', 'หลังบน', 'บน', 'บนกลับ', 'หน้ากลับ', 'ถ่างบน', 'ถ่างกลับ', 'ตรง', 'โต๊ด', 'เต็งโต๊ด', 'กลับ', 'ลอย', 'ลอยแพ', 'คูณชุด', '4ตัวชุด', 'ชุด', 'run_top', 'front_top_1', 'middle_top_1', 'back_top_1', '2_top', '2_top_rev', '2_front', '2_front_rev', '2_spread', '2_spread_rev', '2_have', '3_top', '3_tod', '3_straight_tod', '3_perm_from_3', '4_set', '4_float', '5_float']
         const bottomTypes = ['ลอยล่าง', 'หน้าล่าง', 'หลังล่าง', 'ล่าง', 'ล่างกลับ', 'run_bottom', 'front_bottom_1', 'back_bottom_1', '2_bottom', '2_bottom_rev', '3_bottom']
         
-        // Check if user has set a custom default for this digit count
-        const userDefault = defaultTypes[numLen]
+        // Check if user has set a custom default for this (top/bottom, digitCount)
+        const userDefault = getSavedDefaultType(defaultTypes, topBottomToggle, numLen)
         const forbiddenSameDigits = isAllSameDigits(numbers) && (
             ['บนกลับ', 'ล่างกลับ', 'หน้ากลับ', 'ถ่างกลับ', 'ลอย', 'เต็งโต๊ด', 'โต๊ด', 'กลับ', 'คูณชุด'].includes(userDefault) ||
             ['2_top_rev', '2_bottom_rev', '2_front_rev', '2_spread_rev', '2_run', '3_tod', '3_straight_tod', '3_perm_from_3'].includes(userDefault)
@@ -2030,37 +2031,31 @@ export default function WriteSubmissionModal({
                     }
                     return
                 }
-                // เลข 1, 4, 5 ตัว หรือเลขซ้ำกันทุกตัว (เช่น 22, 222) - ไม่รองรับ 2 จำนวนเงิน ให้บันทึก draft ด้วย default type ทันที
-                if (numLen === 1 || numLen === 4 || numLen === 5 || isAllSameDigits(numbers)) {
-                    const currentTypeButtons = typeButtons
-                    if (currentTypeButtons.length > 0) {
-                        const defaultIndex = getDefaultButtonIndex(currentTypeButtons)
-                        handleTypeClick(currentTypeButtons[defaultIndex].value, currentTypeButtons[defaultIndex].autoSubmit)
-                    }
-                    return
+                // บันทึก draft ด้วย default type (ปุ่มสีเหลือง) ทันทีสำหรับทุกความยาวหลัก (1-5 ตัว) ไม่ใส่ * เอง
+                const currentTypeButtons = typeButtons
+                if (currentTypeButtons.length > 0) {
+                    const defaultIndex = getDefaultButtonIndex(currentTypeButtons)
+                    handleTypeClick(currentTypeButtons[defaultIndex].value, currentTypeButtons[defaultIndex].autoSubmit)
                 }
-                
-                // เลข 2, 3 ตัว - เติม * ต่อท้าย รอจำนวนเงินชุดที่ 2
-                playSound('click')
-                setCurrentInput(trimmed + '*')
-                return  // ไม่บันทึก รอให้ป้อนจำนวนเงินชุดที่ 2 หรือเลือก type
+                return
             }
         }
 
-        // Case 2.5: ถ้ามี "เลข=จำนวนเงิน*" (ลงท้ายด้วย *) กด Enter ให้ duplicate จำนวนเงินที่ 1 เป็นจำนวนเงินที่ 2
-        // ใช้ได้กับเลข 2 หลัก และ 3 หลักเท่านั้น (และไม่ใช่เลขซ้ำกันทุกตัว)
+        // Case 2.5: ถ้ามี "เลข=จำนวนเงิน*" (ลงท้ายด้วย * เอง) กด Enter ให้เติมยอดซ้ำ/จำนวนชุดแล้วบันทึก draft ด้วย default type ทันที
         if (trimmed.includes('=') && trimmed.endsWith('*')) {
             const eqIndex = trimmed.indexOf('=')
             const numbers = trimmed.substring(0, eqIndex)
             const numLen = numbers.length
-            
-            // ใช้ได้กับ 2-3 หลักเท่านั้น (และไม่ใช่เลขซ้ำกันทุกตัว)
-            if ((numLen === 2 || numLen === 3) && /^\d+$/.test(numbers) && !isAllSameDigits(numbers)) {
-                const afterEq = trimmed.substring(eqIndex + 1, trimmed.length - 1) // ตัด * ออก
+
+            if (numLen >= 2 && numLen <= 5 && /^\d+$/.test(numbers)) {
+                const afterEq = trimmed.substring(eqIndex + 1, trimmed.length - 1).trim()
                 if (/^\d+$/.test(afterEq) && afterEq.length > 0) {
-                    playSound('click')
-                    setCurrentInput(`${numbers}=${afterEq}*${afterEq}`)
-                    return
+                    const currentTypeButtons = typeButtons
+                    if (currentTypeButtons.length > 0) {
+                        const defaultIndex = getDefaultButtonIndex(currentTypeButtons)
+                        handleTypeClick(currentTypeButtons[defaultIndex].value, currentTypeButtons[defaultIndex].autoSubmit, trimmed)
+                        return
+                    }
                 }
             }
         }
@@ -3296,11 +3291,12 @@ export default function WriteSubmissionModal({
                                         key={btn.value}
                                         ref={el => typeButtonsRef.current[index] = el}
                                         onClick={() => {
-                                            // Set this button as default for current digit count
+                                            // Set this button as default for current (top/bottom, digitCount)
                                             if (digitCount >= 1 && digitCount <= 5) {
+                                                const defaultKey = getDefaultTypeKey(topBottomToggle, digitCount)
                                                 setDefaultTypes(prev => ({
                                                     ...prev,
-                                                    [digitCount]: btn.value
+                                                    [defaultKey]: btn.value
                                                 }))
                                             }
                                             handleTypeClick(btn.value, btn.autoSubmit)
