@@ -55,4 +55,14 @@ describe('WriteSubmissionModal - Paste Modal Dismiss & Resize Safety', () => {
         const pasteModalMatch = fileContent.match(/\{showPasteModal\s*&&[\s\S]*?(\n\s*\{pasteText\.trim\(\)\.length\s*>\s*0\s*&&\s*<div className="paste-modal-footer">)/)
         expect(pasteModalMatch).toBeNull()
     })
+
+    it('matches paste modal dimensions to WriteSubmissionModal height and width', () => {
+        const cssPath = path.resolve(__dirname, '../WriteSubmissionModal.css')
+        const cssContent = fs.readFileSync(cssPath, 'utf8')
+
+        expect(cssContent).toMatch(/\.paste-modal\s*\{[^}]*max-width:\s*480px/i)
+        expect(cssContent).toMatch(/\.paste-modal\s*\{[^}]*height:\s*calc\(100dvh - 1rem\)/i)
+        expect(cssContent).toMatch(/\.paste-textarea\s*\{[^}]*flex:\s*1 1 auto/i)
+        expect(cssContent).toContain('.confirm-dialog-overlay:has(.paste-modal)')
+    })
 })

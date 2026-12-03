@@ -647,17 +647,33 @@
     box-shadow: 0 2px 8px rgba(102, 126, 234, 0.4);
 }
 
-/* Paste Modal */
+/* Paste Modal - matches WriteSubmissionModal dimensions and overlays on top */
+.confirm-dialog-overlay:has(.paste-modal) {
+    padding: 0.5rem;
+}
+
 .paste-modal {
     background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
     border-radius: 16px;
-    width: 90%;
-    max-width: 400px;
+    width: 100%;
+    max-width: 480px;
+    height: calc(100vh - 1rem);
+    height: calc(100dvh - 1rem);
+    max-height: calc(100vh - 1rem);
+    max-height: calc(100dvh - 1rem);
+    margin: 0 auto;
+    border: 1px solid rgba(255, 255, 255, 0.1);
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    box-sizing: border-box;
     overflow: hidden;
-    max-height: 90vh;
     display: flex;
     flex-direction: column;
+}
+
+@media (min-width: 768px) and (orientation: landscape) {
+    .paste-modal {
+        border-radius: 12px;
+    }
 }
 
 .paste-modal-header {
@@ -677,9 +693,12 @@
 }
 
 .paste-modal-body {
-    padding: 1.25rem;
+    padding: 1rem 1.25rem;
     overflow-y: auto;
-    flex: 1;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
 }
 
 .paste-modal-hint-row {
@@ -688,6 +707,7 @@
     align-items: center;
     gap: 0.75rem;
     margin-bottom: 0.75rem;
+    flex-shrink: 0;
 }
 
 .paste-hint {
@@ -740,14 +760,15 @@
 
 .paste-textarea {
     width: 100%;
+    flex: 1 1 auto;
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.15);
     border-radius: 8px;
     padding: 0.75rem;
     color: #fff;
     font-size: 0.95rem;
-    resize: vertical;
-    min-height: 120px;
+    resize: none;
+    min-height: 160px;
     box-sizing: border-box;
 }
 
@@ -767,6 +788,7 @@
     justify-content: flex-start;
     margin-top: 0.5rem;
     padding: 0 0.15rem;
+    flex-shrink: 0;
 }
 
 .paste-line-count {
@@ -1803,12 +1825,14 @@
 
 /* Responsive */
 @media (max-width: 480px) {
-    .write-modal-overlay {
+    .write-modal-overlay,
+    .confirm-dialog-overlay:has(.paste-modal) {
         padding: 0;
         align-items: stretch;
     }
     
-    .write-modal {
+    .write-modal,
+    .paste-modal {
         max-width: 100%;
         height: 100vh;
         height: 100dvh; /* Dynamic viewport height for mobile */
