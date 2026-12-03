@@ -27,7 +27,7 @@ export const LINE_BOT_COMMANDS = [
   {
     id: 'total',
     category: 'member',
-    command: '/ยอดรวม [id / วันที่]',
+    command: '/ยอด, /ยอดรวม [id / วันที่]',
     desc: 'ยอดรับแยกประเภทเลข (ในกลุ่มสมาชิกต้องระบุ id)',
     admin: '✓ ทั้งหมด',
     manager: 'ดูยอดรวม',

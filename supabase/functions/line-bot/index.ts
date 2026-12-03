@@ -79,6 +79,16 @@ import {
   getMemberTempAccessStatus,
   resolveLineBotBetRound
 } from "./inactiveNoticeHelper.ts"
+import {
+  isSinglePrimaryGroup,
+  parseTotalShortcutCommand,
+  resolveSinglePrimarySender,
+  formatGroupAssistantBillNote,
+  buildSinglePrimaryNeedEmailMessage,
+  buildSinglePrimaryPrimaryCreatedMessage,
+  buildSinglePrimaryAutoAssistantWelcomeMessage,
+  type GroupAssistantMeta,
+} from "./groupPrimaryHelper.ts"
 
 
 
@@ -2157,15 +2167,46 @@ async function processOnboardingTextResponse(params: {
       console.error(`Error updating line_group_members after onboarding ${targetUid}:`, err);
     });
 
+    // If group is in single_primary mode without a primary yet, auto-bind this new account atomically
+    let boundAsGroupPrimary = false;
+    const { data: groupMeta } = await supabase
+      .from('line_groups')
+      .select('id, group_binding_mode, primary_profile_id')
+      .eq('line_group_id', groupId)
+      .eq('is_active', true)
+      .maybeSingle();
+
+    if (groupMeta && groupMeta.group_binding_mode === 'single_primary' && !groupMeta.primary_profile_id) {
+      const { data: updatedPrimaryGroup } = await supabase
+        .from('line_groups')
+        .update({
+          primary_profile_id: newUserId,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', groupMeta.id)
+        .is('primary_profile_id', null)
+        .select('id')
+        .maybeSingle();
+      boundAsGroupPrimary = Boolean(updatedPrimaryGroup);
+    }
+
     await sendLineReply(
       replyToken,
-      buildNewAccountWelcomeMessage({
-        displayName: updatedProfile?.full_name || displayName,
-        targetUid,
-        memberCode: updatedProfile?.member_code,
-        email: realEmail,
-        password: generatedPassword,
-      }),
+      boundAsGroupPrimary
+        ? buildSinglePrimaryPrimaryCreatedMessage({
+            displayName: updatedProfile?.full_name || displayName,
+            targetUid,
+            memberCode: updatedProfile?.member_code,
+            email: realEmail,
+            password: generatedPassword,
+          })
+        : buildNewAccountWelcomeMessage({
+            displayName: updatedProfile?.full_name || displayName,
+            targetUid,
+            memberCode: updatedProfile?.member_code,
+            email: realEmail,
+            password: generatedPassword,
+          }),
       groupId
     );
     return;
@@ -3874,7 +3915,11 @@ async function fetchTargetedSubmissionsTotals(
   return { currentTotals, currentExactSetsMap, current3SetTotalMap };
 }
 
-async function fetchAllSubmissions(roundId: string, filterUserId?: string | null): Promise<any[]> {
+async function fetchAllSubmissions(
+  roundId: string,
+  filterUserId?: string | null,
+  submittedByLineUserId?: string | null
+): Promise<any[]> {
   let allSubs: any[] = [];
   let page = 0;
   const pageSize = 1000;
@@ -3891,6 +3936,9 @@ async function fetchAllSubmissions(roundId: string, filterUserId?: string | null
 
     if (filterUserId) {
       query = query.eq('user_id', filterUserId);
+    }
+    if (submittedByLineUserId) {
+      query = query.eq('submitted_by_line_user_id', submittedByLineUserId);
     }
 
     const { data, error } = await query;
@@ -3913,7 +3961,8 @@ async function fetchAllSubmissions(roundId: string, filterUserId?: string | null
 async function fetchAllWinningSubmissions(
   roundId: string,
   filterUserId?: string | null,
-  onlyWinners: boolean = true
+  onlyWinners: boolean = true,
+  submittedByLineUserId?: string | null
 ): Promise<any[]> {
   let allSubs: any[] = [];
   let page = 0;
@@ -3934,6 +3983,9 @@ async function fetchAllWinningSubmissions(
     }
     if (filterUserId) {
       query = query.eq('user_id', filterUserId);
+    }
+    if (submittedByLineUserId) {
+      query = query.eq('submitted_by_line_user_id', submittedByLineUserId);
     }
 
     const { data, error } = await query;
@@ -4157,16 +4209,26 @@ async function generateRoundSummaryFlex(
   showOwnOnly: boolean,
   targetUserId: string | null = null,
   memberProfileName: string = 'Member',
-  profile: any = null
+  profile: any = null,
+  options?: {
+    hideCommission?: boolean;
+    submittedByLineUserId?: string | null;
+    assistantDisplayName?: string | null;
+  }
 ): Promise<{ summaryText: string; flexMessage: any }> {
   const dealerId = activeRound.dealer_id;
   const isAnnounced = activeRound.is_result_announced === true && !!activeRound.winning_numbers;
+  const hideCommission = options?.hideCommission === true;
 
   // 1. Fetch Submissions (ยอดรับ)
   let submissions = [];
   let subErr = null;
   try {
-    submissions = await fetchAllSubmissions(activeRound.id, showOwnOnly && targetUserId ? targetUserId : null);
+    submissions = await fetchAllSubmissions(
+      activeRound.id,
+      showOwnOnly && targetUserId ? targetUserId : null,
+      options?.submittedByLineUserId || null
+    );
   } catch (err) {
     subErr = err;
   }
@@ -4386,12 +4448,13 @@ async function generateRoundSummaryFlex(
 
   if (showOwnOnly) {
     const u = userSummaries[targetUserId!];
-    const net = Math.round(u.totalWin) - (Math.round(u.totalBet) - Math.round(u.totalCommission));
-    const roundedNet = Math.round(net);
     const roundedBet = Math.round(u.totalBet);
     const roundedComm = Math.round(u.totalCommission);
     const roundedRemaining = roundedBet - roundedComm;
     const roundedWin = Math.round(u.totalWin);
+    // When hiding commission (key-in assistant view), compute net without commission so rates remain private
+    const net = hideCommission ? (roundedWin - roundedBet) : (roundedWin - roundedRemaining);
+    const roundedNet = Math.round(net);
 
     let netLabel = '';
     let netColor = '#888888';
@@ -4406,16 +4469,23 @@ async function generateRoundSummaryFlex(
       netColor = '#94a3b8';
     }
 
-    const memberCodeStr = u.memberCode ? ` (${u.memberCode})` : '';
+    const displayOwnName = hideCommission && options?.assistantDisplayName
+      ? options.assistantDisplayName
+      : u.userName;
+    const memberCodeStr = !hideCommission && u.memberCode ? ` (${u.memberCode})` : '';
 
-    summaryText = showOwnOnly && targetUserId !== profile?.id 
-      ? `📊 สรุปยอดส่งของสมาชิก ${u.userName}${memberCodeStr}\n`
-      : `📊 สรุปยอดส่งของคุณ ${u.userName}${memberCodeStr}\n`;
+    summaryText = hideCommission
+      ? `📊 สรุปยอดคีย์ของคุณ ${displayOwnName}\n`
+      : (showOwnOnly && targetUserId !== profile?.id
+          ? `📊 สรุปยอดส่งของสมาชิก ${displayOwnName}${memberCodeStr}\n`
+          : `📊 สรุปยอดส่งของคุณ ${displayOwnName}${memberCodeStr}\n`);
     summaryText += `งวดวันที่: ${getRoundDisplayDate(activeRound, false)} (${LOTTERY_TYPE_NAMES[activeRound.lottery_type] || activeRound.lottery_type.toUpperCase()})\n`;
     summaryText += `--------------------------\n`;
     summaryText += `- ยอดส่งแทง: ฿${roundedBet.toLocaleString('th-TH')}\n`;
-    summaryText += `- ส่วนลด/ค่าคอม: ฿${roundedComm.toLocaleString('th-TH')}\n`;
-    summaryText += `- ยอดเหลือสุทธิ: ฿${roundedRemaining.toLocaleString('th-TH')}\n`;
+    if (!hideCommission) {
+      summaryText += `- ส่วนลด/ค่าคอม: ฿${roundedComm.toLocaleString('th-TH')}\n`;
+      summaryText += `- ยอดเหลือสุทธิ: ฿${roundedRemaining.toLocaleString('th-TH')}\n`;
+    }
     summaryText += `- ยอดถูกรางวัล: ${isAnnounced ? `ถูก ${u.winCount} ครั้ง / ฿${roundedWin.toLocaleString('th-TH')}` : '-'}\n`;
     summaryText += `- สรุปยอดสุทธิ: ${netLabel}\n`;
     summaryText += `--------------------------`;
@@ -4434,7 +4504,9 @@ async function generateRoundSummaryFlex(
           "contents": [
             {
               "type": "text",
-              "text": showOwnOnly && targetUserId !== profile?.id ? `📊 สรุปยอดส่งของสมาชิก` : `📊 สรุปยอดส่งของคุณ`,
+              "text": hideCommission
+                ? `📊 สรุปยอดคีย์ของคุณ`
+                : (showOwnOnly && targetUserId !== profile?.id ? `📊 สรุปยอดส่งของสมาชิก` : `📊 สรุปยอดส่งของคุณ`),
               "weight": "bold",
               "size": "md",
               "color": "#ffffff"
@@ -4476,11 +4548,11 @@ async function generateRoundSummaryFlex(
                   "contents": [
                     {
                       "type": "span",
-                      "text": `คุณ ${u.userName}`,
+                      "text": `คุณ ${displayOwnName}`,
                       "weight": "bold",
                       "color": "#0f172a"
                     },
-                    ...(u.memberCode ? [
+                    ...(!hideCommission && u.memberCode ? [
                       {
                         "type": "span",
                         "text": ` (${u.memberCode})`,
@@ -4520,54 +4592,56 @@ async function generateRoundSummaryFlex(
                     }
                   ]
                 },
-                {
-                  "type": "box",
-                  "layout": "horizontal",
-                  "margin": "sm",
-                  "contents": [
-                    {
-                      "type": "text",
-                      "text": "ส่วนลด/ค่าคอม:",
-                      "size": "sm",
-                      "color": "#64748b",
-                      "flex": 4
-                    },
-                    {
-                      "type": "text",
-                      "text": `฿${roundedComm.toLocaleString('th-TH')}`,
-                      "weight": "bold",
-                      "size": "sm",
-                      "color": "#0f172a",
-                      "align": "end",
-                      "flex": 7,
-                      "wrap": true
-                    }
-                  ]
-                },
-                {
-                  "type": "box",
-                  "layout": "horizontal",
-                  "margin": "sm",
-                  "contents": [
-                    {
-                      "type": "text",
-                      "text": "ยอดเหลือสุทธิ:",
-                      "size": "sm",
-                      "color": "#64748b",
-                      "flex": 4
-                    },
-                    {
-                      "type": "text",
-                      "text": `฿${roundedRemaining.toLocaleString('th-TH')}`,
-                      "weight": "bold",
-                      "size": "sm",
-                      "color": "#10b981",
-                      "align": "end",
-                      "flex": 7,
-                      "wrap": true
-                    }
-                  ]
-                },
+                ...(!hideCommission ? [
+                  {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "margin": "sm",
+                    "contents": [
+                      {
+                        "type": "text",
+                        "text": "ส่วนลด/ค่าคอม:",
+                        "size": "sm",
+                        "color": "#64748b",
+                        "flex": 4
+                      },
+                      {
+                        "type": "text",
+                        "text": `฿${roundedComm.toLocaleString('th-TH')}`,
+                        "weight": "bold",
+                        "size": "sm",
+                        "color": "#0f172a",
+                        "align": "end",
+                        "flex": 7,
+                        "wrap": true
+                      }
+                    ]
+                  },
+                  {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "margin": "sm",
+                    "contents": [
+                      {
+                        "type": "text",
+                        "text": "ยอดเหลือสุทธิ:",
+                        "size": "sm",
+                        "color": "#64748b",
+                        "flex": 4
+                      },
+                      {
+                        "type": "text",
+                        "text": `฿${roundedRemaining.toLocaleString('th-TH')}`,
+                        "weight": "bold",
+                        "size": "sm",
+                        "color": "#10b981",
+                        "align": "end",
+                        "flex": 7,
+                        "wrap": true
+                      }
+                    ]
+                  }
+                ] : []),
                 {
                   "type": "box",
                   "layout": "horizontal",
@@ -8940,10 +9014,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         const joinedMembers = event.joined?.members || [];
         if (joinedMembers.length === 0) continue;
 
-        // Fetch group link information to check dealer
+        // Fetch group link information to check dealer & binding mode
         const { data: groupLink } = await supabase
           .from('line_groups')
-          .select('dealer_id, group_name, disable_auto_register')
+          .select('dealer_id, group_name, disable_auto_register, group_binding_mode, primary_profile_id')
           .eq('line_group_id', groupId)
           .eq('is_active', true)
           .maybeSingle();
@@ -8955,9 +9029,20 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
         const dealerId = groupLink.dealer_id;
         const disableAutoRegister = groupLink.disable_auto_register === true;
+        const isSinglePrimary = isSinglePrimaryGroup(groupLink);
         const welcomePayloads: Array<string | Record<string, any>> = [];
         let lastChoiceIndex = -1;
         let lastChoiceQuickReply: Record<string, any> | null = null;
+
+        let groupPrimaryProfile: { id: string; full_name?: string | null; member_code?: string | null } | null = null;
+        if (isSinglePrimary && groupLink.primary_profile_id) {
+          const { data: primaryProf } = await supabase
+            .from('profiles')
+            .select('id, full_name, member_code')
+            .eq('id', groupLink.primary_profile_id)
+            .maybeSingle();
+          groupPrimaryProfile = primaryProf || null;
+        }
 
         for (const member of joinedMembers) {
           const mUserId = member.userId;
@@ -8967,6 +9052,172 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           const userProfile = await fetchLineUserProfile(groupId, mUserId, event.source?.type || 'group');
           const displayName = userProfile?.displayName || 'คุณสมาชิกใหม่';
 
+          // Branch A: single_primary group mode
+          if (isSinglePrimary) {
+            const { data: existingProfile } = await supabase
+              .from('profiles')
+              .select('id, full_name, member_code')
+              .eq('line_user_id', mUserId)
+              .maybeSingle();
+
+            if (groupLink.primary_profile_id && groupPrimaryProfile) {
+              // Group already has a primary account
+              if (existingProfile?.id === groupLink.primary_profile_id) {
+                if (existingProfile.id !== dealerId) {
+                  const { data: existingMembership } = await supabase
+                    .from('user_dealer_memberships')
+                    .select('id')
+                    .eq('user_id', existingProfile.id)
+                    .eq('dealer_id', dealerId)
+                    .maybeSingle();
+                  if (!existingMembership && !disableAutoRegister) {
+                    await supabase.from('user_dealer_memberships').insert({
+                      user_id: existingProfile.id,
+                      dealer_id: dealerId,
+                      status: 'active',
+                    });
+                  }
+                }
+                welcomePayloads.push(
+                  buildExistingMemberWelcomeMessage({
+                    fullName: existingProfile.full_name,
+                    memberCode: existingProfile.member_code,
+                    targetUid: mUserId,
+                  })
+                );
+                upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, existingProfile.id).catch(err => {
+                  console.error(`Error background upserting primary member ${mUserId} in group ${groupId}:`, err);
+                });
+                continue;
+              }
+
+              // Anyone else (new user or primary owner A from another group) automatically becomes a per-group assistant
+              const hasOwnPrimaryProfile = Boolean(existingProfile?.id);
+              const assistantDisplayName = existingProfile?.full_name || displayName;
+
+              const { data: existingGroupAsst } = await supabase
+                .from('line_group_assistants')
+                .select('id, can_view_summary, is_active')
+                .eq('line_group_id', groupId)
+                .eq('line_user_id', mUserId)
+                .maybeSingle();
+
+              if (existingGroupAsst) {
+                await supabase
+                  .from('line_group_assistants')
+                  .update({
+                    assistant_name: assistantDisplayName,
+                    source_profile_id: existingProfile?.id || null,
+                    is_active: true,
+                    updated_at: new Date().toISOString(),
+                  })
+                  .eq('id', existingGroupAsst.id);
+              } else {
+                await supabase
+                  .from('line_group_assistants')
+                  .insert({
+                    line_group_id: groupId,
+                    dealer_id: dealerId,
+                    line_user_id: mUserId,
+                    assistant_name: assistantDisplayName,
+                    source_profile_id: existingProfile?.id || null,
+                    can_view_summary: false,
+                    is_active: true,
+                  });
+              }
+
+              welcomePayloads.push(
+                buildSinglePrimaryAutoAssistantWelcomeMessage({
+                  assistantName: assistantDisplayName,
+                  targetUid: mUserId,
+                  primaryName: groupPrimaryProfile.full_name || 'บัญชีหลัก',
+                  primaryCode: groupPrimaryProfile.member_code,
+                  hasOwnPrimaryProfile,
+                })
+              );
+
+              upsertGroupMember(
+                groupId,
+                mUserId,
+                event.source?.type || 'group',
+                displayName,
+                existingProfile?.id || null
+              ).catch(err => {
+                console.error(`Error background upserting auto-assistant ${mUserId} in group ${groupId}:`, err);
+              });
+              continue;
+            }
+
+            // Single-primary group WITHOUT primary_profile_id yet
+            if (existingProfile) {
+              const { data: existingMembership } = await supabase
+                .from('user_dealer_memberships')
+                .select('id')
+                .eq('user_id', existingProfile.id)
+                .eq('dealer_id', dealerId)
+                .maybeSingle();
+              if (!existingMembership && !disableAutoRegister) {
+                await supabase.from('user_dealer_memberships').insert({
+                  user_id: existingProfile.id,
+                  dealer_id: dealerId,
+                  status: 'active',
+                });
+              }
+              welcomePayloads.push(
+                `${buildExistingMemberWelcomeMessage({
+                  fullName: existingProfile.full_name,
+                  memberCode: existingProfile.member_code,
+                  targetUid: mUserId,
+                })}\n\nℹ️ กลุ่มนี้ยังไม่ได้ตั้งบัญชีหลัก (ผู้ดูแลสามารถเลือกบัญชีหลักได้ที่หน้าตั้งค่า LINE Bot ค่ะ)`
+              );
+              upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, existingProfile.id).catch(err => {
+                console.error(`Error background upserting member ${mUserId} in group ${groupId}:`, err);
+              });
+              continue;
+            }
+
+            if (!disableAutoRegister) {
+              const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+              const { error: stateErr } = await supabase
+                .from('line_group_onboarding_states')
+                .upsert({
+                  line_group_id: groupId,
+                  dealer_id: dealerId,
+                  target_line_user_id: mUserId,
+                  display_name: displayName,
+                  step: 'awaiting_email',
+                  status: 'pending',
+                  disable_auto_register: false,
+                  initiated_by_line_user_id: mUserId,
+                  expires_at: expiresAt,
+                  updated_at: new Date().toISOString()
+                }, { onConflict: 'line_group_id,target_line_user_id' });
+
+              if (stateErr) {
+                console.error(`Error upserting single-primary email onboarding for ${mUserId}:`, stateErr);
+              }
+
+              const emailMsg = buildSinglePrimaryNeedEmailMessage({
+                displayName,
+                targetUid: mUserId,
+              });
+              lastChoiceIndex = welcomePayloads.length;
+              lastChoiceQuickReply = emailMsg.quickReply;
+              const { quickReply: _qr, ...emailMsgBody } = emailMsg;
+              welcomePayloads.push(emailMsgBody);
+            } else {
+              welcomePayloads.push(
+                `ยินดีต้อนรับคุณ ${displayName} เข้าสู่กลุ่มค่ะ 🎉\n(LINE UID: ${mUserId})\nℹ️ กรุณาแจ้งเจ้ามือ/ผู้ดูแลตั้งค่าบัญชีหลักของกลุ่มในหน้าตั้งค่า LINE Bot ค่ะ`
+              );
+            }
+
+            upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, null).catch(err => {
+              console.error(`Error background upserting unbound member ${mUserId} in group ${groupId}:`, err);
+            });
+            continue;
+          }
+
+          // Branch B: Legacy multi_member group mode
           // 1.5 Check if pre-bound as a key-in assistant for this dealer
           const { data: assistantLink } = await supabase
             .from('member_line_assistants')
@@ -9489,7 +9740,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .maybeSingle();
 
-              if (!membership) {
+              if (!membership && profile.id !== dealerId) {
                 await sendLineReply(replyToken, `❌ บัญชีผู้ใช้งาน "${targetUser.full_name}" ไม่มีข้อมูลสิทธิ์สมาชิกกับเจ้ามือ ${dealerName} ค่ะ`);
                 continue;
               }
@@ -10116,7 +10367,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             normText.startsWith('/โพยเต็ม ') ||
             normText.startsWith('/โพยย่อ ') ||
             normText.startsWith('/โพยปกติ ') ||
-            text.startsWith('/total') || text.startsWith('/ยอดรวม') ||
+            parseTotalShortcutCommand(text).matched ||
             text.startsWith('/ยอดเหลือ') || text.startsWith('/ยอดเกิน') ||
             text.startsWith('/เลขรวม') || text.startsWith('/เลขเหลือ') ||
             text.startsWith('/เลขตี') || text.startsWith('/เลขตีออก') ||
@@ -10140,38 +10391,100 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
             const dealerId = activeDealerId;
 
-            // 2. Check manager permissions
-            const { data: manager } = await supabase
-              .from('line_managers')
-              .select('*')
-              .eq('dealer_id', dealerId)
-              .eq('line_user_id', userId)
-              .eq('is_active', true)
-              .maybeSingle();
+            // Check sender profile, manager, legacy assistant, and per-group assistant in parallel
+            const [{ data: manager }, { data: initialProfile }, { data: groupAssistant }, { data: groupPrimaryAssistant }] = await Promise.all([
+              supabase
+                .from('line_managers')
+                .select('*')
+                .eq('dealer_id', dealerId)
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle(),
+              supabase
+                .from('profiles')
+                .select('id, full_name, is_active, role')
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle(),
+              dealerId
+                ? supabase
+                    .from('member_line_assistants')
+                    .select('id, profile_id, assistant_name, can_view_summary')
+                    .eq('dealer_id', dealerId)
+                    .eq('line_user_id', userId)
+                    .eq('is_active', true)
+                    .maybeSingle()
+                : Promise.resolve({ data: null }),
+              groupLink && !isPrivateChat
+                ? supabase
+                    .from('line_group_assistants')
+                    .select('id, line_group_id, line_user_id, assistant_name, source_profile_id, can_view_summary, is_active')
+                    .eq('line_group_id', groupId)
+                    .eq('line_user_id', userId)
+                    .maybeSingle()
+                : Promise.resolve({ data: null })
+            ]);
 
-            // Verify sender profile to check role
-            let { data: profile } = await supabase
-              .from('profiles')
-              .select('id, full_name, is_active, role')
-              .eq('line_user_id', userId)
-              .eq('is_active', true)
-              .maybeSingle();
-
-            // Check if sender is a group key-in assistant under this dealer
-            const { data: groupAssistant } = dealerId
-              ? await supabase
-                  .from('member_line_assistants')
-                  .select('id, profile_id, assistant_name, can_view_summary')
-                  .eq('dealer_id', dealerId)
-                  .eq('line_user_id', userId)
-                  .eq('is_active', true)
-                  .maybeSingle()
-              : { data: null };
-
+            let profile = initialProfile;
+            const senderProfile = initialProfile;
             const isStaff = profile?.role === 'dealer' || profile?.role === 'superadmin' || profile?.role === 'admin';
             const isAdminOrDealer = isStaff || (manager && manager.role === 'admin');
+            const isStaffOrManager = Boolean(manager || isStaff);
 
-            if (groupAssistant && !manager && !isStaff) {
+            let hideCommissionForSender = false;
+            let assistantLineUidFilter: string | null = null;
+            let assistantDisplayNameForSummary: string | null = null;
+
+            const isTotalCommand = parseTotalShortcutCommand(text).matched;
+            const isSummaryCommand = text.startsWith('/summary') || text.startsWith('/สรุป');
+            const isHelpCommand = text.startsWith('/help') || text.startsWith('/คำสั่ง');
+            const isReportCommand = text.startsWith('/แจ้งผล');
+            const isOpenCloseCommand = text === '/เปิด' || text === '/ปิด' || text === '/เริ่มขาย' || text.startsWith('/สร้าง');
+            let showOwnOnly = false;
+            let targetUserId: string | null = null;
+            let memberProfileName = '';
+
+            if (isSinglePrimaryGroup(groupLink)) {
+              const resolvedCmdSender = resolveSinglePrimarySender({
+                groupLink,
+                senderProfile: profile,
+                senderLineUserId: userId,
+                isStaffOrManager,
+                groupAssistant: groupPrimaryAssistant as GroupAssistantMeta | null,
+              });
+
+              if (resolvedCmdSender.mode === 'blocked_assistant') {
+                if (isTotalCommand || isSummaryCommand) {
+                  await sendLineReply(replyToken, `❌ สิทธิ์การใช้งานของคุณในกลุ่มนี้ถูกปิดไว้ชั่วคราว กรุณาติดต่อเจ้ามือหรือผู้ดูแลค่ะ`);
+                }
+                continue;
+              }
+
+              if (resolvedCmdSender.mode === 'group_assistant') {
+                if ((isTotalCommand || isSummaryCommand) && !resolvedCmdSender.canViewSummary) {
+                  await sendLineReply(
+                    replyToken,
+                    `❌ บัญชีผู้ช่วยคีย์ของคุณยังไม่ได้รับอนุญาตให้ดูสรุปยอดค่ะ กรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ในหน้าตั้งค่า LINE Bot`
+                  );
+                  continue;
+                }
+                const { data: targetProfile } = await supabase
+                  .from('profiles')
+                  .select('id, full_name, is_active, role')
+                  .eq('id', resolvedCmdSender.targetProfileId)
+                  .eq('is_active', true)
+                  .maybeSingle();
+                if (targetProfile) {
+                  profile = targetProfile;
+                  hideCommissionForSender = true;
+                  assistantLineUidFilter = userId;
+                  assistantDisplayNameForSummary = resolvedCmdSender.assistantDisplayName;
+                }
+              } else if (resolvedCmdSender.mode === 'needs_primary_setup' && !isStaffOrManager && (isTotalCommand || isSummaryCommand)) {
+                await sendLineReply(replyToken, `ℹ️ กลุ่มนี้ยังไม่ได้ตั้งบัญชีหลัก กรุณาให้สมาชิกคนแรกสมัครบัญชีด้วยอีเมลหรือแจ้งเจ้ามือเลือกบัญชีหลักในหน้าเว็บค่ะ`);
+                continue;
+              }
+            } else if (groupAssistant && !manager && !isStaff) {
               const { data: targetProfile } = await supabase
                 .from('profiles')
                 .select('id, full_name, is_active, role')
@@ -10180,6 +10493,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .maybeSingle();
               if (targetProfile) {
                 profile = targetProfile;
+                hideCommissionForSender = true;
+                assistantLineUidFilter = userId;
+                assistantDisplayNameForSummary = groupAssistant.assistant_name || senderProfile?.full_name || 'ผู้ช่วยคีย์';
               }
             } else if (privateSession && privateSession.is_assistant) {
               const { data: targetProfile } = await supabase
@@ -10190,20 +10506,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .maybeSingle();
               if (targetProfile) {
                 profile = targetProfile;
+                hideCommissionForSender = true;
+                assistantLineUidFilter = userId;
+                assistantDisplayNameForSummary = privateSession.assistant_name || senderProfile?.full_name || 'ผู้ช่วยคีย์';
               }
             }
 
-            const isTotalCommand = text.startsWith('/total') || text.startsWith('/ยอดรวม');
-            const isSummaryCommand = text.startsWith('/summary') || text.startsWith('/สรุป');
-            const isHelpCommand = text.startsWith('/help') || text.startsWith('/คำสั่ง');
-            const isReportCommand = text.startsWith('/แจ้งผล');
-            const isOpenCloseCommand = text === '/เปิด' || text === '/ปิด' || text === '/เริ่มขาย' || text.startsWith('/สร้าง');
-            let showOwnOnly = false;
-            let targetUserId: string | null = null;
-            let memberProfileName = '';
-
             if (!manager && !isStaff) {
-              if (groupAssistant && (isTotalCommand || isSummaryCommand) && !canAssistantRunCommand(groupAssistant, 'summary')) {
+              if (!isSinglePrimaryGroup(groupLink) && groupAssistant && (isTotalCommand || isSummaryCommand) && !canAssistantRunCommand(groupAssistant, 'summary')) {
                 await sendLineReply(
                   replyToken,
                   `❌ บัญชีผู้ช่วยคีย์ของคุณเปิดสิทธิ์ไว้สำหรับคีย์โพยเท่านั้น หากต้องการดูสรุปยอดกรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ค่ะ`
@@ -10239,16 +10549,20 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   continue;
                 }
 
-                // Check active membership with the group's dealer
-                const { data: membership } = await supabase
-                  .from('user_dealer_memberships')
-                  .select('id')
-                  .eq('user_id', profile.id)
-                  .eq('dealer_id', dealerId)
-                  .eq('status', 'active')
-                  .maybeSingle();
+                // Check active membership with the group's dealer (skip check if profile is the dealer)
+                let membershipOk = profile.id === dealerId;
+                if (!membershipOk) {
+                  const { data: membership } = await supabase
+                    .from('user_dealer_memberships')
+                    .select('id')
+                    .eq('user_id', profile.id)
+                    .eq('dealer_id', dealerId)
+                    .eq('status', 'active')
+                    .maybeSingle();
+                  membershipOk = Boolean(membership);
+                }
 
-                if (!membership) {
+                if (!membershipOk) {
                   const replyMsg = groupLink 
                     ? `❌ ขออภัยค่ะ คุณ ${profile.full_name} ไม่มีสิทธิ์ใช้งานกลุ่มนี้ หรือสิทธิ์ของท่านถูกระงับชั่วคราว`
                     : `❌ ขออภัยค่ะ คุณ ${profile.full_name} ไม่มีสิทธิ์ส่งโพยกับเจ้ามือรายนี้ หรือสิทธิ์ของท่านถูกระงับ/ปฏิเสธชั่วคราวค่ะ`;
@@ -10269,7 +10583,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
                 showOwnOnly = true;
                 targetUserId = profile.id;
-                memberProfileName = profile.full_name || 'Member';
+                memberProfileName = assistantDisplayNameForSummary || profile.full_name || 'Member';
               } else {
                 // Not a manager/staff and not a total/summary command, ignore silently
                 continue;
@@ -12451,21 +12765,22 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 showOwnOnly,
                 showOwnOnly && targetUserId ? targetUserId : null,
                 memberProfileName,
-                profile
+                profile,
+                {
+                  hideCommission: hideCommissionForSender,
+                  submittedByLineUserId: assistantLineUidFilter,
+                  assistantDisplayName: assistantDisplayNameForSummary,
+                }
               );
 
               await sendLineReply(replyToken, flexMessage, groupId || userId);
               continue;
             }
 
-            // ─── COMMAND: /ยอดรวม หรือ /total ───
-            if (text.startsWith('/total') || text.startsWith('/ยอดรวม')) {
-              let rawSearchArg = '';
-              if (text.startsWith('/total')) {
-                rawSearchArg = text.substring('/total'.length).trim();
-              } else if (text.startsWith('/ยอดรวม')) {
-                rawSearchArg = text.substring('/ยอดรวม'.length).trim();
-              }
+            // ─── COMMAND: /ยอดรวม, /total หรือ /ยอด ───
+            const totalCmd = parseTotalShortcutCommand(text);
+            if (totalCmd.matched) {
+              const rawSearchArg = totalCmd.rawArg;
 
               const parsed = parseMemberAndRoundDateParam(rawSearchArg);
               const requestedRoundDate = parsed?.dateStr || null;
@@ -12640,7 +12955,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               let submissions = [];
               let sumErr = null;
               try {
-                submissions = await fetchAllSubmissions(activeRound.id, targetIdForSubmissions);
+                submissions = await fetchAllSubmissions(
+                  activeRound.id,
+                  targetIdForSubmissions,
+                  showOwnOnly ? assistantLineUidFilter : null
+                );
               } catch (err) {
                 sumErr = err;
               }
@@ -12988,14 +13307,16 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                     ? summary.commission.toLocaleString('th-TH', { minimumFractionDigits: 1, maximumFractionDigits: 2 })
                     : summary.commission.toLocaleString('th-TH');
 
-                  // Format: คอม 30% : 6720.0 (แสดง % เฉพาะสมาชิกรายคน ที่ admin ใช้คำสั่งไม่ต้องแสดง)
+                  // Format: คอม 30% : 6720.0 (แสดง % เฉพาะสมาชิกรายคน ที่ admin ใช้คำสั่งไม่ต้องแสดง; ซ่อนเมื่อเป็นผู้ช่วยคีย์)
                   let commText = '';
-                  if (isSingleMember && rateLabel) {
-                    commText = `คอม ${rateLabel} : ฿${commFormatted}`;
-                  } else if (isSingleMember) {
-                    commText = `คอม : ฿${commFormatted}`;
-                  } else {
-                    commText = `ค่าคอม: ฿${commFormatted}`;
+                  if (!hideCommissionForSender) {
+                    if (isSingleMember && rateLabel) {
+                      commText = `คอม ${rateLabel} : ฿${commFormatted}`;
+                    } else if (isSingleMember) {
+                      commText = `คอม : ฿${commFormatted}`;
+                    } else {
+                      commText = `ค่าคอม: ฿${commFormatted}`;
+                    }
                   }
 
                   const typeName = LABELS[type] || type;
@@ -13009,7 +13330,29 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       ? `ถูก ${summary.winSets.toLocaleString('th-TH')} ชุด/฿${roundedWinPrize.toLocaleString('th-TH')}`
                       : `ถูก ฿${roundedWinBet.toLocaleString('th-TH')}/฿${roundedWinPrize.toLocaleString('th-TH')}`;
 
-                    summaryText += `${typeName}: ${betText} (${commText}) ${winText}\n`;
+                    summaryText += hideCommissionForSender
+                      ? `${typeName}: ${betText} ${winText}\n`
+                      : `${typeName}: ${betText} (${commText}) ${winText}\n`;
+
+                    const row2Contents: any[] = [];
+                    if (!hideCommissionForSender) {
+                      row2Contents.push({
+                        "type": "text",
+                        "text": commText,
+                        "size": "xs",
+                        "color": "#666666",
+                        "flex": 5
+                      });
+                    }
+                    row2Contents.push({
+                      "type": "text",
+                      "text": winText,
+                      "size": "xs",
+                      "align": "end",
+                      "weight": "regular",
+                      "color": roundedWinPrize > 0 ? "#ef4444" : "#888888",
+                      "flex": hideCommissionForSender ? 12 : 7
+                    });
 
                     bubbleBodyContents.push({
                       "type": "box",
@@ -13043,24 +13386,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                           "type": "box",
                           "layout": "horizontal",
                           "margin": "xs",
-                          "contents": [
-                            {
-                              "type": "text",
-                              "text": commText,
-                              "size": "xs",
-                              "color": "#666666",
-                              "flex": 5
-                            },
-                            {
-                              "type": "text",
-                              "text": winText,
-                              "size": "xs",
-                              "align": "end",
-                              "weight": "regular",
-                              "color": roundedWinPrize > 0 ? "#ef4444" : "#888888",
-                              "flex": 7
-                            }
-                          ]
+                          "contents": row2Contents
                         }
                       ]
                     });
@@ -13069,50 +13395,56 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       ? `${summary.totalSets.toLocaleString('th-TH')} ชุด/฿${roundedSum.toLocaleString('th-TH')}`
                       : `฿${roundedSum.toLocaleString('th-TH')}`;
 
-                    summaryText += `${typeName}: ${unannouncedBetText} (${commText})\n`;
+                    summaryText += hideCommissionForSender
+                      ? `${typeName}: ${unannouncedBetText}\n`
+                      : `${typeName}: ${unannouncedBetText} (${commText})\n`;
+
+                    const unannouncedBoxContents: any[] = [
+                      {
+                        "type": "box",
+                        "layout": "horizontal",
+                        "contents": [
+                          {
+                            "type": "text",
+                            "text": typeName,
+                            "size": "sm",
+                            "color": "#333333",
+                            "weight": "bold",
+                            "flex": 5
+                          },
+                          {
+                            "type": "text",
+                            "text": unannouncedBetText,
+                            "size": "sm",
+                            "weight": "bold",
+                            "align": "end",
+                            "color": "#333333",
+                            "flex": 7
+                          }
+                        ]
+                      }
+                    ];
+                    if (!hideCommissionForSender) {
+                      unannouncedBoxContents.push({
+                        "type": "box",
+                        "layout": "horizontal",
+                        "margin": "xs",
+                        "contents": [
+                          {
+                            "type": "text",
+                            "text": commText,
+                            "size": "xs",
+                            "color": "#666666"
+                          }
+                        ]
+                      });
+                    }
 
                     bubbleBodyContents.push({
                       "type": "box",
                       "layout": "vertical",
                       "margin": "md",
-                      "contents": [
-                        {
-                          "type": "box",
-                          "layout": "horizontal",
-                          "contents": [
-                            {
-                              "type": "text",
-                              "text": typeName,
-                              "size": "sm",
-                              "color": "#333333",
-                              "weight": "bold",
-                              "flex": 5
-                            },
-                            {
-                              "type": "text",
-                              "text": unannouncedBetText,
-                              "size": "sm",
-                              "weight": "bold",
-                              "align": "end",
-                              "color": "#333333",
-                              "flex": 7
-                            }
-                          ]
-                        },
-                        {
-                          "type": "box",
-                          "layout": "horizontal",
-                          "margin": "xs",
-                          "contents": [
-                            {
-                              "type": "text",
-                              "text": commText,
-                              "size": "xs",
-                              "color": "#666666"
-                            }
-                          ]
-                        }
-                      ]
+                      "contents": unannouncedBoxContents
                     });
                   }
                 }
@@ -13148,7 +13480,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const isMemberView = showOwnOnly;
               let netProfit = 0;
               if (isMemberView) {
-                netProfit = roundedTotalWin - roundedLeftAmount;
+                netProfit = hideCommissionForSender
+                  ? (roundedTotalWin - roundedGrandTotal)
+                  : (roundedTotalWin - roundedLeftAmount);
               } else if (isSingleMember) {
                 netProfit = roundedLeftAmount - roundedTotalWin;
               } else {
@@ -13164,8 +13498,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               if (isAnnounced) {
                 summaryText += `--------------------------\n`;
                 summaryText += `💰 ยอดรวมทั้งหมด: ฿${roundedGrandTotal.toLocaleString('th-TH')}\n`;
-                summaryText += `💸 ค่าคอม: ฿${roundedTotalCommission.toLocaleString('th-TH')}\n`;
-                summaryText += `💵 ยอดคงเหลือ: ฿${roundedLeftAmount.toLocaleString('th-TH')}\n`;
+                if (!hideCommissionForSender) {
+                  summaryText += `💸 ค่าคอม: ฿${roundedTotalCommission.toLocaleString('th-TH')}\n`;
+                  summaryText += `💵 ยอดคงเหลือ: ฿${roundedLeftAmount.toLocaleString('th-TH')}\n`;
+                }
                 summaryText += `🏆 ยอดถูกทั้งหมด: ฿${roundedTotalWin.toLocaleString('th-TH')}\n`;
                 if (!isSingleMember) {
                   summaryText += `📤 ยอดตีออกสุทธิ: ${outgoingFormatted}\n`;
@@ -13193,48 +13529,50 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       }
                     ]
                   },
-                  {
-                    "type": "box",
-                    "layout": "horizontal",
-                    "margin": "xs",
-                    "contents": [
-                      {
-                        "type": "text",
-                        "text": "💸 ค่าคอม:",
-                        "size": "sm",
-                        "color": "#555555"
-                      },
-                      {
-                        "type": "text",
-                        "text": `฿${roundedTotalCommission.toLocaleString('th-TH')}`,
-                        "size": "sm",
-                        "weight": "bold",
-                        "align": "end",
-                        "color": "#666666"
-                      }
-                    ]
-                  },
-                  {
-                    "type": "box",
-                    "layout": "horizontal",
-                    "margin": "xs",
-                    "contents": [
-                      {
-                        "type": "text",
-                        "text": "💵 ยอดคงเหลือ:",
-                        "size": "sm",
-                        "color": "#555555"
-                      },
-                      {
-                        "type": "text",
-                        "text": `฿${roundedLeftAmount.toLocaleString('th-TH')}`,
-                        "size": "sm",
-                        "weight": "bold",
-                        "align": "end",
-                        "color": "#333333"
-                      }
-                    ]
-                  },
+                  ...(!hideCommissionForSender ? [
+                    {
+                      "type": "box",
+                      "layout": "horizontal",
+                      "margin": "xs",
+                      "contents": [
+                        {
+                          "type": "text",
+                          "text": "💸 ค่าคอม:",
+                          "size": "sm",
+                          "color": "#555555"
+                        },
+                        {
+                          "type": "text",
+                          "text": `฿${roundedTotalCommission.toLocaleString('th-TH')}`,
+                          "size": "sm",
+                          "weight": "bold",
+                          "align": "end",
+                          "color": "#666666"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "box",
+                      "layout": "horizontal",
+                      "margin": "xs",
+                      "contents": [
+                        {
+                          "type": "text",
+                          "text": "💵 ยอดคงเหลือ:",
+                          "size": "sm",
+                          "color": "#555555"
+                        },
+                        {
+                          "type": "text",
+                          "text": `฿${roundedLeftAmount.toLocaleString('th-TH')}`,
+                          "size": "sm",
+                          "weight": "bold",
+                          "align": "end",
+                          "color": "#333333"
+                        }
+                      ]
+                    }
+                  ] : []),
                   {
                     "type": "box",
                     "layout": "horizontal",
@@ -13311,8 +13649,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               } else {
                 summaryText += `--------------------------\n`;
                 summaryText += `💰 ยอดรวมทั้งหมด: ฿${roundedGrandTotal.toLocaleString('th-TH')}\n`;
-                summaryText += `💸 ค่าคอม: ฿${roundedTotalCommission.toLocaleString('th-TH')}\n`;
-                summaryText += `💵 ยอดสุทธิคงเหลือ: ฿${roundedLeftAmount.toLocaleString('th-TH')}`;
+                if (!hideCommissionForSender) {
+                  summaryText += `💸 ค่าคอม: ฿${roundedTotalCommission.toLocaleString('th-TH')}\n`;
+                  summaryText += `💵 ยอดสุทธิคงเหลือ: ฿${roundedLeftAmount.toLocaleString('th-TH')}`;
+                }
 
                 footerBoxContents = [
                   {
@@ -13335,54 +13675,56 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       }
                     ]
                   },
-                  {
-                    "type": "box",
-                    "layout": "horizontal",
-                    "margin": "xs",
-                    "contents": [
-                      {
-                        "type": "text",
-                        "text": "💸 ค่าคอม:",
-                        "size": "sm",
-                        "color": "#555555"
-                      },
-                      {
-                        "type": "text",
-                        "text": `฿${roundedTotalCommission.toLocaleString('th-TH')}`,
-                        "size": "sm",
-                        "weight": "bold",
-                        "align": "end",
-                        "color": "#666666"
-                      }
-                    ]
-                  },
-                  {
-                    "type": "separator",
-                    "margin": "sm",
-                    "color": "#dddddd"
-                  },
-                  {
-                    "type": "box",
-                    "layout": "horizontal",
-                    "margin": "sm",
-                    "contents": [
-                      {
-                        "type": "text",
-                        "text": "💵 ยอดสุทธิคงเหลือ:",
-                        "size": "sm",
-                        "weight": "bold",
-                        "color": "#111111"
-                      },
-                      {
-                        "type": "text",
-                        "text": `฿${roundedLeftAmount.toLocaleString('th-TH')}`,
-                        "size": "sm",
-                        "weight": "bold",
-                        "align": "end",
-                        "color": "#4A2E80"
-                      }
-                    ]
-                  }
+                  ...(!hideCommissionForSender ? [
+                    {
+                      "type": "box",
+                      "layout": "horizontal",
+                      "margin": "xs",
+                      "contents": [
+                        {
+                          "type": "text",
+                          "text": "💸 ค่าคอม:",
+                          "size": "sm",
+                          "color": "#555555"
+                        },
+                        {
+                          "type": "text",
+                          "text": `฿${roundedTotalCommission.toLocaleString('th-TH')}`,
+                          "size": "sm",
+                          "weight": "bold",
+                          "align": "end",
+                          "color": "#666666"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "separator",
+                      "margin": "sm",
+                      "color": "#dddddd"
+                    },
+                    {
+                      "type": "box",
+                      "layout": "horizontal",
+                      "margin": "sm",
+                      "contents": [
+                        {
+                          "type": "text",
+                          "text": "💵 ยอดสุทธิคงเหลือ:",
+                          "size": "sm",
+                          "weight": "bold",
+                          "color": "#111111"
+                        },
+                        {
+                          "type": "text",
+                          "text": `฿${roundedLeftAmount.toLocaleString('th-TH')}`,
+                          "size": "sm",
+                          "weight": "bold",
+                          "align": "end",
+                          "color": "#4A2E80"
+                        }
+                      ]
+                    }
+                  ] : [])
                 ];
               }
 
@@ -17044,7 +17386,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       "contents": [
                         cmdRow("/สรุป", "สรุปยอดแทง ส่วนลด ค่าคอม ถูกรางวัล ยอดสุทธิ ของตัวเองในงวดนี้", "none"),
                         cmdRow("/สรุป [งวดวันที่]", "ดูสรุปย้อนหลัง เช่น /สรุป 10-6-69"),
-                        cmdRow("/ยอดรวม", "สรุปยอดรวมแทงทั้งหมดของตัวเองในงวดนี้"),
+                        cmdRow("/ยอด หรือ /ยอดรวม", "สรุปยอดรวมแทงทั้งหมดของตัวเองในงวดนี้"),
                         cmdRow("/โพย หรือ /bill", "ดูรายการบิลโพยของตัวเองในงวดนี้"),
                         cmdRow("/ยกเลิก", "ยกเลิกใบโพยล่าสุดของตัวเอง"),
                         cmdRow("/link หรือ /id", "ดู LINE User ID ของตัวเอง"),
@@ -17343,7 +17685,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             };
             const lotteryDisplay = LOTTERY_DISPLAY_NAMES[groupLink.lottery_type] || (groupLink.lottery_type ? groupLink.lottery_type.toUpperCase() : 'หวยไทย');
 
-            await sendLineReply(replyToken, `✅ ผูกกลุ่มสำเร็จแล้วค่ะ!✅\n\nเจ้ามือ: ${dealerName}\nประเภทหวย: ${lotteryDisplay}\n\nสมาชิกที่มีสิทธิ์สามารถส่งโพยในกลุ่มนี้ได้ทันทีค่ะ 🎉`);
+            const singlePrimaryHint = groupLink.group_binding_mode === 'single_primary' && !groupLink.primary_profile_id
+              ? `\n\n📌 โหมดกลุ่ม: กลุ่มบัญชีหลักเดียว\nผู้ที่สมัครบัญชีใหม่ด้วยอีเมลคนแรกจะถูกตั้งเป็นบัญชีหลักของกลุ่มอัตโนมัติ (หรือตั้งค่าได้ที่หน้าเว็บแท็บ LINE Bot)`
+              : '';
+
+            await sendLineReply(replyToken, `✅ ผูกกลุ่มสำเร็จแล้วค่ะ!✅\n\nเจ้ามือ: ${dealerName}\nประเภทหวย: ${lotteryDisplay}\n\nสมาชิกที่มีสิทธิ์สามารถส่งโพยในกลุ่มนี้ได้ทันทีค่ะ 🎉${singlePrimaryHint}`);
           }
           continue;
         }
@@ -17519,6 +17865,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               line_group_id: 'pending-' + code,
               dealer_id: targetDealerId,
               lottery_type: requestedLotteryType,
+              group_binding_mode: 'single_primary',
               binding_code: code,
               is_active: false
             });
@@ -17692,8 +18039,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
           const targetDealerId = roundData?.dealer_id;
 
-          // 2. Identify the sender's profile, manager role, and assistant mapping
-          const [senderProfileRes, managerRes, cancelAssistantRes] = await Promise.all([
+          // 2. Identify the sender's profile, manager role, and assistant mapping (legacy + per-group)
+          const [senderProfileRes, managerRes, cancelAssistantRes, groupAssistantCancelRes] = await Promise.all([
             supabase
               .from('profiles')
               .select('id, role')
@@ -17716,6 +18063,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('line_user_id', userId)
                   .eq('is_active', true)
                   .maybeSingle()
+              : Promise.resolve({ data: null }),
+            groupLink && isSinglePrimaryGroup(groupLink) && groupLink.primary_profile_id === submissionUserId
+              ? supabase
+                  .from('line_group_assistants')
+                  .select('id, is_active')
+                  .eq('line_group_id', groupId)
+                  .eq('line_user_id', userId)
+                  .maybeSingle()
               : Promise.resolve({ data: null })
           ]);
 
@@ -17725,8 +18080,15 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             (senderProfile && (senderProfile.id === targetDealerId || senderProfile.role === 'superadmin' || senderProfile.role === 'admin')) ||
             managerRes.data
           );
+          const isPerGroupMatchingAssistant = Boolean(
+            groupLink &&
+            isSinglePrimaryGroup(groupLink) &&
+            groupLink.primary_profile_id === submissionUserId &&
+            groupAssistantCancelRes.data?.is_active !== false
+          );
           const isMatchingAssistant = Boolean(
-            cancelAssistantRes.data && cancelAssistantRes.data.profile_id === submissionUserId
+            (cancelAssistantRes.data && cancelAssistantRes.data.profile_id === submissionUserId) ||
+            isPerGroupMatchingAssistant
           );
 
           const isAuthorized = canAssistantCancelBill({
@@ -19559,32 +19921,78 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 isManagerSender = !!mgr;
               }
               const isStaffSender = isDirectStaffSender;
+              let winAssistantUidFilter: string | null = null;
+              let winDisplaySenderName = senderProfile?.full_name || 'สมาชิก';
 
               if (!isStaffSender && !isManagerSender && targetDealerId) {
-                const { data: winAssistant } = await supabase
-                  .from('member_line_assistants')
-                  .select('id, profile_id, can_view_summary')
-                  .eq('dealer_id', targetDealerId)
-                  .eq('line_user_id', userId)
-                  .eq('is_active', true)
-                  .maybeSingle();
+                if (groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink)) {
+                  const { data: gpWinAsst } = await supabase
+                    .from('line_group_assistants')
+                    .select('id, assistant_name, can_view_summary, is_active')
+                    .eq('line_group_id', groupId)
+                    .eq('line_user_id', userId)
+                    .maybeSingle();
 
-                if (winAssistant) {
-                  if (!canAssistantRunCommand(winAssistant, 'summary')) {
-                    await sendLineReply(
-                      replyToken,
-                      `❌ บัญชีผู้ช่วยคีย์ของคุณเปิดสิทธิ์ไว้สำหรับคีย์โพยเท่านั้น หากต้องการดูโพยถูกกรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ค่ะ`
-                    );
+                  const resolvedWin = resolveSinglePrimarySender({
+                    groupLink,
+                    senderProfile,
+                    senderLineUserId: userId,
+                    isStaffOrManager: false,
+                    groupAssistant: gpWinAsst as GroupAssistantMeta | null,
+                  });
+
+                  if (resolvedWin.mode === 'blocked_assistant') {
+                    await sendLineReply(replyToken, `❌ สิทธิ์การใช้งานของคุณในกลุ่มนี้ถูกปิดไว้ชั่วคราวค่ะ`);
                     continue;
                   }
-                  const { data: primaryProf } = await supabase
-                    .from('profiles')
-                    .select('id, full_name, role')
-                    .eq('id', winAssistant.profile_id)
+                  if (resolvedWin.mode === 'group_assistant') {
+                    if (!resolvedWin.canViewSummary) {
+                      await sendLineReply(
+                        replyToken,
+                        `❌ บัญชีผู้ช่วยคีย์ของคุณยังไม่ได้รับอนุญาตให้ดูโพยถูกค่ะ กรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ในหน้าตั้งค่า LINE Bot`
+                      );
+                      continue;
+                    }
+                    const { data: primaryProf } = await supabase
+                      .from('profiles')
+                      .select('id, full_name, role')
+                      .eq('id', resolvedWin.targetProfileId)
+                      .eq('is_active', true)
+                      .maybeSingle();
+                    if (primaryProf) {
+                      senderProfile = primaryProf;
+                      winAssistantUidFilter = userId;
+                      winDisplaySenderName = resolvedWin.assistantDisplayName;
+                    }
+                  }
+                } else {
+                  const { data: winAssistant } = await supabase
+                    .from('member_line_assistants')
+                    .select('id, profile_id, assistant_name, can_view_summary')
+                    .eq('dealer_id', targetDealerId)
+                    .eq('line_user_id', userId)
                     .eq('is_active', true)
                     .maybeSingle();
-                  if (primaryProf) {
-                    senderProfile = primaryProf;
+
+                  if (winAssistant) {
+                    if (!canAssistantRunCommand(winAssistant, 'summary')) {
+                      await sendLineReply(
+                        replyToken,
+                        `❌ บัญชีผู้ช่วยคีย์ของคุณเปิดสิทธิ์ไว้สำหรับคีย์โพยเท่านั้น หากต้องการดูโพยถูกกรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ค่ะ`
+                      );
+                      continue;
+                    }
+                    const { data: primaryProf } = await supabase
+                      .from('profiles')
+                      .select('id, full_name, role')
+                      .eq('id', winAssistant.profile_id)
+                      .eq('is_active', true)
+                      .maybeSingle();
+                    if (primaryProf) {
+                      senderProfile = primaryProf;
+                      winAssistantUidFilter = userId;
+                      winDisplaySenderName = winAssistant.assistant_name || senderProfile?.full_name || 'ผู้ช่วยคีย์';
+                    }
                   }
                 }
               }
@@ -19700,7 +20108,12 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               let winningSubs: any[] = [];
               let fetchErr: any = null;
               try {
-                winningSubs = await fetchAllWinningSubmissions(activeRound.id, queryUserId, true);
+                winningSubs = await fetchAllWinningSubmissions(
+                  activeRound.id,
+                  queryUserId,
+                  true,
+                  targetProfile ? null : winAssistantUidFilter
+                );
               } catch (err) {
                 fetchErr = err;
               }
@@ -19932,13 +20345,13 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
                 if (billOrder.length === 0) {
                   const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
-                  await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) คุณ ${senderProfile.full_name} ยังไม่มีเลขที่ถูกรางวัลค่ะ`);
+                  await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) คุณ ${winDisplaySenderName} ยังไม่มีเลขที่ถูกรางวัลค่ะ`);
                   continue;
                 }
 
                 const lotteryName = (activeRound.lottery_type || '').toUpperCase();
                 const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
-                let out = `🏆 รายการถูกรางวัลของ คุณ ${senderProfile.full_name}\n`;
+                let out = `🏆 รายการถูกรางวัลของ คุณ ${winDisplaySenderName}\n`;
                 out += `ประเภท: ${lotteryName}\n`;
                 out += `งวดวันที่: ${roundDateStr}\n`;
                 out += `🎯 ผลรางวัล: ${winNumStr}\n`;
@@ -20088,36 +20501,101 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               // 2. Identify the sender's linked profile (or assistant mapping)
               let { data: senderProfile } = await supabase
                 .from('profiles')
-                .select('id, full_name')
+                .select('id, full_name, role')
                 .eq('line_user_id', userId)
                 .eq('is_active', true)
                 .maybeSingle();
 
-              if (listDealerId) {
-                const { data: billAssistant } = await supabase
-                  .from('member_line_assistants')
-                  .select('id, profile_id, can_view_summary')
-                  .eq('dealer_id', listDealerId)
-                  .eq('line_user_id', userId)
-                  .eq('is_active', true)
-                  .maybeSingle();
+              let billAssistantUidFilter: string | null = null;
+              let billHideCommission = false;
+              let billDisplaySenderName = senderProfile?.full_name || 'สมาชิก';
 
-                if (billAssistant) {
-                  if (!canAssistantRunCommand(billAssistant, 'summary')) {
-                    await sendLineReply(
-                      replyToken,
-                      `❌ บัญชีผู้ช่วยคีย์ของคุณเปิดสิทธิ์ไว้สำหรับคีย์โพยเท่านั้น หากต้องการดูรายการใบโพยรวมกรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ค่ะ`
-                    );
-                    continue;
-                  }
-                  const { data: primaryProf } = await supabase
-                    .from('profiles')
-                    .select('id, full_name')
-                    .eq('id', billAssistant.profile_id)
+              if (listDealerId) {
+                const isDirectStaffBill = senderProfile?.id === listDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+                let isManagerBill = false;
+                if (!isDirectStaffBill) {
+                  const { data: mgrBill } = await supabase
+                    .from('line_managers')
+                    .select('id')
+                    .eq('dealer_id', listDealerId)
+                    .eq('line_user_id', userId)
                     .eq('is_active', true)
                     .maybeSingle();
-                  if (primaryProf) {
-                    senderProfile = primaryProf;
+                  isManagerBill = Boolean(mgrBill);
+                }
+
+                if (!isDirectStaffBill && !isManagerBill) {
+                  if (groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink)) {
+                    const { data: gpBillAsst } = await supabase
+                      .from('line_group_assistants')
+                      .select('id, assistant_name, can_view_summary, is_active')
+                      .eq('line_group_id', groupId)
+                      .eq('line_user_id', userId)
+                      .maybeSingle();
+
+                    const resolvedBill = resolveSinglePrimarySender({
+                      groupLink,
+                      senderProfile,
+                      senderLineUserId: userId,
+                      isStaffOrManager: false,
+                      groupAssistant: gpBillAsst as GroupAssistantMeta | null,
+                    });
+
+                    if (resolvedBill.mode === 'blocked_assistant') {
+                      await sendLineReply(replyToken, `❌ สิทธิ์การใช้งานของคุณในกลุ่มนี้ถูกปิดไว้ชั่วคราวค่ะ`);
+                      continue;
+                    }
+                    if (resolvedBill.mode === 'group_assistant') {
+                      if (!resolvedBill.canViewSummary) {
+                        await sendLineReply(
+                          replyToken,
+                          `❌ บัญชีผู้ช่วยคีย์ของคุณยังไม่ได้รับอนุญาตให้ดูรายการใบโพยรวมค่ะ กรุณาแจ้งเจ้ามือเปิดสิทธิ์ในหน้าตั้งค่า LINE Bot`
+                        );
+                        continue;
+                      }
+                      const { data: primaryProf } = await supabase
+                        .from('profiles')
+                        .select('id, full_name, role')
+                        .eq('id', resolvedBill.targetProfileId)
+                        .eq('is_active', true)
+                        .maybeSingle();
+                      if (primaryProf) {
+                        senderProfile = primaryProf;
+                        billAssistantUidFilter = userId;
+                        billHideCommission = true;
+                        billDisplaySenderName = resolvedBill.assistantDisplayName;
+                      }
+                    }
+                  } else {
+                    const { data: billAssistant } = await supabase
+                      .from('member_line_assistants')
+                      .select('id, profile_id, assistant_name, can_view_summary')
+                      .eq('dealer_id', listDealerId)
+                      .eq('line_user_id', userId)
+                      .eq('is_active', true)
+                      .maybeSingle();
+
+                    if (billAssistant) {
+                      if (!canAssistantRunCommand(billAssistant, 'summary')) {
+                        await sendLineReply(
+                          replyToken,
+                          `❌ บัญชีผู้ช่วยคีย์ของคุณเปิดสิทธิ์ไว้สำหรับคีย์โพยเท่านั้น หากต้องการดูรายการใบโพยรวมกรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ค่ะ`
+                        );
+                        continue;
+                      }
+                      const { data: primaryProf } = await supabase
+                        .from('profiles')
+                        .select('id, full_name, role')
+                        .eq('id', billAssistant.profile_id)
+                        .eq('is_active', true)
+                        .maybeSingle();
+                      if (primaryProf) {
+                        senderProfile = primaryProf;
+                        billAssistantUidFilter = userId;
+                        billHideCommission = true;
+                        billDisplaySenderName = billAssistant.assistant_name || senderProfile?.full_name || 'ผู้ช่วยคีย์';
+                      }
+                    }
                   }
                 }
               }
@@ -20153,14 +20631,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               // 4. Fetch all of this member's submissions in this round
               let mySubs = [];
               try {
-                mySubs = await fetchAllSubmissions(listActiveRound.id, senderProfile.id);
+                mySubs = await fetchAllSubmissions(listActiveRound.id, senderProfile.id, billAssistantUidFilter);
                 mySubs.sort((a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
               } catch (err) {
                 console.error("Failed to fetch myBills submissions:", err);
               }
 
               if (!mySubs || mySubs.length === 0) {
-                await sendLineReply(replyToken, `📭 คุณ ${senderProfile.full_name} ยังไม่มีใบโพยในงวดนี้ค่ะ`);
+                await sendLineReply(replyToken, `📭 คุณ ${billDisplaySenderName} ยังไม่มีใบโพยในงวดนี้ค่ะ`);
                 continue;
               }
 
@@ -20205,11 +20683,13 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 out += `----------------------\n`;
               });
 
-              const remaining = grandTotal - grandCommission;
               out += `รวมใบโพย: ${billOrder.length} ใบ\n`;
-              out += `ยอดรวม: ฿${grandTotal.toLocaleString('th-TH')}\n`;
-              out += `ค่าคอม: ฿${grandCommission.toLocaleString('th-TH')}\n`;
-              out += `เหลือส่ง: ฿${remaining.toLocaleString('th-TH')}`;
+              out += `ยอดรวม: ฿${grandTotal.toLocaleString('th-TH')}`;
+              if (!billHideCommission) {
+                const remaining = grandTotal - grandCommission;
+                out += `\nค่าคอม: ฿${grandCommission.toLocaleString('th-TH')}\n`;
+                out += `เหลือส่ง: ฿${remaining.toLocaleString('th-TH')}`;
+              }
 
               await sendLineReply(replyToken, out);
               continue;
@@ -20566,8 +21046,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
         console.log(`[LINE BOT MSG] Found session for target dealerId: ${dealerId}`);
 
-        // Verify sender's profile, group membership, manager record, and assistant mapping in parallel
-        const [profileRes, memberRecordRes, managerRecordRes, groupAssistantRes] = await Promise.all([
+        // Verify sender's profile, group membership, manager record, legacy assistant, and per-group assistant in parallel
+        const [profileRes, memberRecordRes, managerRecordRes, groupAssistantRes, groupPrimaryAssistantRes] = await Promise.all([
           supabase
             .from('profiles')
             .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
@@ -20576,7 +21056,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             .maybeSingle(),
           supabase
             .from('line_group_members')
-            .select('poy_display, admin_poy_display')
+            .select('poy_display, admin_poy_display, display_name')
             .eq('line_group_id', groupId)
             .eq('line_user_id', userId)
             .maybeSingle(),
@@ -20597,6 +21077,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('line_user_id', userId)
                 .eq('is_active', true)
                 .maybeSingle()
+            : Promise.resolve({ data: null, error: null }),
+          groupLink && !isPrivateChat
+            ? supabase
+                .from('line_group_assistants')
+                .select('id, line_group_id, dealer_id, line_user_id, assistant_name, source_profile_id, can_view_summary, is_active')
+                .eq('line_group_id', groupId)
+                .eq('line_user_id', userId)
+                .maybeSingle()
             : Promise.resolve({ data: null, error: null })
         ]);
 
@@ -20606,6 +21094,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         const managerRecord = managerRecordRes.data;
         const managerErr = managerRecordRes.error;
         const groupAssistant = groupAssistantRes.data;
+        const groupPrimaryAssistant = groupPrimaryAssistantRes.data as GroupAssistantMeta | null;
 
         const isDealer = senderProfile?.role === 'dealer';
         const isAdmin = senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
@@ -20653,7 +21142,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             continue;
           }
 
-          // If unbound user hasn't picked an option yet, re-prompt them with Flex + Quick Reply card
+          // If unbound user hasn't picked an option yet, re-prompt them with Flex + Quick Reply card (only in legacy multi_member mode)
           const ownPendingChoice = (pendingStates || []).find(
             (s: any) =>
               s.status === 'pending' &&
@@ -20661,7 +21150,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               s.step === 'pending_choice' &&
               (!s.expires_at || new Date(s.expires_at) > new Date())
           );
-          if (!profile && ownPendingChoice) {
+          if (!profile && ownPendingChoice && !isSinglePrimaryGroup(groupLink)) {
             await sendLineReply(
               replyToken,
               buildOnboardingChoiceMessage({
@@ -20675,8 +21164,70 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           }
         }
 
-        // Override profile if sender is a group key-in assistant (takes priority for non-staff key-in)
-        if (groupAssistant && !isDealer && !isAdmin && !isManager) {
+        // Resolve single_primary group role or fallback to legacy assistant override
+        let singlePrimaryAssistantMeta: {
+          assistantDisplayName: string;
+          hasOwnPrimaryProfile: boolean;
+        } | null = null;
+
+        if (groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink)) {
+          const resolvedMsgSender = resolveSinglePrimarySender({
+            groupLink,
+            senderProfile,
+            senderLineUserId: userId,
+            isStaffOrManager: isStaffMember,
+            groupAssistant: groupPrimaryAssistant,
+            fallbackDisplayName: memberRecord?.display_name,
+          });
+
+          if (resolvedMsgSender.mode === 'blocked_assistant') {
+            const checkParsed = parseMultiLinePaste(text, lotteryType, {
+              x_separator_behavior: xSeparatorBehavior,
+              hyphen_separator_behavior: hyphenSeparatorBehavior,
+              three_digit_perm_mode: threeDigitPermMode,
+              asterisk_separator_behavior: asteriskSeparatorBehavior
+            });
+            if (checkParsed.length > 0) {
+              await sendLineReply(replyToken, `❌ สิทธิ์การคีย์ข้อมูลของคุณในกลุ่มนี้ถูกปิดไว้ชั่วคราว กรุณาติดต่อเจ้ามือหรือผู้ดูแลค่ะ`);
+            }
+            continue;
+          }
+
+          if (resolvedMsgSender.mode === 'group_assistant') {
+            const { data: targetProfile } = await supabase
+              .from('profiles')
+              .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
+              .eq('id', resolvedMsgSender.targetProfileId)
+              .eq('is_active', true)
+              .maybeSingle();
+            if (targetProfile) {
+              profile = targetProfile;
+              singlePrimaryAssistantMeta = {
+                assistantDisplayName: resolvedMsgSender.assistantDisplayName,
+                hasOwnPrimaryProfile: resolvedMsgSender.hasOwnPrimaryProfile,
+              };
+              // Auto-register in line_group_assistants if they entered before bot or were not recorded yet
+              if (!groupPrimaryAssistant) {
+                supabase
+                  .from('line_group_assistants')
+                  .upsert({
+                    line_group_id: groupId,
+                    dealer_id: dealerId,
+                    line_user_id: userId,
+                    assistant_name: resolvedMsgSender.assistantDisplayName,
+                    source_profile_id: senderProfile?.id || null,
+                    can_view_summary: false,
+                    is_active: true,
+                  }, { onConflict: 'line_group_id,line_user_id', ignoreDuplicates: true })
+                  .then(({ error: asstUpsertErr }) => {
+                    if (asstUpsertErr) {
+                      console.error('Error auto-upserting line_group_assistants on message:', asstUpsertErr);
+                    }
+                  });
+              }
+            }
+          }
+        } else if (groupAssistant && !isDealer && !isAdmin && !isManager) {
           const { data: targetProfile } = await supabase
             .from('profiles')
             .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
@@ -20853,7 +21404,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         const preloadedSubscription = dealerSubRes.data?.[0] || null;
         const preloadedCredit = dealerCreditRes.data || null;
 
-        if (!membership || membership.status !== 'active') {
+        if ((!membership || membership.status !== 'active') && profile.id !== dealerId) {
           const statusText = membership?.status === 'pending'
             ? 'อยู่ระหว่างรอเจ้ามืออนุมัติค่ะ'
             : 'ไม่มีสิทธิ์ส่งโพยกับเจ้ามือรายนี้ หรือสิทธิ์ของท่านถูกระงับ/ปฏิเสธชั่วคราวค่ะ';
@@ -20977,7 +21528,24 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           }
         }
 
-        if (groupAssistant && !isDealer && !isAdmin && !isManager) {
+        if (singlePrimaryAssistantMeta) {
+          let assistantDisplayName = singlePrimaryAssistantMeta.assistantDisplayName;
+          if (!assistantDisplayName || assistantDisplayName === 'ผู้ช่วยคีย์') {
+            try {
+              const lineProfile = await fetchLineUserProfile(groupId, userId, sourceType);
+              if (lineProfile?.displayName) {
+                assistantDisplayName = lineProfile.displayName;
+              }
+            } catch (err) {
+              console.error("Failed to fetch single_primary assistant LINE display name:", err);
+            }
+          }
+          finalBillNote = formatGroupAssistantBillNote({
+            assistantName: assistantDisplayName,
+            hasOwnPrimaryProfile: singlePrimaryAssistantMeta.hasOwnPrimaryProfile,
+            buyerNote,
+          });
+        } else if (groupAssistant && !isDealer && !isAdmin && !isManager) {
           let assistantDisplayName = (groupAssistant.assistant_name || '').trim();
           if (!assistantDisplayName) {
             try {
@@ -21585,12 +22153,16 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         });
 
         // Format and send confirmation ticket
-        const isGroupAssistantSubmit = Boolean(groupAssistant && !isDealer && !isAdmin && !isManager);
+        const isGroupAssistantSubmit = Boolean((singlePrimaryAssistantMeta || groupAssistant) && !isDealer && !isAdmin && !isManager);
         const ticketProfile = isGroupAssistantSubmit ? profile : (senderProfile || profile);
         const baseSenderName = ticketProfile?.full_name || 'ผู้ใช้ LINE';
-        const senderName = isGroupAssistantSubmit
-          ? `${baseSenderName} (ผู้ช่วย: ${groupAssistant.assistant_name || 'ผู้ช่วยคีย์'})`
-          : baseSenderName;
+        const senderName = singlePrimaryAssistantMeta
+          ? (singlePrimaryAssistantMeta.hasOwnPrimaryProfile
+              ? `${baseSenderName} (${singlePrimaryAssistantMeta.assistantDisplayName})`
+              : `${baseSenderName} (ผู้ช่วย: ${singlePrimaryAssistantMeta.assistantDisplayName})`)
+          : (isGroupAssistantSubmit
+              ? `${baseSenderName} (ผู้ช่วย: ${groupAssistant.assistant_name || 'ผู้ช่วยคีย์'})`
+              : baseSenderName);
         const senderIdVal = ticketProfile?.member_code || (ticketProfile?.id ? ticketProfile.id.substring(0, 5) : '-');
 
         let summaryText = `✅บันทึกโพยสำเร็จ!✅\n`;

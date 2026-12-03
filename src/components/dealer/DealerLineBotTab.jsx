@@ -1,6 +1,6 @@
 import { useState, useEffect, Fragment } from 'react'
 import { useToast } from '../../contexts/ToastContext'
-import { supabase } from '../../lib/supabase'
+import { fetchAllRows, supabase } from '../../lib/supabase'
 import { confirmDialog } from '../../utils/confirmDialog'
 import {
     FiPlus,
@@ -57,6 +57,7 @@ export default function DealerLineBotTab({ user, profile }) {
         can_transfer: false
     })
     const [groupMembers, setGroupMembers] = useState({})
+    const [groupAssistants, setGroupAssistants] = useState({})
     const [dealerAssistants, setDealerAssistants] = useState({})
     const [loadingGroupMembers, setLoadingGroupMembers] = useState({})
     const [selectedGroupId, setSelectedGroupId] = useState(null)
@@ -100,11 +101,15 @@ export default function DealerLineBotTab({ user, profile }) {
     const fetchDealerAssistants = async () => {
         if (!user?.id) return
         try {
-            const { data, error } = await supabase
-                .from('member_line_assistants')
-                .select('id, profile_id, line_user_id, assistant_name, can_view_summary, profiles:profile_id(full_name, member_code)')
-                .eq('dealer_id', user.id)
-                .eq('is_active', true)
+            const { data, error } = await fetchAllRows((from, to) =>
+                supabase
+                    .from('member_line_assistants')
+                    .select('id, profile_id, line_user_id, assistant_name, can_view_summary, profiles:profile_id(full_name, member_code)')
+                    .eq('dealer_id', user.id)
+                    .eq('is_active', true)
+                    .order('created_at', { ascending: false })
+                    .range(from, to)
+            )
             if (error) throw error
             const map = {}
             ;(data || []).forEach(a => {
@@ -121,18 +126,22 @@ export default function DealerLineBotTab({ user, profile }) {
     const fetchActiveMembers = async () => {
         if (!user?.id) return
         try {
-            const { data, error } = await supabase
-                .from('user_dealer_memberships')
-                .select(`
-                    user_id,
-                    profiles:user_id (
-                        id,
-                        full_name,
-                        member_code
-                    )
-                `)
-                .eq('dealer_id', user.id)
-                .eq('status', 'active')
+            const { data, error } = await fetchAllRows((from, to) =>
+                supabase
+                    .from('user_dealer_memberships')
+                    .select(`
+                        user_id,
+                        profiles:user_id (
+                            id,
+                            full_name,
+                            member_code
+                        )
+                    `)
+                    .eq('dealer_id', user.id)
+                    .eq('status', 'active')
+                    .order('created_at', { ascending: false })
+                    .range(from, to)
+            )
 
             if (error) throw error
 
@@ -166,23 +175,46 @@ export default function DealerLineBotTab({ user, profile }) {
         if (!lineGroupId) return
         setLoadingGroupMembers(prev => ({ ...prev, [lineGroupId]: true }))
         try {
-            const { data, error } = await supabase
-                .from('line_group_members')
-                .select(`
-                    id,
-                    line_user_id,
-                    display_name,
-                    user_id,
-                    profiles:user_id (
-                        full_name,
-                        member_code
-                    )
-                `)
-                .eq('line_group_id', lineGroupId)
-                .order('created_at', { ascending: true })
+            const [membersRes, assistantsRes] = await Promise.all([
+                fetchAllRows((from, to) =>
+                    supabase
+                        .from('line_group_members')
+                        .select(`
+                            id,
+                            line_user_id,
+                            display_name,
+                            user_id,
+                            profiles:user_id (
+                                full_name,
+                                member_code
+                            )
+                        `)
+                        .eq('line_group_id', lineGroupId)
+                        .order('created_at', { ascending: true })
+                        .range(from, to)
+                ),
+                fetchAllRows((from, to) =>
+                    supabase
+                        .from('line_group_assistants')
+                        .select('id, line_group_id, line_user_id, assistant_name, source_profile_id, can_view_summary, is_active')
+                        .eq('line_group_id', lineGroupId)
+                        .order('created_at', { ascending: true })
+                        .range(from, to)
+                )
+            ])
 
-            if (error) throw error
-            setGroupMembers(prev => ({ ...prev, [lineGroupId]: data || [] }))
+            if (membersRes.error) throw membersRes.error
+            setGroupMembers(prev => ({ ...prev, [lineGroupId]: membersRes.data || [] }))
+
+            if (!assistantsRes.error) {
+                const asstMap = {}
+                ;(assistantsRes.data || []).forEach(a => {
+                    if (a.line_user_id) {
+                        asstMap[a.line_user_id] = a
+                    }
+                })
+                setGroupAssistants(prev => ({ ...prev, [lineGroupId]: asstMap }))
+            }
         } catch (error) {
             console.error('Error fetching group members:', error)
             toast.error('ไม่สามารถดึงข้อมูลสมาชิกกลุ่มได้')
@@ -374,9 +406,14 @@ export default function DealerLineBotTab({ user, profile }) {
             if (groupsError) throw groupsError
             setLineGroups(groups || [])
 
-            const active = (groups || []).filter(g => g.line_group_id !== 'pending' && g.line_group_id)
+            const active = (groups || []).filter(g => g.line_group_id !== 'pending' && !g.line_group_id?.startsWith('pending-') && g.line_group_id)
             if (active.length > 0) {
                 setSelectedConfigGroupId(prev => prev || active[0].id)
+                // Preload group members for single_primary groups so primary account dropdown is populated immediately
+                const singlePrimaryGroups = active.filter(g => g.group_binding_mode === 'single_primary')
+                if (singlePrimaryGroups.length > 0) {
+                    Promise.all(singlePrimaryGroups.map(g => fetchGroupMembers(g.line_group_id))).catch(() => {})
+                }
             }
 
             const pending = groups?.find(g => (g.line_group_id && g.line_group_id.startsWith('pending')) || !g.line_group_id)
@@ -431,6 +468,7 @@ export default function DealerLineBotTab({ user, profile }) {
                     dealer_id: user.id,
                     lottery_type: 'thai',
                     settlement_mode: 'auto',
+                    group_binding_mode: 'single_primary',
                     binding_code: code,
                     is_active: false
                 })
@@ -610,6 +648,124 @@ export default function DealerLineBotTab({ user, profile }) {
         }
     }
 
+    const handleUpdateGroupBindingMode = async (group, newMode) => {
+        setLineGroups(prev => prev.map(g => g.id === group.id ? { ...g, group_binding_mode: newMode } : g))
+        try {
+            const { error } = await supabase
+                .from('line_groups')
+                .update({
+                    group_binding_mode: newMode,
+                    updated_at: new Date().toISOString()
+                })
+                .eq('id', group.id)
+
+            if (error) throw error
+
+            if (newMode === 'single_primary' && group.line_group_id) {
+                fetchGroupMembers(group.line_group_id)
+            }
+            toast.success(
+                newMode === 'single_primary'
+                    ? 'เปลี่ยนเป็นโหมด "บัญชีหลักเดียว" แล้ว!'
+                    : 'เปลี่ยนเป็นโหมด "กลุ่มรวม (แยกบัญชี)" แล้ว!'
+            )
+        } catch (error) {
+            console.error('Error updating group binding mode:', error)
+            toast.error('ไม่สามารถเปลี่ยนรูปแบบกลุ่มได้')
+            fetchLineGroups()
+        }
+    }
+
+    const handleUpdateGroupPrimaryProfile = async (group, primaryProfileId) => {
+        const value = primaryProfileId === '' ? null : primaryProfileId
+        setLineGroups(prev => prev.map(g => g.id === group.id ? { ...g, primary_profile_id: value } : g))
+
+        try {
+            const { error } = await supabase
+                .from('line_groups')
+                .update({
+                    primary_profile_id: value,
+                    updated_at: new Date().toISOString()
+                })
+                .eq('id', group.id)
+
+            if (error) throw error
+
+            toast.success(value ? 'ตั้งค่าบัญชีหลักของกลุ่มเรียบร้อยแล้ว!' : 'ยกเลิกการกำหนดบัญชีหลักของกลุ่มแล้ว')
+        } catch (error) {
+            console.error('Error updating group primary profile:', error)
+            toast.error('ไม่สามารถบันทึกบัญชีหลักของกลุ่มได้')
+            fetchLineGroups()
+        }
+    }
+
+    const handleTogglePerGroupAssistantPermission = async (group, member, field, value) => {
+        const lineGroupId = group.line_group_id
+        const lineUid = member.line_user_id
+        if (!lineGroupId || !lineUid) return
+
+        const existingMap = groupAssistants[lineGroupId] || {}
+        const currentRow = existingMap[lineUid] || {
+            line_group_id: lineGroupId,
+            dealer_id: user.id,
+            line_user_id: lineUid,
+            assistant_name: member.profiles?.full_name || member.display_name || 'ผู้ช่วยคีย์',
+            source_profile_id: member.user_id || null,
+            can_view_summary: false,
+            is_active: true
+        }
+
+        const updatedRow = {
+            ...currentRow,
+            [field]: !!value,
+            updated_at: new Date().toISOString()
+        }
+
+        setGroupAssistants(prev => ({
+            ...prev,
+            [lineGroupId]: {
+                ...(prev[lineGroupId] || {}),
+                [lineUid]: updatedRow
+            }
+        }))
+
+        try {
+            const { data, error } = await supabase
+                .from('line_group_assistants')
+                .upsert({
+                    line_group_id: lineGroupId,
+                    dealer_id: user.id,
+                    line_user_id: lineUid,
+                    assistant_name: updatedRow.assistant_name,
+                    source_profile_id: updatedRow.source_profile_id,
+                    can_view_summary: !!updatedRow.can_view_summary,
+                    is_active: updatedRow.is_active !== false,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'line_group_id,line_user_id' })
+                .select()
+                .single()
+
+            if (error) throw error
+
+            setGroupAssistants(prev => ({
+                ...prev,
+                [lineGroupId]: {
+                    ...(prev[lineGroupId] || {}),
+                    [lineUid]: data
+                }
+            }))
+            toast.success(
+                field === 'can_view_summary'
+                    ? (value ? 'อนุญาตให้ผู้ช่วยดู /สรุป /ยอด ของตนเองแล้ว' : 'ปิดสิทธิ์ผู้ช่วยดู /สรุป /ยอด แล้ว')
+                    : (value ? 'เปิดสิทธิ์คีย์ในกลุ่มแล้ว' : 'ปิดสิทธิ์คีย์ในกลุ่มแล้ว')
+            )
+        } catch (error) {
+            console.error('Error toggling per-group assistant permission:', error)
+            toast.error('ไม่สามารถอัปเดตสิทธิ์ผู้ช่วยได้')
+            fetchGroupMembers(lineGroupId)
+        }
+    }
+
     const handleUpdateMemberPermissions = async (groupId, permissionKey, allowed) => {
         const group = lineGroups.find(g => g.id === groupId)
         if (!group) return
@@ -711,8 +867,88 @@ export default function DealerLineBotTab({ user, profile }) {
         }
     }
 
-    const renderGroupToggles = (group, isMobile = false) => (
+    const getGroupLinkedMemberOptions = (group) => {
+        const rawMembers = groupMembers[group.line_group_id] || []
+        const seen = new Set()
+        const options = []
+        rawMembers.forEach(m => {
+            if (m.user_id && m.profiles && !seen.has(m.user_id)) {
+                seen.add(m.user_id)
+                options.push({
+                    id: m.user_id,
+                    full_name: m.profiles.full_name,
+                    member_code: m.profiles.member_code,
+                    display_name: m.display_name
+                })
+            }
+        })
+        if (group.primary_profile_id && !seen.has(group.primary_profile_id)) {
+            const fallbackProf = activeMembers.find(m => m.id === group.primary_profile_id)
+            if (fallbackProf) {
+                options.unshift({
+                    id: fallbackProf.id,
+                    full_name: fallbackProf.full_name,
+                    member_code: fallbackProf.member_code,
+                    isFallback: true
+                })
+            }
+        }
+        return options
+    }
+
+    const renderGroupToggles = (group, isMobile = false) => {
+        const bindingMode = group.group_binding_mode || 'multi_member'
+        const isSinglePrimary = bindingMode === 'single_primary'
+        const groupPrimaryOptions = isSinglePrimary ? getGroupLinkedMemberOptions(group) : []
+
+        return (
         <div style={{ width: '100%' }}>
+            <div className="lb-group-primary-box">
+                <div className="lb-group-primary-row">
+                    <label>รูปแบบกลุ่ม:</label>
+                    <select
+                        className="form-input"
+                        value={bindingMode}
+                        disabled={!isOwnerOrSuper}
+                        onChange={e => handleUpdateGroupBindingMode(group, e.target.value)}
+                    >
+                        <option value="single_primary">👤 บัญชีหลักเดียว (1 กลุ่ม : 1 บัญชี)</option>
+                        <option value="multi_member">👥 กลุ่มรวม (แยกบัญชีตามผู้ส่ง)</option>
+                    </select>
+                </div>
+
+                {isSinglePrimary && (
+                    <div>
+                        <div className="lb-group-primary-row">
+                            <label>บัญชีหลัก:</label>
+                            <select
+                                className="form-input"
+                                value={group.primary_profile_id || ''}
+                                disabled={!isOwnerOrSuper}
+                                onFocus={() => {
+                                    if (!groupMembers[group.line_group_id]) {
+                                        fetchGroupMembers(group.line_group_id)
+                                    }
+                                }}
+                                onChange={e => handleUpdateGroupPrimaryProfile(group, e.target.value)}
+                            >
+                                <option value="">-- ยังไม่ตั้ง (คนสมัครใหม่คนแรก / เลือกจากในกลุ่ม) --</option>
+                                {groupPrimaryOptions.map(m => (
+                                    <option key={m.id} value={m.id}>
+                                        {m.full_name}{m.member_code ? ` (${m.member_code})` : ''}{m.isFallback ? ' [กำลังโหลดสมาชิกกลุ่ม]' : ''}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        {!loadingGroupMembers[group.line_group_id] && groupPrimaryOptions.length === 0 && (
+                            <span className="lb-field-hint" style={{ fontSize: '0.68rem', marginTop: '0.2rem' }}>
+                                เลือกได้เฉพาะสมาชิกที่อยู่ในกลุ่มนี้และผูกบัญชีแล้ว (ยังไม่มีสมาชิกในกลุ่มที่ผูกบัญชี)
+                            </span>
+                        )}
+                    </div>
+                )}
+            </div>
+
             <div className={`lb-toggle-grid ${isMobile ? 'mobile' : ''}`}>
                 <label
                     className={`lb-toggle-pill ${group.is_admin_group ? 'active-info' : ''}`}
@@ -774,17 +1010,29 @@ export default function DealerLineBotTab({ user, profile }) {
                     disabled={!isOwnerOrSuper}
                     onChange={e => handleUpdateStaffMember(group.id, e.target.value)}
                 >
-                    <option value="">-- เลือกบัญชีตัวแทน --</option>
+                    <option value="">
+                        {group.group_binding_mode === 'single_primary' && group.primary_profile_id
+                            ? '-- ใช้บัญชีหลักของกลุ่มอัตโนมัติ --'
+                            : '-- เลือกบัญชีตัวแทน --'}
+                    </option>
                     {activeMembers.map(m => (
                         <option key={m.id} value={m.id}>{m.full_name} {m.member_code ? `(${m.member_code})` : ''}</option>
                     ))}
                 </select>
             )}
         </div>
-    )
+        )
+    }
 
     const renderExpandedGroupContent = (group) => {
         const membersList = groupMembers[group.line_group_id] || []
+        const isSinglePrimary = group.group_binding_mode === 'single_primary'
+        const perGroupAsstMap = groupAssistants[group.line_group_id] || {}
+        const primaryMemberObj = isSinglePrimary && group.primary_profile_id
+            ? (membersList.find(m => m.user_id === group.primary_profile_id)?.profiles || activeMembers.find(m => m.id === group.primary_profile_id))
+            : null
+        const primaryDisplayLabel = primaryMemberObj?.full_name || 'บัญชีหลักของกลุ่ม'
+
         return (
             <div>
                 <div style={{ fontWeight: 600, fontSize: '0.82rem', marginBottom: '0.5rem', color: 'var(--color-primary)' }}>
@@ -802,6 +1050,11 @@ export default function DealerLineBotTab({ user, profile }) {
                     <div className="lb-member-list">
                         {membersList.map(member => {
                             const asstInfo = dealerAssistants[member.line_user_id]
+                            const perGroupAsst = perGroupAsstMap[member.line_user_id]
+                            const isPrimaryOwner = Boolean(isSinglePrimary && group.primary_profile_id && member.user_id === group.primary_profile_id)
+                            const isPerGroupActive = perGroupAsst ? perGroupAsst.is_active !== false : true
+                            const canViewOwnSummary = perGroupAsst ? perGroupAsst.can_view_summary === true : false
+
                             return (
                                 <div key={member.id} className="lb-member-row">
                                     <div style={{ minWidth: 0, flex: '1 1 140px' }}>
@@ -813,8 +1066,51 @@ export default function DealerLineBotTab({ user, profile }) {
                                             <CopyButton text={member.line_user_id} />
                                         </div>
                                     </div>
-                                    <div>
-                                        {asstInfo ? (
+                                    <div className="lb-member-controls">
+                                        {isSinglePrimary ? (
+                                            isPrimaryOwner ? (
+                                                <span className="lb-badge lb-badge-open">
+                                                    👑 บัญชีหลัก: {member.profiles?.full_name || member.display_name}{member.profiles?.member_code ? ` (${member.profiles.member_code})` : ''}
+                                                </span>
+                                            ) : group.primary_profile_id ? (
+                                                <>
+                                                    <span className="lb-badge lb-badge-admin">
+                                                        ✍️ ผู้ช่วย → {primaryDisplayLabel}
+                                                        {member.profiles?.full_name ? ` (บัญชี: ${member.profiles.full_name})` : ''}
+                                                    </span>
+                                                    <label
+                                                        className={`lb-mini-toggle ${canViewOwnSummary ? 'active' : ''}`}
+                                                        title="อนุญาตให้ดู /สรุป /ยอด /โพย ของเฉพาะส่วนที่ตนเองคีย์ (ไม่แสดงค่าคอม)"
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={canViewOwnSummary}
+                                                            disabled={!isOwnerOrSuper}
+                                                            onChange={e => handleTogglePerGroupAssistantPermission(group, member, 'can_view_summary', e.target.checked)}
+                                                        />
+                                                        <span>ดูสรุป/ยอด</span>
+                                                    </label>
+                                                    <label
+                                                        className={`lb-mini-toggle ${isPerGroupActive ? 'active' : 'blocked'}`}
+                                                        title="เปิด/ปิดสิทธิ์คีย์โพยในกลุ่มนี้"
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={isPerGroupActive}
+                                                            disabled={!isOwnerOrSuper}
+                                                            onChange={e => handleTogglePerGroupAssistantPermission(group, member, 'is_active', e.target.checked)}
+                                                        />
+                                                        <span>{isPerGroupActive ? 'คีย์ได้' : 'ปิดคีย์'}</span>
+                                                    </label>
+                                                </>
+                                            ) : member.user_id ? (
+                                                <span className="lb-badge lb-badge-open">
+                                                    {member.profiles?.full_name || 'ผูกแล้ว'}{member.profiles?.member_code ? ` (${member.profiles.member_code})` : ''}
+                                                </span>
+                                            ) : (
+                                                <span className="lb-badge lb-badge-closed">รอตั้งบัญชีหลัก</span>
+                                            )
+                                        ) : asstInfo ? (
                                             <span className="lb-badge lb-badge-admin">
                                                 ผู้ช่วย → {asstInfo.profiles?.full_name || 'หลัก'} ({asstInfo.can_view_summary ? 'คีย์+สรุป' : 'คีย์'})
                                             </span>
