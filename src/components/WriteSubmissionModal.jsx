@@ -32,19 +32,19 @@ const getAudioContext = () => {
 // Play a beep sound with specified frequency and duration - optimized for low latency
 const playSound = (type) => {
     if (!soundEnabledGlobal) return
-    
+
     try {
         const audioCtx = getAudioContext()
         if (!audioCtx) return
-        
+
         const oscillator = audioCtx.createOscillator()
         const gainNode = audioCtx.createGain()
-        
+
         oscillator.connect(gainNode)
         gainNode.connect(audioCtx.destination)
-        
+
         const now = audioCtx.currentTime
-        
+
         // Different sounds for different events
         if (type === 'click') {
             // Short click sound - high pitch, very short
@@ -98,13 +98,13 @@ const parseLine = (line) => {
     const isTop = mode === 'top' || mode === 'float_top' || mode === 'both'
 
     let numbers, amount, amount2 = null, typeStr
-    
+
     // Check if using new format with =
     if (s.includes('=')) {
         const eqIndex = s.indexOf('=')
         numbers = s.substring(0, eqIndex).trim()
         const afterEq = s.substring(eqIndex + 1).trim()
-        
+
         // Check for * in amount (two amounts)
         if (afterEq.includes('*')) {
             const starIndex = afterEq.indexOf('*')
@@ -139,7 +139,7 @@ const parseLine = (line) => {
     if (isNaN(amount) || amount <= 0) {
         return { error: 'จำนวนเงินไม่ถูกต้อง' }
     }
-    
+
     // Validate amount2 if present
     if (amount2 !== null && (isNaN(amount2) || amount2 <= 0)) {
         return { error: 'จำนวนเงินชุดที่ 2 ไม่ถูกต้อง' }
@@ -271,7 +271,7 @@ const parseLine = (line) => {
 const get3DigitCombinations = (numbers) => {
     const digits = numbers.split('')
     const combinations = new Set()
-    
+
     for (let i = 0; i < digits.length; i++) {
         for (let j = 0; j < digits.length; j++) {
             if (j === i) continue
@@ -281,7 +281,7 @@ const get3DigitCombinations = (numbers) => {
             }
         }
     }
-    
+
     return Array.from(combinations)
 }
 
@@ -301,35 +301,35 @@ const generateEntries = (parsed, entryId, rawLine, options = {}) => {
     if (!parsed || parsed.error) return []
 
     const { numbers, amount, betType, specialType, reverseAmount } = parsed
-    
+
     // Validate betType - ต้องไม่เป็น null หรือ undefined
     if (!betType) {
         console.error('generateEntries: betType is null or undefined', { parsed, rawLine })
         return []
     }
-    
+
     const { setPrice = 120, lotteryType = 'thai' } = options
     const entries = []
-    
+
     // Calculate total amount and count for display
     let totalAmount = amount
     let entryCount = 1
-    
+
     // Build display text from raw line (the original input)
     const displayText = rawLine || `${numbers}=${amount}`
-    
+
     // Special handling for 4ตัวชุด (Lao/Hanoi only)
     const isLaoOrHanoi = ['lao', 'hanoi'].includes(lotteryType)
     if (betType === '4_set' && isLaoOrHanoi) {
         // amount = จำนวนชุด, setPrice = ราคาต่อชุด
         const setCount = amount || 1
         const calculatedAmount = setCount * setPrice
-        entries.push({ 
-            numbers, 
-            amount: calculatedAmount, 
-            betType, 
-            entryId, 
-            displayText: `${numbers}=${setCount} 4ตัวชุด(${setCount})`, 
+        entries.push({
+            numbers,
+            amount: calculatedAmount,
+            betType,
+            entryId,
+            displayText: `${numbers}=${setCount} 4ตัวชุด(${setCount})`,
             displayAmount: calculatedAmount,
             setCount  // เก็บจำนวนชุดไว้ด้วย
         })
@@ -341,7 +341,7 @@ const generateEntries = (parsed, entryId, rawLine, options = {}) => {
         const combos = get3DigitCombinations(numbers)
         entryCount = combos.length
         totalAmount = amount * combos.length
-        
+
         combos.forEach(combo => {
             entries.push({ numbers: combo, amount, betType: '3_top', entryId, displayText, displayAmount: totalAmount })
         })
@@ -350,7 +350,7 @@ const generateEntries = (parsed, entryId, rawLine, options = {}) => {
         const perms = getPermutations(numbers)
         entryCount = perms.length
         totalAmount = amount + (reverseAmount || amount) * (perms.length - 1)
-        
+
         entries.push({ numbers, amount, betType, entryId, displayText, displayAmount: totalAmount })
         perms.filter(p => p !== numbers).forEach(p => {
             entries.push({ numbers: p, amount: reverseAmount || amount, betType, entryId, displayText, displayAmount: totalAmount })
@@ -359,7 +359,7 @@ const generateEntries = (parsed, entryId, rawLine, options = {}) => {
         const perms = getPermutations(numbers)
         entryCount = perms.length
         totalAmount = amount * perms.length
-        
+
         perms.forEach((p, i) => {
             entries.push({ numbers: p, amount, betType, entryId, displayText, displayAmount: totalAmount })
         })
@@ -370,7 +370,7 @@ const generateEntries = (parsed, entryId, rawLine, options = {}) => {
         const todAmt = reverseAmount || amount  // ถ้าไม่ระบุ reverseAmount ใช้ amount เดียวกัน
         entryCount = 2  // เสมอ 2 รายการ
         totalAmount = straightAmt + todAmt
-        
+
         // 3ตัวบน/ตรง - เลขตามที่ป้อน
         entries.push({ numbers, amount: straightAmt, betType: '3_top', entryId, displayText, displayAmount: totalAmount })
         // โต๊ด - เลขเรียงลำดับ
@@ -379,12 +379,12 @@ const generateEntries = (parsed, entryId, rawLine, options = {}) => {
     } else if (betType === '4_float' || betType === '5_float') {
         // ลอยแพ 4-5 ตัว: เก็บเป็น 1 รายการ (เลขเรียงจากน้อยไปมากสำหรับ storage แต่แสดงผลตามที่ซื้อ)
         const sortedNumbers = numbers.split('').sort().join('')
-        entries.push({ 
+        entries.push({
             numbers: sortedNumbers,  // เก็บเลขเรียงลำดับ
-            amount, 
-            betType, 
-            entryId, 
-            displayText, 
+            amount,
+            betType,
+            entryId,
+            displayText,
             displayAmount: amount,
             display_numbers: numbers  // แสดงผลตามที่ซื้อ
         })
@@ -420,10 +420,10 @@ const getBetTypeLabel = (betType) => {
     return labels[betType] || betType
 }
 
-export default function WriteSubmissionModal({ 
-    isOpen, 
-    onClose, 
-    onSubmit, 
+export default function WriteSubmissionModal({
+    isOpen,
+    onClose,
+    onSubmit,
     roundInfo,
     currencySymbol = '฿',
     editingData = null,
@@ -843,7 +843,7 @@ export default function WriteSubmissionModal({
     const getCurrentDigitCount = useCallback(() => {
         const input = currentInput.trim()
         const eqIndex = input.indexOf('=')
-        
+
         // If has =, get digit count from before =
         if (eqIndex !== -1) {
             const numbers = input.substring(0, eqIndex)
@@ -852,12 +852,12 @@ export default function WriteSubmissionModal({
             }
             return 0
         }
-        
+
         // If locked and input is only numbers, use input length as digit count
         if (isLocked && lockedAmount && /^\d+$/.test(input) && input.length >= 1 && input.length <= 5) {
             return input.length
         }
-        
+
         return 0
     }, [currentInput, isLocked, lockedAmount])
 
@@ -899,22 +899,22 @@ export default function WriteSubmissionModal({
         let input = inputStr.trim()
         let eqIndex = input.indexOf('=')
         const isLaoOrHanoi = ['lao', 'hanoi'].includes(lotteryType)
-        
+
         if (eqIndex === -1) {
             if (isLaoOrHanoi && /^\d{4}$/.test(input)) {
                 return [{ label: '4ตัวชุด', value: '4ตัวชุด', autoSubmit: true }]
             }
             return []
         }
-        
+
         const numbers = input.substring(0, eqIndex)
         const afterEq = input.substring(eqIndex + 1).trim()
-        
+
         const hasAsterisk = afterEq.includes('*')
         const endsWithAsterisk = afterEq.endsWith('*')
         let amount1 = ''
         let amount2 = ''
-        
+
         if (hasAsterisk) {
             const amountParts = afterEq.split('*')
             amount1 = amountParts[0].trim()
@@ -923,11 +923,11 @@ export default function WriteSubmissionModal({
             const parts = afterEq.split(/\s+/)
             amount1 = parts[0] || ''
         }
-        
+
         if (!amount1 || !/^\d+$/.test(amount1)) return []
         // Allow empty amount2 when input ends with * (waiting for user to choose type)
         const hasValidSecondAmount = hasAsterisk && amount2 && /^\d+$/.test(amount2)
-        
+
         const numLen = numbers.length
         if (!/^\d+$/.test(numbers)) return []
 
@@ -1183,7 +1183,7 @@ export default function WriteSubmissionModal({
                 }
                 return
             }
-            
+
             // Ctrl+S - Save draft (must be first to prevent browser save dialog)
             if ((e.ctrlKey || e.metaKey) && e.key === 's') {
                 e.preventDefault()
@@ -1193,15 +1193,15 @@ export default function WriteSubmissionModal({
                 }
                 return
             }
-            
+
             // Get current type buttons
             const currentTypeButtons = typeButtons
             const hasTypeButtons = currentTypeButtons.length > 0
-            
+
             // Arrow keys for type button navigation (desktop only)
             // Type buttons are displayed in rows of 5 on desktop
             const BUTTONS_PER_ROW = 5
-            
+
             // Arrow Left - go to previous button (wrap to last if at first)
             if (e.key === 'ArrowLeft' && hasTypeButtons) {
                 e.preventDefault()
@@ -1219,7 +1219,7 @@ export default function WriteSubmissionModal({
                 typeButtonsRef.current[newIndex]?.focus()
                 return
             }
-            
+
             // Arrow Right - go to next button (wrap to first if at last)
             if (e.key === 'ArrowRight' && hasTypeButtons) {
                 e.preventDefault()
@@ -1237,7 +1237,7 @@ export default function WriteSubmissionModal({
                 typeButtonsRef.current[newIndex]?.focus()
                 return
             }
-            
+
             // Arrow Down - go to second row or next row
             if ((e.key === 'ArrowDown' || e.key === 'Tab') && hasTypeButtons) {
                 e.preventDefault()
@@ -1264,7 +1264,7 @@ export default function WriteSubmissionModal({
                     const currentRow = Math.floor(focusedTypeIndex / BUTTONS_PER_ROW)
                     const currentCol = focusedTypeIndex % BUTTONS_PER_ROW
                     const totalRows = Math.ceil(currentTypeButtons.length / BUTTONS_PER_ROW)
-                    
+
                     if (currentRow < totalRows - 1) {
                         const targetIndex = (currentRow + 1) * BUTTONS_PER_ROW + currentCol
                         newIndex = Math.min(targetIndex, currentTypeButtons.length - 1)
@@ -1276,7 +1276,7 @@ export default function WriteSubmissionModal({
                 typeButtonsRef.current[newIndex]?.focus()
                 return
             }
-            
+
             // Arrow Up - move up a row or exit focus
             if (e.key === 'ArrowUp' && hasTypeButtons) {
                 e.preventDefault()
@@ -1295,7 +1295,7 @@ export default function WriteSubmissionModal({
                 } else {
                     const currentRow = Math.floor(focusedTypeIndex / BUTTONS_PER_ROW)
                     const currentCol = focusedTypeIndex % BUTTONS_PER_ROW
-                    
+
                     if (currentRow > 0) {
                         const newIndex = (currentRow - 1) * BUTTONS_PER_ROW + currentCol
                         setFocusedTypeIndex(newIndex)
@@ -1306,7 +1306,7 @@ export default function WriteSubmissionModal({
                 }
                 return
             }
-            
+
             // Enter when focused on type button - click that button
             if (e.key === 'Enter' && focusedTypeIndex >= 0 && currentTypeButtons[focusedTypeIndex]) {
                 e.preventDefault()
@@ -1318,12 +1318,12 @@ export default function WriteSubmissionModal({
                 setFocusedTypeIndex(-1)
                 return
             }
-            
+
             // If focused on type buttons, ignore other keys except Escape
             if (focusedTypeIndex >= 0 && e.key !== 'Escape') {
                 return
             }
-            
+
             // Ctrl+1-9 - select type button by number AND set as default (desktop only) - MUST be before number keys check
             // Use e.code to handle both Digit1-9 and Numpad1-9
             const digitMatch = e.code.match(/^(Digit|Numpad)([1-9])$/)
@@ -1336,13 +1336,13 @@ export default function WriteSubmissionModal({
                     const eqIdx = currentInput.trim().indexOf('=')
                     const nums = eqIdx !== -1 ? currentInput.trim().substring(0, eqIdx) : currentInput.trim()
                     persistDefaultType(nums, btn.value, currentTypeButtons.length)
-                    
+
                     // Click the button
                     handleTypeClick(btn.value, btn.autoSubmit)
                 }
                 return
             }
-            
+
             // Number keys 0-9 (without Ctrl)
             if (/^[0-9]$/.test(e.key)) {
                 e.preventDefault()
@@ -1353,17 +1353,22 @@ export default function WriteSubmissionModal({
                 e.preventDefault()
                 handleBackspace()
             }
-            // Enter key handling
-            else if (e.key === 'Enter') {
+            // Enter / Ctrl+Enter key handling
+            else if (e.key === 'Enter' || e.code === 'NumpadEnter') {
                 e.preventDefault()
                 const input = currentInput.trim()
                 // Pattern: exactly 4 digits (for 4ตัวชุด in Lao/Hanoi)
                 const fourDigitPattern = /^\d{4}$/
                 const isLaoOrHanoi = ['lao', 'hanoi'].includes(lotteryType)
 
-                if ((e.ctrlKey || e.metaKey) && isLaoOrHanoi && fourDigitPattern.test(input)) {
-                    // Ctrl+Enter with exactly 4 digits in Lao/Hanoi - save as 4ตัวชุด
-                    handleTypeClick('4ตัวชุด', true)
+                if (e.ctrlKey || e.metaKey) {
+                    if (isLaoOrHanoi && fourDigitPattern.test(input)) {
+                        // Ctrl+Enter with exactly 4 digits in Lao/Hanoi - save as 4ตัวชุด
+                        handleTypeClick('4ตัวชุด', true)
+                    } else {
+                        // Ctrl+Enter inserts * after the first amount (e.g. 123=20 -> 123=20*)
+                        handleAsteriskClick()
+                    }
                 } else {
                     // Normal Enter behavior
                     handleEnter()
@@ -1446,7 +1451,7 @@ export default function WriteSubmissionModal({
             document.body.style.left = '0'
             document.body.style.right = '0'
             document.body.style.overflow = 'hidden'
-            
+
             return () => {
                 // Restore scroll position when modal closes
                 document.body.style.position = ''
@@ -1478,7 +1483,7 @@ export default function WriteSubmissionModal({
             setError('')
             setSuccess(false)
             setFocusedTypeIndex(-1)
-            
+
             // Don't auto-focus note input - let user start typing numbers immediately
         }
     }, [isOpen, editingData])
@@ -1518,7 +1523,7 @@ export default function WriteSubmissionModal({
     // Handle number pad click
     const handleNumberClick = useCallback((num) => {
         const input = currentInputRef.current.trim()
-        
+
         // ป้องกันไม่ให้ป้อนอะไรหลังข้อความประเภท
         const typeSuffixes = ['เต็งโต๊ด', 'บนกลับ', 'ล่างกลับ', 'หน้ากลับ', 'ถ่างกลับ', 'คูณชุด', 'ตรง', 'โต๊ด', 'บน', 'ล่าง', 'กลับ']
         for (const suffix of typeSuffixes) {
@@ -1528,7 +1533,7 @@ export default function WriteSubmissionModal({
                 return
             }
         }
-        
+
         // ป้องกันไม่ให้ป้อน 0 เป็นตัวแรกหลัง = (ในส่วนจำนวนเงิน)
         if (num === '0') {
             const eqIndex = input.indexOf('=')
@@ -1543,7 +1548,7 @@ export default function WriteSubmissionModal({
                 }
             }
         }
-        
+
         playSound('click')
         setCurrentInput(prev => prev + num)
         setError('')
@@ -1569,7 +1574,7 @@ export default function WriteSubmissionModal({
             // Check if input ends with a type suffix (after space)
             // Type suffixes: ตรง, โต๊ด, เต็งโต๊ด, บน, ล่าง, กลับ, บนกลับ, ล่างกลับ, หน้ากลับ, ถ่างกลับ, คูณชุด
             const typeSuffixes = ['เต็งโต๊ด', 'บนกลับ', 'ล่างกลับ', 'หน้ากลับ', 'ถ่างกลับ', 'คูณชุด', 'ตรง', 'โต๊ด', 'บน', 'ล่าง', 'กลับ']
-            
+
             for (const suffix of typeSuffixes) {
                 // Check if ends with " suffix" (space + suffix)
                 if (prev.endsWith(' ' + suffix)) {
@@ -1577,7 +1582,7 @@ export default function WriteSubmissionModal({
                     return prev.slice(0, -(suffix.length + 1))
                 }
             }
-            
+
             // Normal backspace - remove last character
             return prev.slice(0, -1)
         })
@@ -1604,10 +1609,10 @@ export default function WriteSubmissionModal({
                 if (eqIndex !== -1) {
                     const afterEq = lastLine.substring(eqIndex + 1).trim()
                     const typeStr = afterEq.toLowerCase()
-                    
+
                     // ตรวจสอบว่าเป็น คูณชุด หรือไม่ - ถ้าใช่ให้เอาเฉพาะ amount1
                     const isKoonChud = typeStr.includes('คูณชุด')
-                    
+
                     let amountToLock = ''
                     if (afterEq.includes('*') && !isKoonChud) {
                         // มี * และไม่ใช่คูณชุด - เก็บ amount1*amount2
@@ -1640,7 +1645,7 @@ export default function WriteSubmissionModal({
             playSound('click')
         }
     }
-    
+
     // Handle clear input only - clears input but stays in editing mode
     const handleClearInputOnly = useCallback(() => {
         playSound('click')
@@ -1670,12 +1675,12 @@ export default function WriteSubmissionModal({
         let input = inputOverride !== null ? inputOverride.trim() : currentInput.trim()
         let eqIndex = input.indexOf('=')
         const isLaoOrHanoi = ['lao', 'hanoi'].includes(lotteryType)
-        
+
         // Special case: 4ตัวชุด without = (Lao/Hanoi only)
         if (eqIndex === -1 && type === '4ตัวชุด' && isLaoOrHanoi && /^\d{4}$/.test(input)) {
             // Format: 1234=1 4ตัวชุด (1 set by default)
             const displayLine = `${input}=1 4ตัวชุด`
-            
+
             if (autoSubmit) {
                 const parsed = parseLine(displayLine.trim())
                 if (parsed && parsed.error) {
@@ -1683,7 +1688,7 @@ export default function WriteSubmissionModal({
                     setError(parsed.error)
                     return
                 }
-                
+
                 // Check number limits before adding
                 if (!(await addLineWithLimitCheck(displayLine.trim(), editingIndex !== null, editingIndex))) {
                     return
@@ -1698,7 +1703,7 @@ export default function WriteSubmissionModal({
             }
             return
         }
-        
+
         // Special case: Locked amount and input is only numbers (no =)
         // Combine with locked amount and submit directly
         if (eqIndex === -1 && isLocked && lockedAmount && /^\d+$/.test(input) && input.length >= 1 && input.length <= 5) {
@@ -1707,20 +1712,20 @@ export default function WriteSubmissionModal({
             eqIndex = input.indexOf('=')
             // Continue to process with the combined input below
         }
-        
+
         if (eqIndex !== -1) {
             const numbers = input.substring(0, eqIndex)
             let afterEq = input.substring(eqIndex + 1).trim()
             const numLen = numbers.length
-            
+
             // If no amount after = and locked amount is available, use locked amount
             if ((!afterEq || !/^\d/.test(afterEq)) && isLocked && lockedAmount) {
                 afterEq = lockedAmount
             }
-            
+
             const hasAsterisk = afterEq.includes('*')
             const endsWithAsterisk = afterEq.endsWith('*')
-            
+
             let amount1 = ''
             let amount2 = ''
             let displayLine = ''
@@ -1744,7 +1749,7 @@ export default function WriteSubmissionModal({
                 const amountParts = afterEq.split('*')
                 amount1 = amountParts[0].trim()
                 amount2 = amountParts[1] ? amountParts[1].split(/\s+/)[0].trim() : ''
-                
+
                 // If input ends with * (no amount2), determine what to append based on type
                 if (endsWithAsterisk || !amount2) {
                     if (type === 'คูณชุด') {
@@ -1760,7 +1765,7 @@ export default function WriteSubmissionModal({
             } else {
                 const parts = afterEq.split(/\s+/)
                 amount1 = parts[0] || ''
-                
+
                 // Special handling for different types
                 if (type === 'บนกลับ' || type === 'ล่างกลับ' || type === 'หน้ากลับ' || type === 'ถ่างกลับ' || type === 'กลับ') {
                     // กลับ without * means same amount for both
@@ -1776,7 +1781,7 @@ export default function WriteSubmissionModal({
                     displayLine = `${numbers}=${amount1} ${type}`
                 }
             }
-            
+
             if (autoSubmit) {
                 // Auto submit - add line directly without pressing enter
                 const parsed = parseLine(displayLine.trim())
@@ -1785,7 +1790,7 @@ export default function WriteSubmissionModal({
                     setError(parsed.error)
                     return
                 }
-                
+
                 // Check number limits before adding
                 if (!(await addLineWithLimitCheck(displayLine.trim(), editingIndex !== null, editingIndex))) {
                     return
@@ -1813,11 +1818,11 @@ export default function WriteSubmissionModal({
         const numLen = numbers.length
         const isTop = topBottomToggle === 'top'
         const isLaoOrHanoi = ['lao', 'hanoi'].includes(lotteryType)
-        
+
         // Define which types are "top" types and which are "bottom" types
         const topTypes = ['ลอยบน', 'หน้าบน', 'กลางบน', 'หลังบน', 'บน', 'บนกลับ', 'หน้ากลับ', 'ถ่างบน', 'ถ่างกลับ', 'ตรง', 'โต๊ด', 'เต็งโต๊ด', 'กลับ', 'ลอย', 'ลอยแพ', 'คูณชุด', '4ตัวชุด', 'ชุด', 'run_top', 'front_top_1', 'middle_top_1', 'back_top_1', '2_top', '2_top_rev', '2_front', '2_front_rev', '2_spread', '2_spread_rev', '2_have', '3_top', '3_tod', '3_straight_tod', '3_perm_from_3', '4_set', '4_float', '5_float']
         const bottomTypes = ['ลอยล่าง', 'หน้าล่าง', 'หลังล่าง', 'ล่าง', 'ล่างกลับ', 'run_bottom', 'front_bottom_1', 'back_bottom_1', '2_bottom', '2_bottom_rev', '3_bottom']
-        
+
         // Check if user has set a custom default for this (top/bottom, digitCount)
         const userDefault = getSavedDefaultType(defaultTypes, topBottomToggle, numLen)
         const forbiddenSameDigits = isAllSameDigits(numbers) && (
@@ -1828,11 +1833,11 @@ export default function WriteSubmissionModal({
             // Check if userDefault matches current toggle state
             const isUserDefaultTop = topTypes.includes(userDefault)
             const isUserDefaultBottom = bottomTypes.includes(userDefault)
-            
+
             // Only use userDefault if it matches the current toggle state
             // Or if it's a neutral type (not in either list)
             const matchesToggle = (isTop && isUserDefaultTop) || (!isTop && isUserDefaultBottom) || (!isUserDefaultTop && !isUserDefaultBottom)
-            
+
             if (matchesToggle) {
                 // Map bet type value to label for the line
                 // Support both English keys (legacy) and Thai labels (from Ctrl+number selection)
@@ -1868,7 +1873,7 @@ export default function WriteSubmissionModal({
             }
             // If userDefault doesn't match toggle state, fall through to default logic
         }
-        
+
         // Fallback to original logic if no user default
         if (numLen === 1) {
             // 1 digit - ไม่รองรับ *
@@ -1920,14 +1925,14 @@ export default function WriteSubmissionModal({
             if (hasSecondAmount) return { error: 'เลข 5 ตัวไม่รองรับจำนวนเงิน 2 ชุด' }
             return { type: 'ลอยแพ' }
         }
-        
+
         return { error: 'จำนวนหลักไม่ถูกต้อง' }
     }
 
     // Handle enter - add line
     const handleEnter = async () => {
         let trimmed = currentInput.trim()
-        
+
         // Special case: กด Enter เมื่อ input ว่าง และมี draft อยู่แล้ว
         // ให้ดึงรายการล่าสุดมาเป็นรายการใหม่ (เลข=จำนวนเงิน) เพื่อรอเลือก type
         if (!trimmed && lines.length > 0) {
@@ -1936,7 +1941,7 @@ export default function WriteSubmissionModal({
             if (eqIndex !== -1) {
                 const numbers = lastLine.substring(0, eqIndex)
                 const afterEq = lastLine.substring(eqIndex + 1).trim()
-                
+
                 // แยกเอาเฉพาะจำนวนเงิน (และ * ถ้ามี) ไม่รวม type
                 let amountPart = ''
                 if (afterEq.includes('*')) {
@@ -1952,7 +1957,7 @@ export default function WriteSubmissionModal({
                         amountPart = match[1]
                     }
                 }
-                
+
                 if (amountPart) {
                     playSound('click')
                     setCurrentInput(`${numbers}=${amountPart}`)
@@ -1962,7 +1967,7 @@ export default function WriteSubmissionModal({
             }
             return
         }
-        
+
         if (!trimmed) return
 
         const isLaoOrHanoi = ['lao', 'hanoi'].includes(lotteryType)
@@ -1984,7 +1989,7 @@ export default function WriteSubmissionModal({
             const numbers = trimmed.substring(0, eqIndex)
             let afterEq = trimmed.substring(eqIndex + 1).trim()
             const numLen = numbers.length
-            
+
             // ถ้าไม่มีจำนวนเงินหลัง = และมี lockedAmount ให้ใช้ lockedAmount
             if ((!afterEq || !/^\d/.test(afterEq)) && isLocked && lockedAmount) {
                 afterEq = lockedAmount
@@ -1998,7 +2003,7 @@ export default function WriteSubmissionModal({
                 }
                 return
             }
-            
+
             // ตรวจสอบว่า afterEq เป็นตัวเลขล้วนๆ หรือมี * (ยังไม่มี type)
             const isValidAmount = /^\d+$/.test(afterEq) || /^\d+\*\d+$/.test(afterEq)
             if (/^\d+$/.test(numbers) && isValidAmount && afterEq.length > 0) {
@@ -2045,10 +2050,10 @@ export default function WriteSubmissionModal({
             // ตรวจสอบว่าเป็นตัวเลขล้วนๆ
             if (/^\d+$/.test(trimmed)) {
                 const numLen = trimmed.length
-                
+
                 // ตรวจสอบว่า lockedAmount มี * หรือไม่
                 const lockedHasSecondAmount = lockedAmount.includes('*')
-                
+
                 // ตรวจสอบ error cases
                 if (lockedHasSecondAmount) {
                     if (numLen === 1) {
@@ -2067,7 +2072,7 @@ export default function WriteSubmissionModal({
                         return
                     }
                 }
-                
+
                 // ถ้าเลขซ้ำกันทุกตัว (เช่น 22, 222) และ lockedAmount มี * ให้รวมจำนวนเงินเป็นก้อนเดียว
                 let effectiveLockedAmount = lockedAmount
                 if (isAllSameDigits(trimmed) && lockedHasSecondAmount) {
@@ -2082,7 +2087,7 @@ export default function WriteSubmissionModal({
                 const simulatedInput = `${trimmed}=${effectiveLockedAmount}`
                 const currentTypeButtons = getAvailableTypeButtonsForInput(simulatedInput)
                 let defaultType = ''
-                
+
                 if (currentTypeButtons.length > 0) {
                     const defaultIndex = getDefaultButtonIndexForButtons(currentTypeButtons, numLen)
                     defaultType = currentTypeButtons[defaultIndex].value
@@ -2096,13 +2101,13 @@ export default function WriteSubmissionModal({
                     }
                     defaultType = defaultResult.type
                 }
-                
+
                 // Build the line with locked amount and default type
                 // Special handling for types that require 2 amounts (amount1*amount2)
                 const lockedNumbers = trimmed
                 const isGlabType = defaultType === 'บนกลับ' || defaultType === 'ล่างกลับ' || defaultType === 'หน้ากลับ' || defaultType === 'ถ่างกลับ'
                 const isTengTod = defaultType === 'เต็งโต๊ด' && numLen === 3
-                
+
                 if (defaultType === 'คูณชุด') {
                     const permCount = trimmed.length >= 4 ? get3DigitPermCount(trimmed) : getPermutationCount(trimmed)
                     if (lockedHasSecondAmount) {
@@ -2116,7 +2121,7 @@ export default function WriteSubmissionModal({
                 } else {
                     trimmed = `${trimmed}=${lockedAmount} ${defaultType}`
                 }
-                
+
                 // Submit the line directly instead of just setting input
                 const parsed = parseLine(trimmed)
                 if (parsed && parsed.error) {
@@ -2124,7 +2129,7 @@ export default function WriteSubmissionModal({
                     setError(parsed.error)
                     return
                 }
-                
+
                 // Check number limits before adding
                 if (!(await addLineWithLimitCheck(trimmed, editingIndex !== null, editingIndex))) {
                     return
@@ -2144,11 +2149,11 @@ export default function WriteSubmissionModal({
             const eqIndex = trimmed.indexOf('=')
             const numbers = trimmed.substring(0, eqIndex)
             const afterEq = trimmed.substring(eqIndex + 1).trim()
-            
+
             // Check if there's already a type specified (non-numeric text after amount)
             const hasSecondAmount = afterEq.includes('*')
             let hasType = false
-            
+
             if (hasSecondAmount) {
                 const parts = afterEq.split('*')
                 const afterSecondAmount = parts[1] ? parts[1].trim() : ''
@@ -2158,7 +2163,7 @@ export default function WriteSubmissionModal({
                 const parts = afterEq.split(/\s+/)
                 hasType = parts.length > 1 && !/^\d+$/.test(parts.slice(1).join(' '))
             }
-            
+
             if (!hasType && /^\d+$/.test(numbers)) {
                 // No type specified, use the default button from available type buttons
                 // This ensures we use the same default as shown in the UI
@@ -2258,7 +2263,7 @@ export default function WriteSubmissionModal({
             return
         }
 
-        const parsed = parseMultiLinePaste(textToProcess, lotteryType, { 
+        const parsed = parseMultiLinePaste(textToProcess, lotteryType, {
             x_separator_behavior: profile?.x_separator_behavior,
             hyphen_separator_behavior: profile?.hyphen_separator_behavior,
             three_digit_perm_mode: profile?.three_digit_perm_mode,
@@ -2375,7 +2380,7 @@ export default function WriteSubmissionModal({
             for (const entry of allEntries) {
                 const bt = entry.betType || entry.bet_type
                 if (bt === '4_set') continue // 4 ตัวชุด ไม่แถม
-                
+
                 let appliedBonus = false
                 if (bonusActive && bonusSettings?.betTypeBonus) {
                     const bonusPct = bonusSettings.betTypeBonus[bt] || 0
@@ -2493,10 +2498,10 @@ export default function WriteSubmissionModal({
     const getButtonsForAmounts = (numbers, amount1, amount2, hasSecondAmount, isLaoOrHanoi, toggle) => {
         const numLen = numbers.length
         if (!/^\d+$/.test(numbers)) return []
-        
+
         const buttons = []
         const isTop = toggle === 'top'
-        
+
         if (numLen === 1) {
             // 1 digit - ไม่รองรับ * ในจำนวนเงิน
             if (hasSecondAmount) return []
@@ -2607,7 +2612,7 @@ export default function WriteSubmissionModal({
                 buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true })
             }
         }
-        
+
         return buttons
     }
 
@@ -2618,7 +2623,7 @@ export default function WriteSubmissionModal({
         let input = currentInput.trim()
         let eqIndex = input.indexOf('=')
         const isLaoOrHanoi = ['lao', 'hanoi'].includes(lotteryType)
-        
+
         // Special case: 4 digits in Lao/Hanoi without = shows 4ตัวชุด button
         // BUT if locked, show full button set instead
         if (eqIndex === -1) {
@@ -2634,15 +2639,15 @@ export default function WriteSubmissionModal({
                 return []
             }
         }
-        
+
         const numbers = input.substring(0, eqIndex)
         const afterEq = input.substring(eqIndex + 1).trim()
-        
+
         // Check if amount has * (two amounts)
         const hasSecondAmount = afterEq.includes('*')
         let amount1 = ''
         let amount2 = ''
-        
+
         if (hasSecondAmount) {
             const amountParts = afterEq.split('*')
             amount1 = amountParts[0].trim()
@@ -2651,7 +2656,7 @@ export default function WriteSubmissionModal({
             const parts = afterEq.split(/\s+/)
             amount1 = parts[0] || ''
         }
-        
+
         // Must have first amount entered after = (or use locked amount if available)
         if (!amount1 || !/^\d+$/.test(amount1)) {
             // If locked and no valid amount after =, use locked amount
@@ -2673,12 +2678,12 @@ export default function WriteSubmissionModal({
                 return []
             }
         }
-        
+
         // Check if input ends with * (waiting for second amount or type selection)
         const endsWithAsterisk = afterEq.endsWith('*')
         // If has * and complete second amount, validate it
         const hasValidSecondAmount = hasSecondAmount && amount2 && /^\d+$/.test(amount2)
-        
+
         const numLen = numbers.length
         if (!/^\d+$/.test(numbers)) return []
 
@@ -2690,7 +2695,7 @@ export default function WriteSubmissionModal({
             // 1 digit: ลอย, หน้า, กลาง(บนเท่านั้น), หลัง
             // ไม่รองรับ * ในจำนวนเงิน
             if (hasSecondAmount) return []
-            
+
             if (isTop) {
                 buttons.push({ label: 'ลอยบน', value: 'ลอยบน', autoSubmit: true })
                 buttons.push({ label: 'หน้าบน', value: 'หน้าบน', autoSubmit: true })
@@ -2915,7 +2920,7 @@ export default function WriteSubmissionModal({
                         {isEditMode && editingData?.billId && (
                             <span className="bill-badge">{editingData.billId}</span>
                         )}
-                        <button 
+                        <button
                             className={`sound-toggle-btn ${soundEnabled ? 'on' : 'off'}`}
                             onClick={toggleSound}
                             title={soundEnabled ? 'ปิดเสียง' : 'เปิดเสียง'}
@@ -2930,7 +2935,7 @@ export default function WriteSubmissionModal({
 
                 {/* Bill Note Row */}
                 <div className="write-modal-note-row">
-                    <button 
+                    <button
                         className="paste-btn-inline"
                         onClick={() => {
                             setShowPasteModal(true)
@@ -3033,7 +3038,7 @@ export default function WriteSubmissionModal({
                     )}
                     {/* Save button for non-dealer mode (user dashboard) */}
                     {!isDealerMode && !success && (
-                        <button 
+                        <button
                             className="save-btn-inline"
                             onClick={handleSubmit}
                             disabled={lines.length === 0 || submitting}
@@ -3107,7 +3112,7 @@ export default function WriteSubmissionModal({
                             )}
                         </div>
                         {!success && (
-                            <button 
+                            <button
                                 className="save-btn-inline"
                                 onClick={handleSubmit}
                                 disabled={lines.length === 0 || submitting}
@@ -3120,7 +3125,7 @@ export default function WriteSubmissionModal({
                 {/* Save button for dealer mode without members */}
                 {isDealerMode && !(allMembers.length > 0 && onMemberChange) && !success && (
                     <div className="write-modal-member-row" style={{ justifyContent: 'flex-end' }}>
-                        <button 
+                        <button
                             className="save-btn-inline"
                             onClick={handleSubmit}
                             disabled={lines.length === 0 || submitting}
@@ -3138,7 +3143,7 @@ export default function WriteSubmissionModal({
                             <p className="hint">กดปุ่มตัวเลขด้านล่างเพื่อเริ่มป้อนข้อมูล</p>
                         </div>
                     )}
-                    
+
                     {lines.map((line, index) => {
                         const parsed = parseLine(line)
                         const hasError = parsed && parsed.error
@@ -3147,8 +3152,8 @@ export default function WriteSubmissionModal({
                         const betPos = entries.length > 0 ? getBetPosition(entries[0].betType) : ''
 
                         return (
-                            <div 
-                                key={index} 
+                            <div
+                                key={index}
                                 ref={(el) => setRowRef(index, el)}
                                 className={`line-item ${betPos ? `bet-${betPos}` : ''} ${editingIndex === index ? 'editing' : ''} ${hasError ? 'has-error' : ''} ${dragState.dragging && dragState.fromIndex === index ? 'dragging' : ''} ${dragState.dragging && dragState.overIndex === index && dragState.fromIndex !== index ? 'drag-over' : ''}`}
                                 onClick={() => { if (shouldAllowClick()) handleEditLine(index) }}
@@ -3188,7 +3193,7 @@ export default function WriteSubmissionModal({
                                     )}
                                 </div>
                                 <div className="line-actions">
-                                    <button 
+                                    <button
                                         className="action-btn delete"
                                         onClick={(e) => {
                                             e.stopPropagation()
@@ -3211,7 +3216,7 @@ export default function WriteSubmissionModal({
                                 <span className="line-text">{currentInput}<span className="cursor">|</span></span>
                             </div>
                             <div className="line-actions">
-                                <button 
+                                <button
                                     className="action-btn clear"
                                     onClick={(e) => {
                                         e.stopPropagation()
@@ -3274,7 +3279,7 @@ export default function WriteSubmissionModal({
                                 const defaultIndex = getDefaultButtonIndex(typeButtons)
                                 const digitCount = getCurrentDigitCount()
                                 return typeButtons.map((btn, index) => (
-                                    <button 
+                                    <button
                                         key={btn.value}
                                         ref={el => typeButtonsRef.current[index] = el}
                                         onClick={() => {
@@ -3317,14 +3322,14 @@ export default function WriteSubmissionModal({
                             <button type="button" onClick={() => handleNumberClick('8')}>8</button>
                             <button type="button" onClick={() => handleNumberClick('9')}>9</button>
                             <button type="button" onClick={handleBackspace} className="backspace">⌫</button>
-                            
+
                             {/* Row 2: 4, 5, 6, C */}
                             <button type="button" onClick={() => handleNumberClick('4')}>4</button>
                             <button type="button" onClick={() => handleNumberClick('5')}>5</button>
                             <button type="button" onClick={() => handleNumberClick('6')}>6</button>
-                            <button 
-                                type="button" 
-                                onClick={handleClear} 
+                            <button
+                                type="button"
+                                onClick={handleClear}
                                 onTouchStart={() => {
                                     if (lines.length > 0) {
                                         clearLongPressRef.current = setTimeout(() => {
@@ -3363,12 +3368,12 @@ export default function WriteSubmissionModal({
                                 }}
                                 className="clear"
                             >C</button>
-                            
+
                             {/* Row 3: 1, 2, 3, Toggle บน/ล่าง */}
                             <button type="button" onClick={() => handleNumberClick('1')}>1</button>
                             <button type="button" onClick={() => handleNumberClick('2')}>2</button>
                             <button type="button" onClick={() => handleNumberClick('3')}>3</button>
-                            <button 
+                            <button
                                 onClick={() => {
                                     playSound('click')
                                     setTopBottomToggle(prev => prev === 'top' ? 'bottom' : 'top')
@@ -3377,7 +3382,7 @@ export default function WriteSubmissionModal({
                             >
                                 {topBottomToggle === 'top' ? 'บน' : 'ล่าง'}
                             </button>
-                            
+
                             {/* Row 4: 0, *, ล็อค, Enter */}
                             <button type="button" onClick={() => handleNumberClick('0')}>0</button>
                             <button
@@ -3385,18 +3390,18 @@ export default function WriteSubmissionModal({
                                 onClick={handleAsteriskClick}
                                 disabled={!canInsertAsterisk(currentInput)}
                                 className="asterisk-btn"
-                                title="ใส่เครื่องหมาย * หลังจำนวนเงิน (เช่น 12=20*)"
+                                title="ใส่เครื่องหมาย * หลังจำนวนเงิน (เช่น 12=20*) หรือกด Ctrl+Enter"
                             >
                                 *
                             </button>
-                            <button 
+                            <button
                                 onClick={handleLockToggle}
                                 className={`lock-btn ${isLocked ? 'locked' : 'unlocked'}`}
                                 title={isLocked ? `ล็อค: ${lockedAmount} (กด Space เพื่อปลดล็อค)` : 'คลิกเพื่อล็อคจำนวนเงิน (กด Space บนคีย์บอร์ด)'}
                             >
                                 {isLocked ? `🔒${lockedAmount}` : '🔓'}
                             </button>
-                            <button 
+                            <button
                                 className="enter-inline"
                                 onClick={handleEnter}
                                 disabled={!currentInput.trim() && lines.length === 0}
@@ -3415,7 +3420,7 @@ export default function WriteSubmissionModal({
                         </button>
                     </div>
                 )}
-                
+
                 {/* Clear All Confirmation Dialog */}
                 {showClearAllConfirm && (
                     <div className="confirm-dialog-overlay">
