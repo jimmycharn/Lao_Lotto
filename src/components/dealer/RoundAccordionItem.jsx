@@ -47,6 +47,7 @@ import {
     getLimitLookupBetType
 } from '../../constants/lotteryTypes'
 import { findMatchingLimit, getEffectivePayoutPercent, isRateLimitDefault, resolveEffectivePayoutPercent } from '../../utils/numberLimits'
+import { shouldUseFullSummary } from '../../utils/roundHeaderSummaryHelper'
 import { checkBetWin, deriveWinningNumbers } from '../../utils/scenarioCalculator'
 import { resolveSubmissionWinInfo } from '../../utils/submissionPayoutHelper'
 import { hasCustomInactiveMessage, resolveRoundInactiveMessage } from '../../utils/roundInactiveNotice'
@@ -192,10 +193,12 @@ export default function RoundAccordionItem({
     const setIsExpanded = onToggle || setInternalExpanded
     const [headerSummary, setHeaderSummary] = useState(() => (
         cachedHeaderSummary
-            ? { ...cachedHeaderSummary, loading: false, loaded: true }
-            : { loading: false, loaded: false, totalRows: 0, activeCount: 0, totalBet: 0, totalCommission: 0, totalWin: 0 }
+            ? { ...cachedHeaderSummary, loading: false, loaded: true, fetchedAt: cachedHeaderSummary.fetchedAt || 0 }
+            : { loading: false, loaded: false, totalRows: 0, activeCount: 0, totalBet: 0, totalCommission: 0, totalWin: 0, fetchedAt: 0 }
     ))
-    const [summaryData, setSummaryData] = useState({ loading: false, submissions: [], userSettings: {} })
+    const [summaryData, setSummaryData] = useState({ loading: false, submissions: [], userSettings: {}, fetchedAt: 0 })
+    const [isRefreshingCard, setIsRefreshingCard] = useState(false)
+    const needsExpandRefreshRef = useRef(false)
     const [allMemberSettings, setAllMemberSettings] = useState({}) // { userId: { lottery_settings: {...} } }
 
     // Inline submissions view states
@@ -684,7 +687,8 @@ export default function RoundAccordionItem({
                 activeCount: Number(data.active_count || 0),
                 totalBet: Number(data.total_bet || 0),
                 totalCommission: Number(data.total_commission || 0),
-                totalWin: Number(data.total_win || 0)
+                totalWin: Number(data.total_win || 0),
+                fetchedAt: Date.now()
             }
             setHeaderSummary(nextStats)
             if (onHeaderSummaryLoaded) {
@@ -767,7 +771,7 @@ export default function RoundAccordionItem({
                 }
             }
 
-            setSummaryData({ submissions: submissionsData || [], userSettings: settingsMap, loading: false })
+            setSummaryData({ submissions: submissionsData || [], userSettings: settingsMap, loading: false, fetchedAt: Date.now() })
         } catch (error) {
             console.error('Error fetching summary:', error)
             setSummaryData(prev => ({ ...prev, loading: false }))
@@ -1339,6 +1343,28 @@ export default function RoundAccordionItem({
         setInlineIncomingCommissions(commissions)
     }
 
+    const handleRefreshCard = async (e) => {
+        e.stopPropagation()
+        if (isRefreshingCard) return
+        setIsRefreshingCard(true)
+        if (!isExpanded) {
+            needsExpandRefreshRef.current = true
+        } else {
+            needsExpandRefreshRef.current = false
+        }
+        try {
+            const tasks = [
+                fetchHeaderSummary(),
+                fetchUpstreamSummaries(),
+                ...(isExpanded ? [fetchSummaryData(), fetchInlineSubmissions(true)] : []),
+                ...(onCreditUpdate ? [Promise.resolve(onCreditUpdate())] : [])
+            ]
+            await Promise.allSettled(tasks)
+        } finally {
+            setIsRefreshingCard(false)
+        }
+    }
+
     const handleHeaderClick = () => {
         if (!isExpanded) {
             // If using controlled state (onToggle), just call it
@@ -1348,8 +1374,13 @@ export default function RoundAccordionItem({
             } else {
                 setInternalExpanded(true)
             }
-            // Auto-load submissions when expanding
-            fetchInlineSubmissions()
+            const shouldForceRefresh = needsExpandRefreshRef.current
+            needsExpandRefreshRef.current = false
+            // Auto-load submissions when expanding (force refresh if refreshed while collapsed)
+            fetchInlineSubmissions(shouldForceRefresh)
+            if (shouldForceRefresh && summaryData.submissions.length > 0) {
+                fetchSummaryData()
+            }
         } else {
             if (onToggle) {
                 onToggle()
@@ -3359,7 +3390,7 @@ export default function RoundAccordionItem({
     const fullGrandTotalBet = userSummaries.reduce((sum, u) => sum + u.totalBet, 0)
     const fullGrandTotalWin = userSummaries.reduce((sum, u) => sum + u.totalWin, 0)
     const fullGrandTotalCommission = userSummaries.reduce((sum, u) => sum + u.totalCommission, 0)
-    const hasLoadedFullSummary = !summaryData.loading && summaryData.submissions.length > 0
+    const hasLoadedFullSummary = shouldUseFullSummary({ summaryData, headerSummary })
     const headerIncomingCount = hasLoadedFullSummary
         ? summaryData.submissions.length
         : (headerSummary.loaded ? headerSummary.totalRows : 0)
@@ -3413,7 +3444,7 @@ export default function RoundAccordionItem({
                                             <button className="icon-btn-sm warning" onClick={(e) => { e.stopPropagation(); onShowNumberLimits(); }} title="ตั้งค่าเลขอั้น"><FiAlertTriangle /></button>
                                         </>
                                     )}
-                                    <button className="icon-btn-sm" onClick={(e) => { e.stopPropagation(); fetchHeaderSummary(); fetchUpstreamSummaries(); if (isExpanded) { fetchSummaryData(); fetchInlineSubmissions(true); } if (onCreditUpdate) onCreditUpdate(); }} title="รีเฟรชทั้งหมด"><FiRefreshCw /></button>
+                                    <button className="icon-btn-sm" onClick={handleRefreshCard} disabled={isRefreshingCard} title="รีเฟรชทั้งหมด"><FiRefreshCw style={isRefreshingCard ? { animation: 'spin 0.8s linear infinite' } : undefined} /></button>
                                 </div>
                                 <svg className={`chevron ${isExpanded ? 'rotated' : ''}`} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                     <polyline points="6 9 12 15 18 9"></polyline>
@@ -3572,7 +3603,7 @@ export default function RoundAccordionItem({
                                     <button className="icon-btn" onClick={(e) => { e.stopPropagation(); onEditRound(); }} title="แก้ไขงวด"><FiEdit2 /></button>
                                     {round.status === 'open' && !isAnnounced && <button className="icon-btn warning" onClick={(e) => { e.stopPropagation(); onCloseRound(); }} title="ปิดงวด"><FiLock /></button>}
                                     <button className="icon-btn warning" onClick={(e) => { e.stopPropagation(); onShowNumberLimits(); }} title="ตั้งค่าเลขอั้น"><FiAlertTriangle /></button>
-                                    <button className="icon-btn" onClick={(e) => { e.stopPropagation(); fetchHeaderSummary(); fetchUpstreamSummaries(); if (isExpanded) { fetchSummaryData(); fetchInlineSubmissions(true); } if (onCreditUpdate) onCreditUpdate(); }} title="รีเฟรชทั้งหมด"><FiRefreshCw /></button>
+                                    <button className="icon-btn" onClick={handleRefreshCard} disabled={isRefreshingCard} title="รีเฟรชทั้งหมด"><FiRefreshCw style={isRefreshingCard ? { animation: 'spin 0.8s linear infinite' } : undefined} /></button>
                                     <button
                                         className="icon-btn"
                                         onClick={(e) => { e.stopPropagation(); if (onEditInactiveMessage) onEditInactiveMessage(round); }}
