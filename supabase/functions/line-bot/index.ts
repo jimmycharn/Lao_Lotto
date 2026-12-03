@@ -21058,8 +21058,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
         console.log(`[LINE BOT MSG] Found session for target dealerId: ${dealerId}`);
 
-        // Verify sender's profile, group membership, manager record, legacy assistant, and per-group assistant in parallel
-        const [profileRes, memberRecordRes, managerRecordRes, groupAssistantRes, groupPrimaryAssistantRes] = await Promise.all([
+        const isSinglePrimaryMsg = Boolean(groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink));
+        const shouldPreloadPrimaryProfile = Boolean(isSinglePrimaryMsg && groupLink?.primary_profile_id);
+
+        // Verify sender profile, group membership, manager, mode-specific assistant mapping, and group primary profile in a single parallel batch
+        const [profileRes, memberRecordRes, managerRecordRes, assistantQueryRes, preloadedPrimaryRes] = await Promise.all([
           supabase
             .from('profiles')
             .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
@@ -21082,20 +21085,27 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .maybeSingle()
             : Promise.resolve({ data: null, error: null }),
           dealerId
-            ? supabase
-                .from('member_line_assistants')
-                .select('id, profile_id, assistant_name, can_view_summary')
-                .eq('dealer_id', dealerId)
-                .eq('line_user_id', userId)
-                .eq('is_active', true)
-                .maybeSingle()
+            ? (isSinglePrimaryMsg
+                ? supabase
+                    .from('line_group_assistants')
+                    .select('id, line_group_id, dealer_id, line_user_id, assistant_name, source_profile_id, can_view_summary, is_active')
+                    .eq('line_group_id', groupId)
+                    .eq('line_user_id', userId)
+                    .maybeSingle()
+                : supabase
+                    .from('member_line_assistants')
+                    .select('id, profile_id, assistant_name, can_view_summary')
+                    .eq('dealer_id', dealerId)
+                    .eq('line_user_id', userId)
+                    .eq('is_active', true)
+                    .maybeSingle())
             : Promise.resolve({ data: null, error: null }),
-          groupLink && !isPrivateChat
+          shouldPreloadPrimaryProfile
             ? supabase
-                .from('line_group_assistants')
-                .select('id, line_group_id, dealer_id, line_user_id, assistant_name, source_profile_id, can_view_summary, is_active')
-                .eq('line_group_id', groupId)
-                .eq('line_user_id', userId)
+                .from('profiles')
+                .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
+                .eq('id', groupLink.primary_profile_id)
+                .eq('is_active', true)
                 .maybeSingle()
             : Promise.resolve({ data: null, error: null })
         ]);
@@ -21105,8 +21115,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         const memberRecord = memberRecordRes.data;
         const managerRecord = managerRecordRes.data;
         const managerErr = managerRecordRes.error;
-        const groupAssistant = groupAssistantRes.data;
-        const groupPrimaryAssistant = groupPrimaryAssistantRes.data as GroupAssistantMeta | null;
+        const groupAssistant = !isSinglePrimaryMsg ? assistantQueryRes.data : null;
+        const groupPrimaryAssistant = (isSinglePrimaryMsg ? assistantQueryRes.data : null) as GroupAssistantMeta | null;
+        const preloadedPrimaryProfile = preloadedPrimaryRes.data;
 
         const isDealer = senderProfile?.role === 'dealer';
         const isAdmin = senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
@@ -21114,8 +21125,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         const isStaffMember = isDealer || isAdmin || isManager;
 
         // Intercept interactive member onboarding responses in bound groups
-        // Runs ONLY when sender is unbound or staff assisting, so normal member bets add 0 queries
-        if (groupLink && !isPrivateChat && (!profile || isStaffMember)) {
+        // Skip entirely for single_primary groups that already have primary_profile_id (no onboarding flow needed)
+        if (groupLink && !isPrivateChat && (!profile || isStaffMember) && (!isSinglePrimaryMsg || !groupLink.primary_profile_id)) {
           const { data: pendingStates } = await supabase
             .from('line_group_onboarding_states')
             .select('*')
@@ -21206,12 +21217,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           }
 
           if (resolvedMsgSender.mode === 'group_assistant') {
-            const { data: targetProfile } = await supabase
-              .from('profiles')
-              .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
-              .eq('id', resolvedMsgSender.targetProfileId)
-              .eq('is_active', true)
-              .maybeSingle();
+            const targetProfile = (preloadedPrimaryProfile && preloadedPrimaryProfile.id === resolvedMsgSender.targetProfileId)
+              ? preloadedPrimaryProfile
+              : (await supabase
+                  .from('profiles')
+                  .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
+                  .eq('id', resolvedMsgSender.targetProfileId)
+                  .eq('is_active', true)
+                  .maybeSingle()).data;
             if (targetProfile) {
               profile = targetProfile;
               singlePrimaryAssistantMeta = {
@@ -21301,13 +21314,15 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               continue;
             }
 
-            // Fetch representative member profile
-            const { data: repProfile } = await supabase
-              .from('profiles')
-              .select('id, full_name, role, is_active, line_poy_display, admin_poy_display')
-              .eq('id', targetRepId)
-              .eq('is_active', true)
-              .maybeSingle();
+            // Reuse preloaded primary profile if already fetched in parallel batch
+            const repProfile = (preloadedPrimaryProfile && preloadedPrimaryProfile.id === targetRepId)
+              ? preloadedPrimaryProfile
+              : (await supabase
+                  .from('profiles')
+                  .select('id, full_name, role, is_active, line_poy_display, admin_poy_display')
+                  .eq('id', targetRepId)
+                  .eq('is_active', true)
+                  .maybeSingle()).data;
 
             if (!repProfile) {
               await sendLineReply(replyToken, `❌ ไม่พบหรือไม่สามารถใช้งานบัญชีสมาชิกตัวแทนที่เจ้ามือตั้งค่าไว้ได้`);
