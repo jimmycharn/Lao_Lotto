@@ -6841,7 +6841,7 @@ export default function Dealer() {
                             {/* Delete After Submit */}
                             <div className="form-row">
                                 <div className="form-group" style={{ flex: 1 }}>
-                                    <label className="form-label">ลบเลขหลังป้อน (นาที)</label>
+                                    <label className="form-label">ยกเลิกหลังป้อนภายใน (นาที)</label>
                                     <input
                                         type="number"
                                         className="form-input"
@@ -6853,7 +6853,7 @@ export default function Dealer() {
                                         placeholder="0 = ไม่จำกัด"
                                     />
                                     <p className="form-hint" style={{ marginTop: '0.25rem', fontSize: '0.75rem', opacity: 0.7 }}>
-                                        0 = ลบได้จนกว่าจะถึงเวลาก่อนปิดรับ
+                                        0 = ยกเลิกได้จนกว่าจะถึงเวลาก่อนปิดรับ
                                     </p>
                                 </div>
                             </div>
@@ -6861,7 +6861,7 @@ export default function Dealer() {
                             {/* Delete Before */}
                             <div className="form-row">
                                 <div className="form-group">
-                                    <label className="form-label">ลบเลขได้ก่อนปิดรับ (นาที)</label>
+                                    <label className="form-label">ยกเลิกก่อนปิดรับ (นาที)</label>
                                     <input
                                         type="number"
                                         className="form-input"
@@ -7134,7 +7134,7 @@ export default function Dealer() {
                             {/* Delete After Submit */}
                             <div className="form-row">
                                 <div className="form-group" style={{ flex: 1 }}>
-                                    <label className="form-label">ลบเลขหลังป้อน (นาที)</label>
+                                    <label className="form-label">ยกเลิกหลังป้อนภายใน (นาที)</label>
                                     <input
                                         type="number"
                                         className="form-input"
@@ -7146,7 +7146,7 @@ export default function Dealer() {
                                         placeholder="0 = ไม่จำกัด"
                                     />
                                     <p className="form-hint" style={{ marginTop: '0.25rem', fontSize: '0.75rem', opacity: 0.7 }}>
-                                        0 = ลบได้จนกว่าจะถึงเวลาก่อนปิดรับ
+                                        0 = ยกเลิกได้จนกว่าจะถึงเวลาก่อนปิดรับ
                                     </p>
                                 </div>
                             </div>
@@ -7154,7 +7154,7 @@ export default function Dealer() {
                             {/* Delete Before */}
                             <div className="form-row">
                                 <div className="form-group">
-                                    <label className="form-label">ลบเลขได้ก่อนปิดรับ (นาที)</label>
+                                    <label className="form-label">ยกเลิกก่อนปิดรับ (นาที)</label>
                                     <input
                                         type="number"
                                         className="form-input"

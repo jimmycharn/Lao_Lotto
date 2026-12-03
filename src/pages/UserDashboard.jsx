@@ -6,6 +6,7 @@ import { supabase, fetchAllRows } from '../lib/supabase'
 import { checkDealerCreditForBet, updatePendingDeduction } from '../utils/creditCheck'
 import { fetchNumberLimits, fetchCurrentTotals, checkBatchSubmissions } from '../utils/numberLimits'
 import { resolveRoundInactiveMessage, shouldShowRoundInactiveNotice } from '../utils/roundInactiveNotice'
+import { evaluateBillCancelEligibility, formatCancelDeniedMessage, formatCancelConditionsInline } from '../utils/cancelWindowHelper'
 import { Html5Qrcode } from 'html5-qrcode'
 import { jsPDF } from 'jspdf'
 import { addThaiFont } from '../utils/thaiFontLoader'
@@ -932,55 +933,18 @@ export default function UserDashboard() {
         return now < new Date(round.close_time)
     }
 
-    // Check if can delete (must satisfy BOTH conditions)
+    // Check if can delete (must satisfy BOTH conditions):
     // 1. Within delete_after_submit_minutes after submission (if > 0)
-    // 2. Before delete_before_minutes before round closes (if > 0)
-    function canDelete(submission) {
-        if (!selectedRound) return false
-        if (selectedRound.status !== 'open') return false
+    // 2. Remaining time before close_time is strictly GREATER than delete_before_minutes (if > 0)
+    function getCancelEligibility(submission) {
+        return evaluateBillCancelEligibility({
+            round: selectedRound,
+            billCreatedAt: submission?.created_at
+        })
+    }
 
-        const now = new Date()
-        
-        // Debug logging
-        console.log('=== canDelete Debug ===')
-        console.log('Now:', now.toISOString())
-        console.log('Submission created_at:', submission?.created_at)
-        console.log('Round delete_after_submit_minutes:', selectedRound.delete_after_submit_minutes)
-        console.log('Round delete_before_minutes:', selectedRound.delete_before_minutes)
-        console.log('Round close_time:', selectedRound.close_time)
-        
-        // Condition 1: Check delete_after_submit_minutes (time limit after submission)
-        // If delete_after_submit_minutes > 0, can only delete within X minutes after submission
-        const deleteAfterSubmitMinutes = selectedRound.delete_after_submit_minutes || 0
-        if (deleteAfterSubmitMinutes > 0 && submission?.created_at) {
-            const submissionTime = new Date(submission.created_at)
-            const deleteAfterDeadline = new Date(submissionTime.getTime() + (deleteAfterSubmitMinutes * 60 * 1000))
-            console.log('Condition 1: submissionTime:', submissionTime.toISOString())
-            console.log('Condition 1: deleteAfterDeadline:', deleteAfterDeadline.toISOString())
-            console.log('Condition 1: now > deleteAfterDeadline?', now > deleteAfterDeadline)
-            if (now > deleteAfterDeadline) {
-                console.log('==> BLOCKED by Condition 1 (exceeded time after submission)')
-                return false // Exceeded time limit after submission
-            }
-        }
-        
-        // Condition 2: Check delete_before_minutes (must delete before round closes)
-        // If delete_before_minutes > 0, must delete at least X minutes before close time
-        const deleteBeforeMinutes = selectedRound.delete_before_minutes || 0
-        if (deleteBeforeMinutes > 0) {
-            const closeTime = new Date(selectedRound.close_time)
-            const deleteBeforeDeadline = new Date(closeTime.getTime() - (deleteBeforeMinutes * 60 * 1000))
-            console.log('Condition 2: closeTime:', closeTime.toISOString())
-            console.log('Condition 2: deleteBeforeDeadline:', deleteBeforeDeadline.toISOString())
-            console.log('Condition 2: now > deleteBeforeDeadline?', now > deleteBeforeDeadline)
-            if (now > deleteBeforeDeadline) {
-                console.log('==> BLOCKED by Condition 2 (too close to round closing)')
-                return false // Too close to round closing time
-            }
-        }
-        
-        console.log('==> ALLOWED to delete/edit')
-        return true
+    function canDelete(submission) {
+        return getCancelEligibility(submission).allowed
     }
 
     // Use centralized DEFAULT_COMMISSIONS from lotteryTypes.js
@@ -2107,8 +2071,9 @@ export default function UserDashboard() {
 
     // Delete submission
     async function handleDelete(submission) {
-        if (!canDelete(submission)) {
-            toast.warning('ไม่สามารถลบได้ เนื่องจากเลยเวลาที่กำหนด')
+        const eligibility = getCancelEligibility(submission)
+        if (!eligibility.allowed) {
+            toast.warning(formatCancelDeniedMessage({ actionLabel: 'ลบรายการ', eligibility }))
             return
         }
         if (!(await confirmDialog({ title: 'ยืนยันการลบ', message: 'ต้องการลบรายการนี้?', confirmText: 'ลบเลย' }))) return
@@ -2146,8 +2111,17 @@ export default function UserDashboard() {
 
     // Cancel entire bill (soft delete: is_deleted = true)
     async function handleCancelBill(billId, billItems) {
-        if (!canDelete(billItems?.[0])) {
-            toast.warning('ไม่สามารถยกเลิกได้ เนื่องจากเลยเวลาที่กำหนด')
+        const earliestCreatedAt = (billItems || []).reduce((min, item) => {
+            if (!item?.created_at) return min
+            if (!min) return item.created_at
+            return new Date(item.created_at).getTime() < new Date(min).getTime() ? item.created_at : min
+        }, null)
+        const eligibility = evaluateBillCancelEligibility({
+            round: selectedRound,
+            billCreatedAt: earliestCreatedAt
+        })
+        if (!eligibility.allowed) {
+            toast.warning(formatCancelDeniedMessage({ billCode: billId, actionLabel: 'ยกเลิกใบโพย', eligibility }))
             return
         }
         if (!(await confirmDialog({
@@ -2264,8 +2238,17 @@ export default function UserDashboard() {
             toast.warning('ไม่สามารถแก้ไขใบโพยที่ยกเลิกแล้วได้')
             return
         }
-        if (!canDelete(billItems?.[0])) {
-            toast.warning('ไม่สามารถแก้ไขได้ เนื่องจากเลยเวลาที่กำหนด')
+        const earliestCreatedAt = (billItems || []).reduce((min, item) => {
+            if (!item?.created_at) return min
+            if (!min) return item.created_at
+            return new Date(item.created_at).getTime() < new Date(min).getTime() ? item.created_at : min
+        }, null)
+        const editEligibility = evaluateBillCancelEligibility({
+            round: selectedRound,
+            billCreatedAt: earliestCreatedAt
+        })
+        if (!editEligibility.allowed) {
+            toast.warning(formatCancelDeniedMessage({ billCode: billId, actionLabel: 'แก้ไขใบโพย', eligibility: editEligibility }))
             return
         }
         // Sort items by created_at to maintain original order
@@ -2332,8 +2315,9 @@ export default function UserDashboard() {
     // Open edit modal for a submission
     function handleEditSubmission(submission) {
         // Only allow editing if within delete deadline
-        if (!canDelete(submission)) {
-            toast.warning('ไม่สามารถแก้ไขได้ เนื่องจากเลยเวลาที่กำหนด')
+        const editSubEligibility = getCancelEligibility(submission)
+        if (!editSubEligibility.allowed) {
+            toast.warning(formatCancelDeniedMessage({ actionLabel: 'แก้ไขรายการ', eligibility: editSubEligibility }))
             return
         }
 
@@ -4112,6 +4096,20 @@ export default function UserDashboard() {
                                                                                                             <FiTrash2 /> ยกเลิกใบโพยนี้
                                                                                                         </button>
                                                                                                     )}
+                                                                                                </div>
+                                                                                            )}
+                                                                                            {isExpandedBill && !isBillAllCancelled && !canDelete(billItems[0]) && billId !== 'no-bill' && (
+                                                                                                <div style={{
+                                                                                                    padding: '0.45rem 0.75rem',
+                                                                                                    borderTop: '1px solid rgba(128, 128, 128, 0.16)',
+                                                                                                    fontSize: '0.75rem',
+                                                                                                    color: 'var(--color-text-muted)',
+                                                                                                    display: 'flex',
+                                                                                                    alignItems: 'center',
+                                                                                                    gap: '0.35rem'
+                                                                                                }}>
+                                                                                                    <FiClock size={12} />
+                                                                                                    <span>หมดเวลายกเลิก/แก้ไข ({formatCancelConditionsInline(selectedRound)})</span>
                                                                                                 </div>
                                                                                             )}
                                                                                         </div>

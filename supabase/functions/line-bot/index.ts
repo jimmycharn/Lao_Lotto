@@ -90,6 +90,10 @@ import {
   buildSinglePrimaryAutoAssistantWelcomeMessage,
   type GroupAssistantMeta,
 } from "./groupPrimaryHelper.ts"
+import {
+  evaluateBillCancelEligibility,
+  formatCancelDeniedMessage,
+} from "./cancelWindowHelper.ts"
 
 
 
@@ -18029,7 +18033,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           // 1. Find the active submissions with this bill_id
           const { data: subs, error: fetchErr } = await supabase
             .from('submissions')
-            .select('id, user_id, amount, round_id, submitted_by_line_user_id')
+            .select('id, user_id, amount, round_id, submitted_by_line_user_id, created_at')
             .eq('bill_id', cancelCode)
             .eq('is_deleted', false);
 
@@ -18041,11 +18045,16 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           const submissionUserId = subs[0].user_id;
           const billSubmittedByLineUid = subs[0].submitted_by_line_user_id || null;
           const targetRoundId = subs[0].round_id;
+          const billEarliestCreatedAt = subs.reduce((min: string | null, s: any) => {
+            if (!s?.created_at) return min;
+            if (!min) return s.created_at;
+            return new Date(s.created_at).getTime() < new Date(min).getTime() ? s.created_at : min;
+          }, null);
 
-          // Fetch dealer_id from round
+          // Fetch round details for dealer lookup & cancel time window validation
           const { data: roundData } = await supabase
             .from('lottery_rounds')
-            .select('dealer_id')
+            .select('dealer_id, status, close_time, delete_after_submit_minutes, delete_before_minutes')
             .eq('id', targetRoundId)
             .maybeSingle();
 
@@ -18118,6 +18127,25 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์ในการยกเลิกใบโพยนี้ (เฉพาะผู้ส่งโพยเอง หรือผู้จัดการ/เจ้ามือของกลุ่มเท่านั้น)`);
             }
             continue;
+          }
+
+          // Enforce BOTH cancel time conditions for members & assistants (Staff/Managers retain override)
+          if (!isStaffOrManager) {
+            const cancelEligibility = evaluateBillCancelEligibility({
+              round: roundData,
+              billCreatedAt: billEarliestCreatedAt,
+            });
+            if (!cancelEligibility.allowed) {
+              await sendLineReply(
+                replyToken,
+                formatCancelDeniedMessage({
+                  billCode: cancelCode,
+                  actionLabel: 'ยกเลิกใบโพย',
+                  eligibility: cancelEligibility,
+                })
+              );
+              continue;
+            }
           }
 
           // 3. Soft-delete the submissions
