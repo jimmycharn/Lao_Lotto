@@ -21542,22 +21542,18 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         const baseTimestamp = new Date();
         let insertIndex = 0;
         const buyerNote = extractBuyerNote(text, lotteryType);
-        let finalBillNote = buyerNote;
-        if (!finalBillNote) {
-          if (!groupLink) {
-            let lineDisplayName = 'LINE Bot';
-            try {
-              const lineProfile = await fetchLineUserProfile(groupId, userId, sourceType);
-              if (lineProfile?.displayName) {
-                lineDisplayName = lineProfile.displayName;
-              }
-            } catch (err) {
-              console.error("Failed to fetch current LINE display name:", err);
+        let finalBillNote: string | null = buyerNote || null;
+        if (!finalBillNote && !groupLink) {
+          let lineDisplayName: string | null = null;
+          try {
+            const lineProfile = await fetchLineUserProfile(groupId, userId, sourceType);
+            if (lineProfile?.displayName) {
+              lineDisplayName = lineProfile.displayName;
             }
-            finalBillNote = lineDisplayName;
-          } else {
-            finalBillNote = 'LINE Bot';
+          } catch (err) {
+            console.error("Failed to fetch current LINE display name:", err);
           }
+          finalBillNote = lineDisplayName;
         }
 
         if (singlePrimaryAssistantMeta) {
@@ -21591,9 +21587,13 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           }
           finalBillNote = formatAssistantBillNote(assistantDisplayName || 'ผู้ช่วยคีย์', buyerNote);
         } else if (privateSession && privateSession.is_assistant) {
-          finalBillNote = `ผู้ส่ง: ${privateSession.assistant_name || 'LINE Bot'}`;
-          if (buyerNote) {
-            finalBillNote += ` (${buyerNote})`;
+          if (privateSession.assistant_name) {
+            finalBillNote = `ผู้ส่ง: ${privateSession.assistant_name}`;
+            if (buyerNote) {
+              finalBillNote += ` (${buyerNote})`;
+            }
+          } else {
+            finalBillNote = buyerNote || null;
           }
         }
 
