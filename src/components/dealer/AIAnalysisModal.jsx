@@ -207,7 +207,7 @@ export default function AIAnalysisModal({
                 {!result && !loading && (
                     <div style={{ marginBottom: '1.5rem' }}>
                         <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem', marginBottom: '1rem' }}>
-                            กรอกวงเงินที่คุณพร้อมสู้ แล้วเลือกวิธีวิเคราะห์
+                            กรอกวงเงินที่คุณพร้อมสู้ แล้วกดคำนวณตีออก
                         </p>
                         <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 600 }}>
                             วงเงินสู้ ({currencySymbol})
@@ -237,35 +237,20 @@ export default function AIAnalysisModal({
                             ))}
                         </div>
 
-                        {/* Two analysis mode buttons */}
-                        <div style={{ display: 'flex', gap: '0.75rem' }}>
-                            <button 
-                                onClick={handleFormulaAnalyze} 
+                        {/* Analysis action button */}
+                        <div style={{ display: 'flex' }}>
+                            <button
+                                onClick={handleFormulaAnalyze}
                                 disabled={!budget}
-                                style={{ 
-                                    flex: 1, padding: '0.85rem', borderRadius: '10px', cursor: budget ? 'pointer' : 'default',
+                                style={{
+                                    width: '100%', padding: '0.9rem', borderRadius: '10px', cursor: budget ? 'pointer' : 'default',
                                     background: 'linear-gradient(135deg, #06b6d4, #0891b2)', color: '#fff',
-                                    border: 'none', fontWeight: 600, fontSize: '0.9rem',
+                                    border: 'none', fontWeight: 600, fontSize: '0.95rem',
                                     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
                                     opacity: budget ? 1 : 0.5
                                 }}
                             >
                                 <FiZap /> คำนวณตีออก
-                                <span style={{ fontSize: '0.7rem', opacity: 0.85 }}>(สูตร)</span>
-                            </button>
-                            <button 
-                                onClick={handleAIAnalyze} 
-                                disabled={!budget}
-                                style={{ 
-                                    flex: 1, padding: '0.85rem', borderRadius: '10px', cursor: budget ? 'pointer' : 'default',
-                                    background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff',
-                                    border: 'none', fontWeight: 600, fontSize: '0.9rem',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
-                                    opacity: budget ? 1 : 0.5
-                                }}
-                            >
-                                <FiCpu /> AI วิเคราะห์
-                                <span style={{ fontSize: '0.7rem', opacity: 0.85 }}>(ลึก, 5-15s)</span>
                             </button>
                         </div>
 
