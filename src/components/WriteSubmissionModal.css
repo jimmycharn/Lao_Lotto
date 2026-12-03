@@ -8,11 +8,12 @@
     bottom: 0;
     background: rgba(0, 0, 0, 0.6);
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: center;
     z-index: 9999;
-    padding: 1rem;
+    padding: 0.5rem;
     overflow-y: auto;
+    box-sizing: border-box;
 }
 
 .write-modal {
@@ -20,13 +21,16 @@
     border-radius: 16px;
     width: 100%;
     max-width: 480px;
-    margin: 1rem auto;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
     border: 1px solid rgba(255, 255, 255, 0.1);
-    max-height: calc(100vh - 2rem);
-    height: auto;
+    height: calc(100vh - 1rem);
+    height: calc(100dvh - 1rem);
+    max-height: calc(100vh - 1rem);
+    max-height: calc(100dvh - 1rem);
+    box-sizing: border-box;
     --form-font-scale: 1;
 }
 
@@ -43,16 +47,19 @@
     --form-font-scale: 1.36;
 }
 
-/* Desktop/Tablet Portrait: modal height 80% of viewport */
+/* Desktop/Tablet Portrait: stretch nearly full viewport height */
 @media (min-width: 768px) and (orientation: portrait) {
     .write-modal {
-        height: 80vh;
-        max-height: 80vh;
-        margin: auto;
+        height: calc(100vh - 1rem);
+        height: calc(100dvh - 1rem);
+        max-height: calc(100vh - 1rem);
+        max-height: calc(100dvh - 1rem);
+        margin: 0 auto;
     }
     
     .write-modal-overlay {
         align-items: center;
+        padding: 0.5rem;
     }
     
     /* Increase button height by 30% (52px -> 68px) */
@@ -83,8 +90,10 @@
 @media (min-width: 768px) and (orientation: landscape) {
     .write-modal {
         height: calc(100vh - 1rem);
+        height: calc(100dvh - 1rem);
         max-height: calc(100vh - 1rem);
-        margin: 0.5rem auto;
+        max-height: calc(100dvh - 1rem);
+        margin: 0 auto;
         border-radius: 12px;
     }
     
@@ -856,6 +865,7 @@
     flex: 1 1 auto;
     min-height: 80px;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0.5rem 0.75rem;
     background: rgba(0, 0, 0, 0.2);
 }
@@ -1091,6 +1101,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-shrink: 0;
     padding: 0.75rem 1rem;
     background: rgba(0, 0, 0, 0.3);
     border-top: 1px solid rgba(255, 255, 255, 0.05);
@@ -1109,6 +1120,7 @@
 
 /* Error Message */
 .write-modal-error {
+    flex-shrink: 0;
     padding: 0.5rem 1rem;
     background: rgba(239, 68, 68, 0.15);
     color: #ef4444;

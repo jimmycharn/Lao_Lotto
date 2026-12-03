@@ -36,4 +36,10 @@ describe('WriteSubmissionModal - Type Buttons Layout & Height Calculation', () =
         // Ensures padding is not bloated to 1rem
         expect(cssContent).not.toMatch(/\.type-buttons-row button\s*\{[^}]*padding:\s*0\.6rem 1rem/i)
     })
+
+    it('stretches .write-modal to nearly full browser height across narrowed and portrait viewports', () => {
+        expect(cssContent).toMatch(/\.write-modal\s*\{[^}]*height:\s*calc\(100dvh - 1rem\)/i)
+        expect(cssContent).not.toMatch(/\.write-modal\s*\{[^}]*height:\s*auto/i)
+        expect(cssContent).not.toMatch(/\.write-modal\s*\{[^}]*height:\s*80vh/i)
+    })
 })
