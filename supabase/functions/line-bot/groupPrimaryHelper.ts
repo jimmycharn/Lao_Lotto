@@ -282,3 +282,77 @@ export function buildSinglePrimaryAutoAssistantWelcomeMessage(params: {
     `สามารถพิมพ์ส่งโพยในกลุ่มนี้ได้ทันทีค่ะ`
   );
 }
+
+/**
+ * Resolves the effective poy reply format ('full' | 'short' | 'none') for a LINE message.
+ * Newly bound groups default `poy_format` to `'full'` (matching `/โพยเต็ม`), while still
+ * honoring explicit `'short'` (via `/โพยย่อ`), `'close'` visibility, or per-member overrides.
+ */
+export function resolveGroupPoyDisplay(params: {
+  groupLink: {
+    poy_display?: string | null;
+    poy_format?: string | null;
+    dealer_poy_display?: string | null;
+  } | null | undefined;
+  memberRecord?: {
+    poy_display?: string | null;
+    admin_poy_display?: string | null;
+  } | null | undefined;
+}): 'full' | 'short' | 'none' {
+  const { groupLink, memberRecord } = params;
+  if (!groupLink) {
+    return 'full';
+  }
+
+  const gDisplay = groupLink.poy_display || 'open';
+  const gFormat: 'full' | 'short' = groupLink.poy_format === 'short' ? 'short' : 'full';
+  const dGlobal = groupLink.dealer_poy_display || 'normal';
+  const groupMemberAdminPoy = memberRecord?.admin_poy_display || 'normal';
+  const groupMemberPoy =
+    memberRecord?.poy_display === 'full' ||
+    memberRecord?.poy_display === 'short' ||
+    memberRecord?.poy_display === 'none'
+      ? memberRecord.poy_display
+      : null;
+
+  if (groupMemberAdminPoy === 'force_close') {
+    return 'none';
+  }
+  if (groupMemberAdminPoy === 'force_open') {
+    return groupMemberPoy || gFormat;
+  }
+
+  let isGroupVisible = true;
+  if (dGlobal === 'force_close') {
+    isGroupVisible = gDisplay === 'open';
+  } else if (dGlobal === 'force_open') {
+    isGroupVisible = gDisplay !== 'close';
+  } else {
+    isGroupVisible = gDisplay === 'open';
+  }
+
+  return isGroupVisible ? gFormat : 'none';
+}
+
+/**
+ * Checks whether an unregistered user messaging inside a `single_primary` group that
+ * still has no `primary_profile_id` should be prompted immediately to register as primary.
+ */
+export function shouldAutoStartSinglePrimaryEmailOnboarding(params: {
+  groupLink: GroupLinkPrimaryMeta | null | undefined;
+  isPrivateChat: boolean;
+  hasSenderProfile: boolean;
+  isStaffOrManager: boolean;
+}): boolean {
+  const { groupLink, isPrivateChat, hasSenderProfile, isStaffOrManager } = params;
+  if (!groupLink || isPrivateChat || hasSenderProfile || isStaffOrManager) {
+    return false;
+  }
+  if (!isSinglePrimaryGroup(groupLink)) {
+    return false;
+  }
+  if (groupLink.primary_profile_id) {
+    return false;
+  }
+  return groupLink.disable_auto_register !== true;
+}

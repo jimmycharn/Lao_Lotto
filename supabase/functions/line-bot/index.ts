@@ -88,6 +88,8 @@ import {
   buildSinglePrimaryNeedEmailMessage,
   buildSinglePrimaryPrimaryCreatedMessage,
   buildSinglePrimaryAutoAssistantWelcomeMessage,
+  resolveGroupPoyDisplay,
+  shouldAutoStartSinglePrimaryEmailOnboarding,
   type GroupAssistantMeta,
 } from "./groupPrimaryHelper.ts"
 import {
@@ -2011,6 +2013,31 @@ async function handleOnboardingAction(params: {
   }
 }
 
+// Helper: Atomically assign a profile as primary owner when a single_primary group has none yet
+async function tryBindPrimaryProfileIfUnset(groupId: string, profileId: string): Promise<boolean> {
+  const { data: groupMeta } = await supabase
+    .from('line_groups')
+    .select('id, group_binding_mode, primary_profile_id')
+    .eq('line_group_id', groupId)
+    .eq('is_active', true)
+    .maybeSingle();
+
+  if (groupMeta && groupMeta.group_binding_mode === 'single_primary' && !groupMeta.primary_profile_id) {
+    const { data: updatedPrimaryGroup } = await supabase
+      .from('line_groups')
+      .update({
+        primary_profile_id: profileId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', groupMeta.id)
+      .is('primary_profile_id', null)
+      .select('id')
+      .maybeSingle();
+    return Boolean(updatedPrimaryGroup);
+  }
+  return false;
+}
+
 // Helper: Complete onboarding when awaiting real email or primary account reference
 async function processOnboardingTextResponse(params: {
   stateRow: OnboardingStateRecord;
@@ -2101,13 +2128,17 @@ async function processOnboardingTextResponse(params: {
         .update({ status: 'completed', updated_at: new Date().toISOString() })
         .eq('id', stateRow.id);
 
+      const boundExistingAsPrimary = await tryBindPrimaryProfileIfUnset(groupId, existingUidProfile.id);
+
       await sendLineReply(
         replyToken,
-        buildExistingMemberWelcomeMessage({
-          fullName: existingUidProfile.full_name,
-          memberCode: existingUidProfile.member_code,
-          targetUid,
-        }),
+        boundExistingAsPrimary
+          ? `✅ ตั้งคุณ ${existingUidProfile.full_name || displayName} (${existingUidProfile.member_code || '-'}) เป็นบัญชีหลักของกลุ่มนี้เรียบร้อยแล้วค่ะ! 🎉\nสามารถพิมพ์ส่งโพยได้ทันทีค่ะ`
+          : buildExistingMemberWelcomeMessage({
+              fullName: existingUidProfile.full_name,
+              memberCode: existingUidProfile.member_code,
+              targetUid,
+            }),
         groupId
       );
       return;
@@ -2173,27 +2204,7 @@ async function processOnboardingTextResponse(params: {
     });
 
     // If group is in single_primary mode without a primary yet, auto-bind this new account atomically
-    let boundAsGroupPrimary = false;
-    const { data: groupMeta } = await supabase
-      .from('line_groups')
-      .select('id, group_binding_mode, primary_profile_id')
-      .eq('line_group_id', groupId)
-      .eq('is_active', true)
-      .maybeSingle();
-
-    if (groupMeta && groupMeta.group_binding_mode === 'single_primary' && !groupMeta.primary_profile_id) {
-      const { data: updatedPrimaryGroup } = await supabase
-        .from('line_groups')
-        .update({
-          primary_profile_id: newUserId,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', groupMeta.id)
-        .is('primary_profile_id', null)
-        .select('id')
-        .maybeSingle();
-      boundAsGroupPrimary = Boolean(updatedPrimaryGroup);
-    }
+    const boundAsGroupPrimary = await tryBindPrimaryProfileIfUnset(groupId, newUserId);
 
     await sendLineReply(
       replyToken,
@@ -17675,12 +17686,16 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           // Fetch real group name from LINE summary API
           const fetchedName = await fetchGroupName(groupId);
 
+          const effectiveBindingMode = groupLink.group_binding_mode || 'single_primary';
+
           const { error: updateErr } = await supabase
             .from('line_groups')
             .update({
               line_group_id: groupId,
               binding_code: null, // Clear the code once bound
               is_active: true,
+              group_binding_mode: effectiveBindingMode,
+              poy_format: 'full',
               group_name: fetchedName || 'กลุ่มไลน์รับยอด',
               updated_at: new Date().toISOString()
             })
@@ -17701,11 +17716,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             };
             const lotteryDisplay = LOTTERY_DISPLAY_NAMES[groupLink.lottery_type] || (groupLink.lottery_type ? groupLink.lottery_type.toUpperCase() : 'หวยไทย');
 
-            const singlePrimaryHint = groupLink.group_binding_mode === 'single_primary' && !groupLink.primary_profile_id
+            const singlePrimaryHint = effectiveBindingMode === 'single_primary' && !groupLink.primary_profile_id
               ? `\n\n📌 โหมดกลุ่ม: กลุ่มบัญชีหลักเดียว\nผู้ที่สมัครบัญชีใหม่ด้วยอีเมลคนแรกจะถูกตั้งเป็นบัญชีหลักของกลุ่มอัตโนมัติ (หรือตั้งค่าได้ที่หน้าเว็บแท็บ LINE Bot)`
               : '';
 
-            await sendLineReply(replyToken, `✅ ผูกกลุ่มสำเร็จแล้วค่ะ!✅\n\nเจ้ามือ: ${dealerName}\nประเภทหวย: ${lotteryDisplay}\n\nสมาชิกที่มีสิทธิ์สามารถส่งโพยในกลุ่มนี้ได้ทันทีค่ะ 🎉${singlePrimaryHint}`);
+            await sendLineReply(replyToken, `✅ ผูกกลุ่มสำเร็จแล้วค่ะ!✅\n\nเจ้ามือ: ${dealerName}\nประเภทหวย: ${lotteryDisplay}\nรูปแบบใบโพยเริ่มต้น: โพยเต็ม (แสดงรายการเลข)\n\nสมาชิกที่มีสิทธิ์สามารถส่งโพยในกลุ่มนี้ได้ทันทีค่ะ 🎉${singlePrimaryHint}`);
           }
           continue;
         }
@@ -17882,6 +17897,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               dealer_id: targetDealerId,
               lottery_type: requestedLotteryType,
               group_binding_mode: 'single_primary',
+              poy_format: 'full',
               binding_code: code,
               is_active: false
             });
@@ -21213,6 +21229,54 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             );
             continue;
           }
+
+          // For unregistered users who were already in the group before /bind (no memberJoined fired),
+          // automatically start single_primary email registration when they first message in the group.
+          if (
+            shouldAutoStartSinglePrimaryEmailOnboarding({
+              groupLink,
+              isPrivateChat,
+              hasSenderProfile: Boolean(profile),
+              isStaffOrManager: isStaffMember,
+            })
+          ) {
+            const lineProf = await fetchLineUserProfile(groupId, userId, sourceType || 'group');
+            const newMemberDisplayName = lineProf?.displayName || memberRecord?.display_name || 'คุณสมาชิกใหม่';
+            const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
+            const { error: autoStateErr } = await supabase
+              .from('line_group_onboarding_states')
+              .upsert({
+                line_group_id: groupId,
+                dealer_id: dealerId,
+                target_line_user_id: userId,
+                display_name: newMemberDisplayName,
+                step: 'awaiting_email',
+                status: 'pending',
+                disable_auto_register: false,
+                initiated_by_line_user_id: userId,
+                expires_at: expiresAt,
+                updated_at: new Date().toISOString()
+              }, { onConflict: 'line_group_id,target_line_user_id' });
+
+            if (autoStateErr) {
+              console.error(`Error auto-starting single-primary onboarding on message for ${userId}:`, autoStateErr);
+            }
+
+            upsertGroupMember(groupId, userId, sourceType || 'group', newMemberDisplayName, null).catch(err => {
+              console.error(`Error background upserting unbound member ${userId} in group ${groupId}:`, err);
+            });
+
+            await sendLineReply(
+              replyToken,
+              buildSinglePrimaryNeedEmailMessage({
+                displayName: newMemberDisplayName,
+                targetUid: userId,
+              }),
+              groupId
+            );
+            continue;
+          }
         }
 
         // Resolve single_primary group role or fallback to legacy assistant override
@@ -21306,7 +21370,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         const groupMemberAdminPoy = memberRecord?.admin_poy_display || 'normal';
         const globalPoy = groupLink?.poy_display || 'normal';
 
-        let senderPoyDisplay = groupMemberPoy || 'short';
+        let senderPoyDisplay = groupMemberPoy || 'full';
 
         console.log(`[LINE BOT MSG] managerRecord lookup result:`, { managerRecord, managerErr, hasGroupAssistant: !!groupAssistant });
 
@@ -21378,30 +21442,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         }
 
         // Re-evaluate senderPoyDisplay based on active profile/membership and sender role
-        let finalPoyDisplay = groupLink ? 'short' : 'full';
+        const finalPoyDisplay = resolveGroupPoyDisplay({ groupLink, memberRecord });
         if (groupLink) {
-          const gDisplay = groupLink.poy_display || 'open';
-          const gFormat = groupLink.poy_format || 'short';
-          const dGlobal = groupLink.dealer_poy_display || 'normal';
-          const groupMemberAdminPoy = memberRecord?.admin_poy_display || 'normal';
-
-          if (groupMemberAdminPoy === 'force_close') {
-            finalPoyDisplay = 'none';
-          } else if (groupMemberAdminPoy === 'force_open') {
-            finalPoyDisplay = groupMemberPoy || gFormat;
-          } else {
-            let isGroupVisible = true;
-            if (dGlobal === 'force_close') {
-              isGroupVisible = (gDisplay === 'open');
-            } else if (dGlobal === 'force_open') {
-              isGroupVisible = (gDisplay !== 'close');
-            } else {
-              isGroupVisible = (gDisplay === 'open');
-            }
-            finalPoyDisplay = isGroupVisible ? gFormat : 'none';
-          }
-
-          const logMsg = `[LINE BOT RENDER POY] groupId=${groupId}, userId=${userId}, isStaffSender=${isStaffSender}, gDisplay=${gDisplay}, gFormat=${gFormat}, dGlobal=${dGlobal}, groupMemberAdminPoy=${groupMemberAdminPoy}, finalPoyDisplay=${finalPoyDisplay}`;
+          const logMsg = `[LINE BOT RENDER POY] groupId=${groupId}, userId=${userId}, isStaffSender=${isStaffSender}, gDisplay=${groupLink.poy_display || 'open'}, gFormat=${groupLink.poy_format || 'full'}, dGlobal=${groupLink.dealer_poy_display || 'normal'}, groupMemberAdminPoy=${groupMemberAdminPoy}, finalPoyDisplay=${finalPoyDisplay}`;
           console.log(logMsg);
           debugInfo = logMsg;
         }

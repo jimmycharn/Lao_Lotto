@@ -8,6 +8,8 @@ import {
   buildSinglePrimaryNeedEmailMessage,
   buildSinglePrimaryPrimaryCreatedMessage,
   buildSinglePrimaryAutoAssistantWelcomeMessage,
+  resolveGroupPoyDisplay,
+  shouldAutoStartSinglePrimaryEmailOnboarding,
 } from './groupPrimaryHelper.ts';
 
 describe('groupPrimaryHelper', () => {
@@ -243,6 +245,79 @@ describe('groupPrimaryHelper', () => {
       expect(msg).toContain('10088');
       expect(msg).toContain('b@example.com');
       expect(msg).toContain('บัญชีหลักของกลุ่มนี้');
+    });
+  });
+
+  describe('resolveGroupPoyDisplay', () => {
+    it('defaults to full slip when groupLink.poy_format is null/unset or full', () => {
+      expect(resolveGroupPoyDisplay({ groupLink: { poy_display: 'open', poy_format: null } })).toBe('full');
+      expect(resolveGroupPoyDisplay({ groupLink: { poy_display: 'open', poy_format: 'full' } })).toBe('full');
+      expect(resolveGroupPoyDisplay({ groupLink: null })).toBe('full');
+    });
+
+    it('honors explicit short format, closed display, and member overrides', () => {
+      expect(resolveGroupPoyDisplay({ groupLink: { poy_display: 'open', poy_format: 'short' } })).toBe('short');
+      expect(resolveGroupPoyDisplay({ groupLink: { poy_display: 'close', poy_format: 'full' } })).toBe('none');
+      expect(
+        resolveGroupPoyDisplay({
+          groupLink: { poy_display: 'open', poy_format: 'full' },
+          memberRecord: { admin_poy_display: 'force_close' },
+        })
+      ).toBe('none');
+      expect(
+        resolveGroupPoyDisplay({
+          groupLink: { poy_display: 'close', poy_format: 'full' },
+          memberRecord: { admin_poy_display: 'force_open', poy_display: 'short' },
+        })
+      ).toBe('short');
+    });
+  });
+
+  describe('shouldAutoStartSinglePrimaryEmailOnboarding', () => {
+    it('returns true for unregistered non-staff user in single_primary group without primary_profile_id', () => {
+      expect(
+        shouldAutoStartSinglePrimaryEmailOnboarding({
+          groupLink: { group_binding_mode: 'single_primary', primary_profile_id: null, disable_auto_register: false },
+          isPrivateChat: false,
+          hasSenderProfile: false,
+          isStaffOrManager: false,
+        })
+      ).toBe(true);
+    });
+
+    it('returns false when primary already set, auto-register disabled, staff, private chat, or already linked', () => {
+      expect(
+        shouldAutoStartSinglePrimaryEmailOnboarding({
+          groupLink: { group_binding_mode: 'single_primary', primary_profile_id: 'prof-1', disable_auto_register: false },
+          isPrivateChat: false,
+          hasSenderProfile: false,
+          isStaffOrManager: false,
+        })
+      ).toBe(false);
+      expect(
+        shouldAutoStartSinglePrimaryEmailOnboarding({
+          groupLink: { group_binding_mode: 'single_primary', primary_profile_id: null, disable_auto_register: true },
+          isPrivateChat: false,
+          hasSenderProfile: false,
+          isStaffOrManager: false,
+        })
+      ).toBe(false);
+      expect(
+        shouldAutoStartSinglePrimaryEmailOnboarding({
+          groupLink: { group_binding_mode: 'single_primary', primary_profile_id: null, disable_auto_register: false },
+          isPrivateChat: false,
+          hasSenderProfile: true,
+          isStaffOrManager: false,
+        })
+      ).toBe(false);
+      expect(
+        shouldAutoStartSinglePrimaryEmailOnboarding({
+          groupLink: { group_binding_mode: 'multi_member', primary_profile_id: null, disable_auto_register: false },
+          isPrivateChat: false,
+          hasSenderProfile: false,
+          isStaffOrManager: false,
+        })
+      ).toBe(false);
     });
   });
 });

@@ -112,11 +112,11 @@ export default function DealerLineBotTab({ user, profile }) {
             )
             if (error) throw error
             const map = {}
-            ;(data || []).forEach(a => {
-                if (a.line_user_id) {
-                    map[a.line_user_id] = a
-                }
-            })
+                ; (data || []).forEach(a => {
+                    if (a.line_user_id) {
+                        map[a.line_user_id] = a
+                    }
+                })
             setDealerAssistants(map)
         } catch (error) {
             console.warn('Error fetching dealer assistants:', error)
@@ -208,11 +208,11 @@ export default function DealerLineBotTab({ user, profile }) {
 
             if (!assistantsRes.error) {
                 const asstMap = {}
-                ;(assistantsRes.data || []).forEach(a => {
-                    if (a.line_user_id) {
-                        asstMap[a.line_user_id] = a
-                    }
-                })
+                    ; (assistantsRes.data || []).forEach(a => {
+                        if (a.line_user_id) {
+                            asstMap[a.line_user_id] = a
+                        }
+                    })
                 setGroupAssistants(prev => ({ ...prev, [lineGroupId]: asstMap }))
             }
         } catch (error) {
@@ -412,7 +412,7 @@ export default function DealerLineBotTab({ user, profile }) {
                 // Preload group members for single_primary groups so primary account dropdown is populated immediately
                 const singlePrimaryGroups = active.filter(g => g.group_binding_mode === 'single_primary')
                 if (singlePrimaryGroups.length > 0) {
-                    Promise.all(singlePrimaryGroups.map(g => fetchGroupMembers(g.line_group_id))).catch(() => {})
+                    Promise.all(singlePrimaryGroups.map(g => fetchGroupMembers(g.line_group_id))).catch(() => { })
                 }
             }
 
@@ -469,6 +469,7 @@ export default function DealerLineBotTab({ user, profile }) {
                     lottery_type: 'thai',
                     settlement_mode: 'auto',
                     group_binding_mode: 'single_primary',
+                    poy_format: 'full',
                     binding_code: code,
                     is_active: false
                 })
@@ -942,129 +943,129 @@ export default function DealerLineBotTab({ user, profile }) {
             : ''
 
         return (
-        <div className="lb-group-settings-stack">
-            <div className="lb-group-primary-box">
-                <div className="lb-group-primary-row">
-                    <label>รูปแบบ:</label>
-                    <select
-                        className="form-input"
-                        value={bindingMode}
-                        disabled={!isOwnerOrSuper}
-                        onChange={e => handleUpdateGroupBindingMode(group, e.target.value)}
-                    >
-                        <option value="single_primary">👤 บัญชีหลักเดียว</option>
-                        <option value="multi_member">👥 กลุ่มรวม</option>
-                    </select>
+            <div className="lb-group-settings-stack">
+                <div className="lb-group-primary-box">
+                    <div className="lb-group-primary-row">
+                        <label>รูปแบบ:</label>
+                        <select
+                            className="form-input"
+                            value={bindingMode}
+                            disabled={!isOwnerOrSuper}
+                            onChange={e => handleUpdateGroupBindingMode(group, e.target.value)}
+                        >
+                            <option value="single_primary">👤 บัญชีหลักเดียว</option>
+                            <option value="multi_member">👥 กลุ่มรวม</option>
+                        </select>
+                    </div>
+
+                    {isSinglePrimary && (
+                        <div>
+                            <div className="lb-group-primary-row">
+                                <label>บัญชีหลัก:</label>
+                                <select
+                                    className="form-input"
+                                    value={group.primary_profile_id || ''}
+                                    disabled={!isOwnerOrSuper}
+                                    onFocus={() => {
+                                        if (!groupMembers[group.line_group_id]) {
+                                            fetchGroupMembers(group.line_group_id)
+                                        }
+                                    }}
+                                    onChange={e => handleUpdateGroupPrimaryProfile(group, e.target.value)}
+                                >
+                                    <option value="">-- ยังไม่ตั้งบัญชีหลัก --</option>
+                                    {groupPrimaryOptions.map(m => (
+                                        <option key={m.id} value={m.id}>
+                                            {m.full_name}{m.member_code ? ` (${m.member_code})` : ''}{m.isFallback ? ' [กำลังโหลด]' : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            {!loadingGroupMembers[group.line_group_id] && groupPrimaryOptions.length === 0 && (
+                                <span className="lb-field-hint lb-group-primary-hint">
+                                    เลือกได้เฉพาะสมาชิกที่อยู่ในกลุ่มและผูกบัญชีแล้ว
+                                </span>
+                            )}
+                        </div>
+                    )}
                 </div>
 
-                {isSinglePrimary && (
-                    <div>
-                        <div className="lb-group-primary-row">
-                            <label>บัญชีหลัก:</label>
-                            <select
-                                className="form-input"
-                                value={group.primary_profile_id || ''}
-                                disabled={!isOwnerOrSuper}
-                                onFocus={() => {
-                                    if (!groupMembers[group.line_group_id]) {
-                                        fetchGroupMembers(group.line_group_id)
-                                    }
-                                }}
-                                onChange={e => handleUpdateGroupPrimaryProfile(group, e.target.value)}
-                            >
-                                <option value="">-- ยังไม่ตั้งบัญชีหลัก --</option>
-                                {groupPrimaryOptions.map(m => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.full_name}{m.member_code ? ` (${m.member_code})` : ''}{m.isFallback ? ' [กำลังโหลด]' : ''}
-                                    </option>
-                                ))}
-                            </select>
+                <div className={`lb-toggle-grid ${isMobile ? 'mobile' : ''}`}>
+                    <label
+                        className={`lb-toggle-pill ${group.is_admin_group ? 'active-info' : ''}`}
+                        title="อนุญาตคำสั่งผู้ดูแล/ภาพรวมในกลุ่มนี้ (กลุ่มสมาชิกจะใช้ได้เฉพาะ [id])"
+                    >
+                        <input
+                            type="checkbox"
+                            checked={group.is_admin_group || false}
+                            disabled={!isOwnerOrSuper}
+                            onChange={e => handleToggleAdminGroup(group.id, e.target.checked)}
+                        />
+                        <span>🛡️ กลุ่มแอดมิน</span>
+                    </label>
+
+                    <label
+                        className={`lb-toggle-pill ${group.disable_replies ? 'active-danger' : ''}`}
+                        title="ปิดการตอบกลับข้อความจากบอทในกลุ่มนี้"
+                    >
+                        <input
+                            type="checkbox"
+                            checked={group.disable_replies || false}
+                            disabled={!isOwnerOrSuper}
+                            onChange={e => handleToggleDisableReplies(group.id, e.target.checked)}
+                        />
+                        <span>ไม่ตอบกลับ</span>
+                    </label>
+
+                    <label
+                        className={`lb-toggle-pill ${group.disable_auto_register ? 'active-warning' : ''}`}
+                        title="ไม่สร้างบัญชีใหม่อัตโนมัติเมื่อมีคนเข้ากลุ่ม"
+                    >
+                        <input
+                            type="checkbox"
+                            checked={group.disable_auto_register || false}
+                            disabled={!isOwnerOrSuper}
+                            onChange={e => handleToggleDisableAutoRegister(group.id, e.target.checked)}
+                        />
+                        <span>ปิดรับสมาชิกใหม่</span>
+                    </label>
+
+                    <label
+                        className={`lb-toggle-pill ${group.allow_staff_bet ? 'active-success' : ''}`}
+                        title={isSinglePrimary ? 'อนุญาตให้แอดมินส่งเลขเข้าบัญชีหลักของกลุ่มนี้' : 'อนุญาตให้แอดมินส่งเลขในนามสมาชิกตัวแทน'}
+                    >
+                        <input
+                            type="checkbox"
+                            checked={group.allow_staff_bet || false}
+                            disabled={!isOwnerOrSuper}
+                            onChange={e => handleToggleAllowStaffBet(group, e.target.checked)}
+                        />
+                        <span>ส่งเลขแทน</span>
+                    </label>
+                </div>
+
+                {group.allow_staff_bet && (
+                    isSinglePrimary ? (
+                        <div className={`lb-staff-primary-hint ${group.primary_profile_id ? '' : 'warn'}`}>
+                            {group.primary_profile_id
+                                ? <>↪ ส่งเลขแทนเข้าบัญชีหลัก: <strong>{primaryDisplayName || 'บัญชีหลักของกลุ่ม'}</strong></>
+                                : <>⚠️ กรุณาเลือก &quot;บัญชีหลัก&quot; ด้านบนก่อนส่งเลขแทน</>}
                         </div>
-                        {!loadingGroupMembers[group.line_group_id] && groupPrimaryOptions.length === 0 && (
-                            <span className="lb-field-hint lb-group-primary-hint">
-                                เลือกได้เฉพาะสมาชิกที่อยู่ในกลุ่มและผูกบัญชีแล้ว
-                            </span>
-                        )}
-                    </div>
+                    ) : (
+                        <select
+                            className="form-input lb-staff-select"
+                            value={group.staff_member_id || ''}
+                            disabled={!isOwnerOrSuper}
+                            onChange={e => handleUpdateStaffMember(group.id, e.target.value)}
+                        >
+                            <option value="">-- เลือกบัญชีตัวแทน --</option>
+                            {activeMembers.map(m => (
+                                <option key={m.id} value={m.id}>{m.full_name} {m.member_code ? `(${m.member_code})` : ''}</option>
+                            ))}
+                        </select>
+                    )
                 )}
             </div>
-
-            <div className={`lb-toggle-grid ${isMobile ? 'mobile' : ''}`}>
-                <label
-                    className={`lb-toggle-pill ${group.is_admin_group ? 'active-info' : ''}`}
-                    title="อนุญาตคำสั่งผู้ดูแล/ภาพรวมในกลุ่มนี้ (กลุ่มสมาชิกจะใช้ได้เฉพาะ [id])"
-                >
-                    <input
-                        type="checkbox"
-                        checked={group.is_admin_group || false}
-                        disabled={!isOwnerOrSuper}
-                        onChange={e => handleToggleAdminGroup(group.id, e.target.checked)}
-                    />
-                    <span>🛡️ กลุ่มแอดมิน</span>
-                </label>
-
-                <label
-                    className={`lb-toggle-pill ${group.disable_replies ? 'active-danger' : ''}`}
-                    title="ปิดการตอบกลับข้อความจากบอทในกลุ่มนี้"
-                >
-                    <input
-                        type="checkbox"
-                        checked={group.disable_replies || false}
-                        disabled={!isOwnerOrSuper}
-                        onChange={e => handleToggleDisableReplies(group.id, e.target.checked)}
-                    />
-                    <span>ไม่ตอบกลับ</span>
-                </label>
-
-                <label
-                    className={`lb-toggle-pill ${group.disable_auto_register ? 'active-warning' : ''}`}
-                    title="ไม่สร้างบัญชีใหม่อัตโนมัติเมื่อมีคนเข้ากลุ่ม"
-                >
-                    <input
-                        type="checkbox"
-                        checked={group.disable_auto_register || false}
-                        disabled={!isOwnerOrSuper}
-                        onChange={e => handleToggleDisableAutoRegister(group.id, e.target.checked)}
-                    />
-                    <span>ปิดรับสมาชิกใหม่</span>
-                </label>
-
-                <label
-                    className={`lb-toggle-pill ${group.allow_staff_bet ? 'active-success' : ''}`}
-                    title={isSinglePrimary ? 'อนุญาตให้แอดมินส่งเลขเข้าบัญชีหลักของกลุ่มนี้' : 'อนุญาตให้แอดมินส่งเลขในนามสมาชิกตัวแทน'}
-                >
-                    <input
-                        type="checkbox"
-                        checked={group.allow_staff_bet || false}
-                        disabled={!isOwnerOrSuper}
-                        onChange={e => handleToggleAllowStaffBet(group, e.target.checked)}
-                    />
-                    <span>ส่งเลขแทน</span>
-                </label>
-            </div>
-
-            {group.allow_staff_bet && (
-                isSinglePrimary ? (
-                    <div className={`lb-staff-primary-hint ${group.primary_profile_id ? '' : 'warn'}`}>
-                        {group.primary_profile_id
-                            ? <>↪ ส่งเลขแทนเข้าบัญชีหลัก: <strong>{primaryDisplayName || 'บัญชีหลักของกลุ่ม'}</strong></>
-                            : <>⚠️ กรุณาเลือก &quot;บัญชีหลัก&quot; ด้านบนก่อนส่งเลขแทน</>}
-                    </div>
-                ) : (
-                    <select
-                        className="form-input lb-staff-select"
-                        value={group.staff_member_id || ''}
-                        disabled={!isOwnerOrSuper}
-                        onChange={e => handleUpdateStaffMember(group.id, e.target.value)}
-                    >
-                        <option value="">-- เลือกบัญชีตัวแทน --</option>
-                        {activeMembers.map(m => (
-                            <option key={m.id} value={m.id}>{m.full_name} {m.member_code ? `(${m.member_code})` : ''}</option>
-                        ))}
-                    </select>
-                )
-            )}
-        </div>
         )
     }
 
