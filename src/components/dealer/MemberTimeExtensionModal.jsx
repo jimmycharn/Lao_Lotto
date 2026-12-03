@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { FiClock, FiCheck, FiX, FiAlertCircle, FiUser, FiCalendar, FiTrash2, FiUsers, FiPlus } from 'react-icons/fi'
 import { LOTTERY_TYPES } from '../../constants/lotteryTypes'
+import { useModalBackButton } from '../../utils/useModalBackButton'
 import './MemberTimeExtensionModal.css'
 
 export default function MemberTimeExtensionModal({
@@ -12,20 +13,17 @@ export default function MemberTimeExtensionModal({
     onSave,
     onRevoke
 }) {
-    if (!isOpen || !round) return null
+    const isModalActive = Boolean(isOpen && round)
+
+    // Register Android / Browser Back button handler unconditionally before any early return
+    useModalBackButton(isModalActive, () => onClose?.())
 
     // Multi-member selected IDs state
     const [selectedMemberIds, setSelectedMemberIds] = useState([])
-    const [currentTime, setCurrentTime] = useState(new Date())
-
-    // Update current time every second for live calculations
-    useEffect(() => {
-        const timer = setInterval(() => setCurrentTime(new Date()), 1000)
-        return () => clearInterval(timer)
-    }, [])
+    const [currentTime, setCurrentTime] = useState(() => new Date())
 
     // Check if round's normal close time is in the future
-    const isRoundBeforeClose = round.close_time && new Date(round.close_time) > currentTime
+    const isRoundBeforeClose = Boolean(round?.close_time && new Date(round.close_time) > currentTime)
 
     // Mode: 'duration' (ยืดเวลา) | 'specific_time' (กำหนดเวลาปิดตรงๆ)
     const [mode, setMode] = useState('duration')
@@ -37,9 +35,20 @@ export default function MemberTimeExtensionModal({
     const [isSaving, setIsSaving] = useState(false)
     const [isRevoking, setIsRevoking] = useState(false)
 
-    // Sync selected members when modal opens or member prop changes
+    // Update current time every second only while modal is active
     useEffect(() => {
-        if (!isOpen) return
+        if (!isModalActive) return
+        setCurrentTime(new Date())
+        const timer = setInterval(() => setCurrentTime(new Date()), 1000)
+        return () => clearInterval(timer)
+    }, [isModalActive])
+
+    // Sync selected members & baseTimeMode when modal opens or member prop changes
+    useEffect(() => {
+        if (!isOpen || !round) return
+        const roundStillOpen = Boolean(round.close_time && new Date(round.close_time) > new Date())
+        setBaseTimeMode(roundStillOpen ? 'round_close' : 'now')
+
         if (member?.id) {
             // When opened for a specific member from their row
             setSelectedMemberIds([member.id])
@@ -56,7 +65,25 @@ export default function MemberTimeExtensionModal({
                 setSelectedMemberIds([])
             }
         }
-    }, [isOpen, member?.id, round.id])
+    }, [isOpen, member?.id, round?.id])
+
+    // Set initial specific time based on whether round is open or closed
+    useEffect(() => {
+        if (!isModalActive) return
+        if (!specificTime) {
+            let target
+            if (round?.close_time && new Date(round.close_time) > new Date()) {
+                target = new Date(new Date(round.close_time).getTime() + 5 * 60 * 1000)
+            } else {
+                target = new Date(Date.now() + 10 * 60 * 1000)
+            }
+            const hh = String(target.getHours()).padStart(2, '0')
+            const mm = String(target.getMinutes()).padStart(2, '0')
+            setSpecificTime(`${hh}:${mm}`)
+        }
+    }, [isModalActive, round?.close_time, specificTime])
+
+    if (!isOpen || !round) return null
 
     // Member helper methods
     const handleAddMember = (memberId) => {
@@ -101,21 +128,6 @@ export default function MemberTimeExtensionModal({
 
     const totalActiveInRound = Object.entries(round.temp_open_members || {})
         .filter(([_, info]) => info?.expires_at && new Date(info.expires_at) > currentTime).length
-
-    // Set initial specific time based on whether round is open or closed
-    useEffect(() => {
-        if (!specificTime) {
-            let target
-            if (round?.close_time && new Date(round.close_time) > new Date()) {
-                target = new Date(new Date(round.close_time).getTime() + 5 * 60 * 1000)
-            } else {
-                target = new Date(Date.now() + 10 * 60 * 1000)
-            }
-            const hh = String(target.getHours()).padStart(2, '0')
-            const mm = String(target.getMinutes()).padStart(2, '0')
-            setSpecificTime(`${hh}:${mm}`)
-        }
-    }, [round?.close_time])
 
     // Calculate Target Expiry Date based on chosen mode and base time
     const getTargetExpiryDate = () => {
@@ -229,8 +241,11 @@ export default function MemberTimeExtensionModal({
     }
 
     return (
-        <div 
-            className="member-extension-backdrop" 
+        <div
+            className="member-extension-backdrop"
+            role="dialog"
+            aria-modal="true"
+            data-modal-managed="hook"
             onClick={onClose}
         >
             <div 
