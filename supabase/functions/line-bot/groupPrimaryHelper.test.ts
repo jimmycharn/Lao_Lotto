@@ -3,6 +3,7 @@ import {
   isSinglePrimaryGroup,
   parseTotalShortcutCommand,
   resolveSinglePrimarySender,
+  resolveStaffRepresentativeProfileId,
   formatGroupAssistantBillNote,
   buildSinglePrimaryNeedEmailMessage,
   buildSinglePrimaryPrimaryCreatedMessage,
@@ -143,10 +144,10 @@ describe('groupPrimaryHelper', () => {
       expect(blocked).toEqual({ mode: 'blocked_assistant' });
     });
 
-    it('uses primary_profile_id as staff target fallback when staff_member_id is empty', () => {
+    it('always enforces primary_profile_id over stale staff_member_id in single_primary groups', () => {
       expect(
         resolveSinglePrimarySender({
-          groupLink: groupB,
+          groupLink: { ...groupB, staff_member_id: 'OTHER_MEMBER' },
           senderProfile: { id: 'D1', full_name: 'Dealer', role: 'dealer' },
           senderLineUserId: 'U_DEALER',
           isStaffOrManager: true,
@@ -158,6 +159,22 @@ describe('groupPrimaryHelper', () => {
         hideCommission: false,
         filterBySubmittedLineUid: null,
       });
+
+      expect(
+        resolveStaffRepresentativeProfileId({
+          group_binding_mode: 'single_primary',
+          primary_profile_id: 'PROF_B',
+          staff_member_id: 'OTHER_MEMBER',
+        })
+      ).toBe('PROF_B');
+
+      expect(
+        resolveStaffRepresentativeProfileId({
+          group_binding_mode: 'multi_member',
+          primary_profile_id: 'PROF_B',
+          staff_member_id: 'OTHER_MEMBER',
+        })
+      ).toBe('OTHER_MEMBER');
     });
   });
 

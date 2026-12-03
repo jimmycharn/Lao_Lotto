@@ -537,17 +537,28 @@ export default function DealerLineBotTab({ user, profile }) {
         }
     }
 
-    const handleToggleAllowStaffBet = async (groupId, allowed) => {
-        setLineGroups(prev => prev.map(g => g.id === groupId ? { ...g, allow_staff_bet: allowed } : g))
+    const handleToggleAllowStaffBet = async (group, allowed) => {
+        const isSinglePrimary = group.group_binding_mode === 'single_primary'
+        const forcedStaffMemberId = isSinglePrimary ? (allowed ? (group.primary_profile_id || null) : null) : group.staff_member_id
+        setLineGroups(prev => prev.map(g => g.id === group.id ? {
+            ...g,
+            allow_staff_bet: allowed,
+            ...(isSinglePrimary ? { staff_member_id: forcedStaffMemberId } : {})
+        } : g))
 
         try {
+            const updatePayload = {
+                allow_staff_bet: allowed,
+                updated_at: new Date().toISOString()
+            }
+            if (isSinglePrimary) {
+                updatePayload.staff_member_id = forcedStaffMemberId
+            }
+
             const { error } = await supabase
                 .from('line_groups')
-                .update({
-                    allow_staff_bet: allowed,
-                    updated_at: new Date().toISOString()
-                })
-                .eq('id', groupId)
+                .update(updatePayload)
+                .eq('id', group.id)
 
             if (error) throw error
 
@@ -649,14 +660,27 @@ export default function DealerLineBotTab({ user, profile }) {
     }
 
     const handleUpdateGroupBindingMode = async (group, newMode) => {
-        setLineGroups(prev => prev.map(g => g.id === group.id ? { ...g, group_binding_mode: newMode } : g))
+        const nextStaffMemberId = newMode === 'single_primary' && group.allow_staff_bet
+            ? (group.primary_profile_id || null)
+            : group.staff_member_id
+
+        setLineGroups(prev => prev.map(g => g.id === group.id ? {
+            ...g,
+            group_binding_mode: newMode,
+            staff_member_id: nextStaffMemberId
+        } : g))
         try {
+            const updatePayload = {
+                group_binding_mode: newMode,
+                updated_at: new Date().toISOString()
+            }
+            if (newMode === 'single_primary' && group.allow_staff_bet) {
+                updatePayload.staff_member_id = group.primary_profile_id || null
+            }
+
             const { error } = await supabase
                 .from('line_groups')
-                .update({
-                    group_binding_mode: newMode,
-                    updated_at: new Date().toISOString()
-                })
+                .update(updatePayload)
                 .eq('id', group.id)
 
             if (error) throw error
@@ -678,15 +702,25 @@ export default function DealerLineBotTab({ user, profile }) {
 
     const handleUpdateGroupPrimaryProfile = async (group, primaryProfileId) => {
         const value = primaryProfileId === '' ? null : primaryProfileId
-        setLineGroups(prev => prev.map(g => g.id === group.id ? { ...g, primary_profile_id: value } : g))
+        const syncStaff = group.group_binding_mode === 'single_primary' && group.allow_staff_bet
+        setLineGroups(prev => prev.map(g => g.id === group.id ? {
+            ...g,
+            primary_profile_id: value,
+            ...(syncStaff ? { staff_member_id: value } : {})
+        } : g))
 
         try {
+            const updatePayload = {
+                primary_profile_id: value,
+                updated_at: new Date().toISOString()
+            }
+            if (syncStaff) {
+                updatePayload.staff_member_id = value
+            }
+
             const { error } = await supabase
                 .from('line_groups')
-                .update({
-                    primary_profile_id: value,
-                    updated_at: new Date().toISOString()
-                })
+                .update(updatePayload)
                 .eq('id', group.id)
 
             if (error) throw error
@@ -900,20 +934,26 @@ export default function DealerLineBotTab({ user, profile }) {
         const bindingMode = group.group_binding_mode || 'multi_member'
         const isSinglePrimary = bindingMode === 'single_primary'
         const groupPrimaryOptions = isSinglePrimary ? getGroupLinkedMemberOptions(group) : []
+        const selectedPrimaryOpt = isSinglePrimary && group.primary_profile_id
+            ? groupPrimaryOptions.find(opt => opt.id === group.primary_profile_id)
+            : null
+        const primaryDisplayName = selectedPrimaryOpt
+            ? `${selectedPrimaryOpt.full_name}${selectedPrimaryOpt.member_code ? ` (${selectedPrimaryOpt.member_code})` : ''}`
+            : ''
 
         return (
-        <div style={{ width: '100%' }}>
+        <div className="lb-group-settings-stack">
             <div className="lb-group-primary-box">
                 <div className="lb-group-primary-row">
-                    <label>รูปแบบกลุ่ม:</label>
+                    <label>รูปแบบ:</label>
                     <select
                         className="form-input"
                         value={bindingMode}
                         disabled={!isOwnerOrSuper}
                         onChange={e => handleUpdateGroupBindingMode(group, e.target.value)}
                     >
-                        <option value="single_primary">👤 บัญชีหลักเดียว (1 กลุ่ม : 1 บัญชี)</option>
-                        <option value="multi_member">👥 กลุ่มรวม (แยกบัญชีตามผู้ส่ง)</option>
+                        <option value="single_primary">👤 บัญชีหลักเดียว</option>
+                        <option value="multi_member">👥 กลุ่มรวม</option>
                     </select>
                 </div>
 
@@ -932,17 +972,17 @@ export default function DealerLineBotTab({ user, profile }) {
                                 }}
                                 onChange={e => handleUpdateGroupPrimaryProfile(group, e.target.value)}
                             >
-                                <option value="">-- ยังไม่ตั้ง (คนสมัครใหม่คนแรก / เลือกจากในกลุ่ม) --</option>
+                                <option value="">-- ยังไม่ตั้งบัญชีหลัก --</option>
                                 {groupPrimaryOptions.map(m => (
                                     <option key={m.id} value={m.id}>
-                                        {m.full_name}{m.member_code ? ` (${m.member_code})` : ''}{m.isFallback ? ' [กำลังโหลดสมาชิกกลุ่ม]' : ''}
+                                        {m.full_name}{m.member_code ? ` (${m.member_code})` : ''}{m.isFallback ? ' [กำลังโหลด]' : ''}
                                     </option>
                                 ))}
                             </select>
                         </div>
                         {!loadingGroupMembers[group.line_group_id] && groupPrimaryOptions.length === 0 && (
-                            <span className="lb-field-hint" style={{ fontSize: '0.68rem', marginTop: '0.2rem' }}>
-                                เลือกได้เฉพาะสมาชิกที่อยู่ในกลุ่มนี้และผูกบัญชีแล้ว (ยังไม่มีสมาชิกในกลุ่มที่ผูกบัญชี)
+                            <span className="lb-field-hint lb-group-primary-hint">
+                                เลือกได้เฉพาะสมาชิกที่อยู่ในกลุ่มและผูกบัญชีแล้ว
                             </span>
                         )}
                     </div>
@@ -991,34 +1031,38 @@ export default function DealerLineBotTab({ user, profile }) {
 
                 <label
                     className={`lb-toggle-pill ${group.allow_staff_bet ? 'active-success' : ''}`}
-                    title="อนุญาตให้แอดมินส่งเลขในนามสมาชิกตัวแทน"
+                    title={isSinglePrimary ? 'อนุญาตให้แอดมินส่งเลขเข้าบัญชีหลักของกลุ่มนี้' : 'อนุญาตให้แอดมินส่งเลขในนามสมาชิกตัวแทน'}
                 >
                     <input
                         type="checkbox"
                         checked={group.allow_staff_bet || false}
                         disabled={!isOwnerOrSuper}
-                        onChange={e => handleToggleAllowStaffBet(group.id, e.target.checked)}
+                        onChange={e => handleToggleAllowStaffBet(group, e.target.checked)}
                     />
                     <span>ส่งเลขแทน</span>
                 </label>
             </div>
 
             {group.allow_staff_bet && (
-                <select
-                    className="form-input lb-staff-select"
-                    value={group.staff_member_id || ''}
-                    disabled={!isOwnerOrSuper}
-                    onChange={e => handleUpdateStaffMember(group.id, e.target.value)}
-                >
-                    <option value="">
-                        {group.group_binding_mode === 'single_primary' && group.primary_profile_id
-                            ? '-- ใช้บัญชีหลักของกลุ่มอัตโนมัติ --'
-                            : '-- เลือกบัญชีตัวแทน --'}
-                    </option>
-                    {activeMembers.map(m => (
-                        <option key={m.id} value={m.id}>{m.full_name} {m.member_code ? `(${m.member_code})` : ''}</option>
-                    ))}
-                </select>
+                isSinglePrimary ? (
+                    <div className={`lb-staff-primary-hint ${group.primary_profile_id ? '' : 'warn'}`}>
+                        {group.primary_profile_id
+                            ? <>↪ ส่งเลขแทนเข้าบัญชีหลัก: <strong>{primaryDisplayName || 'บัญชีหลักของกลุ่ม'}</strong></>
+                            : <>⚠️ กรุณาเลือก &quot;บัญชีหลัก&quot; ด้านบนก่อนส่งเลขแทน</>}
+                    </div>
+                ) : (
+                    <select
+                        className="form-input lb-staff-select"
+                        value={group.staff_member_id || ''}
+                        disabled={!isOwnerOrSuper}
+                        onChange={e => handleUpdateStaffMember(group.id, e.target.value)}
+                    >
+                        <option value="">-- เลือกบัญชีตัวแทน --</option>
+                        {activeMembers.map(m => (
+                            <option key={m.id} value={m.id}>{m.full_name} {m.member_code ? `(${m.member_code})` : ''}</option>
+                        ))}
+                    </select>
+                )
             )}
         </div>
         )
@@ -1322,13 +1366,13 @@ export default function DealerLineBotTab({ user, profile }) {
                         <>
                             {/* Desktop Table View */}
                             <div className="lb-table-wrap line-groups-table-desktop">
-                                <table className="lb-table" style={{ minWidth: '840px' }}>
+                                <table className="lb-table" style={{ minWidth: '890px' }}>
                                     <thead>
                                         <tr>
-                                            <th style={{ minWidth: '190px' }}>ชื่อกลุ่ม / ID</th>
-                                            <th style={{ width: '118px', minWidth: '118px' }}>หวยหลัก</th>
-                                            <th style={{ width: '145px', minWidth: '145px' }}>เคลียร์เงิน</th>
-                                            <th style={{ minWidth: '250px' }}>การตั้งค่ากลุ่ม</th>
+                                            <th style={{ minWidth: '185px' }}>ชื่อกลุ่ม / ID</th>
+                                            <th style={{ width: '112px', minWidth: '112px' }}>หวยหลัก</th>
+                                            <th style={{ width: '142px', minWidth: '142px' }}>เคลียร์เงิน</th>
+                                            <th style={{ minWidth: '295px' }}>การตั้งค่ากลุ่ม</th>
                                             <th style={{ width: '82px', textAlign: 'center' }}>สถานะ</th>
                                             <th style={{ width: '48px', textAlign: 'center' }}>ลบ</th>
                                         </tr>

@@ -130,7 +130,7 @@ export function resolveSinglePrimarySender(params: {
   if (isStaffOrManager) {
     return {
       mode: 'staff',
-      targetProfileId: groupLink?.staff_member_id || primaryProfileId,
+      targetProfileId: primaryProfileId,
       hideCommission: false,
       filterBySubmittedLineUid: null,
     };
@@ -169,6 +169,16 @@ export function resolveSinglePrimarySender(params: {
     hasOwnPrimaryProfile,
     assistantDisplayName,
   };
+}
+
+export function resolveStaffRepresentativeProfileId(
+  groupLink: Pick<GroupLinkPrimaryMeta, 'group_binding_mode' | 'primary_profile_id' | 'staff_member_id'> | null | undefined
+): string | null {
+  if (!groupLink) return null;
+  if (isSinglePrimaryGroup(groupLink)) {
+    return groupLink.primary_profile_id || null;
+  }
+  return groupLink.staff_member_id || null;
 }
 
 /**

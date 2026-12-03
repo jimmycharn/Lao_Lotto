@@ -83,6 +83,7 @@ import {
   isSinglePrimaryGroup,
   parseTotalShortcutCommand,
   resolveSinglePrimarySender,
+  resolveStaffRepresentativeProfileId,
   formatGroupAssistantBillNote,
   buildSinglePrimaryNeedEmailMessage,
   buildSinglePrimaryPrimaryCreatedMessage,
@@ -16933,7 +16934,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 const param = text.substring('/ส่งแทน'.length).trim();
                 
                 if (param === '') {
-                  const activeMemberId = groupLink.impersonate_user_id || (groupLink.allow_staff_bet ? groupLink.staff_member_id : null);
+                  const staffRepId = groupLink.allow_staff_bet ? resolveStaffRepresentativeProfileId(groupLink) : null;
+                  const activeMemberId = isSinglePrimaryGroup(groupLink)
+                    ? staffRepId
+                    : (groupLink.impersonate_user_id || staffRepId);
                   if (activeMemberId) {
                     const { data: impProfile } = await supabase
                       .from('profiles')
@@ -16981,6 +16985,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   } else {
                     await sendLineReply(replyToken, `✅ ปิดระบบส่งแทนสมาชิกเรียบร้อยแล้ว (การแทงหลังจากนี้จะเป็นของแอดมินหรือสมาชิกตัวแทนกลุ่มตามปกติ)`);
                   }
+                  continue;
+                }
+
+                if (isSinglePrimaryGroup(groupLink)) {
+                  await sendLineReply(
+                    replyToken,
+                    `ℹ️ กลุ่มนี้ตั้งค่ารูปแบบ "บัญชีหลักเดียว" การส่งเลขแทนจะเข้าบัญชีหลักของกลุ่มอัตโนมัติค่ะ\n(หากต้องการเปลี่ยนเป็นบัญชีอื่น กรุณาปรับรูปแบบกลุ่มเป็น "กลุ่มรวม" ในหน้าตั้งค่า LINE Bot)`
+                  );
                   continue;
                 }
 
@@ -21278,9 +21290,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
         if (isStaffSender && groupLink) {
           if (parsedBets.length > 0) {
-            // Check if group settings allow staff betting and have a valid representative member
-            if (!groupLink.allow_staff_bet || !groupLink.staff_member_id) {
-              await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์ ซื้อเลข(แทง)ในกลุ่มนี้`);
+            const targetRepId = resolveStaffRepresentativeProfileId(groupLink);
+            // Check if group settings allow staff betting and have a valid target member (forced primary for single_primary)
+            if (!groupLink.allow_staff_bet || !targetRepId) {
+              if (groupLink.allow_staff_bet && isSinglePrimaryGroup(groupLink) && !groupLink.primary_profile_id) {
+                await sendLineReply(replyToken, `⚠️ กลุ่มนี้เปิด "ส่งเลขแทน" แล้ว แต่ยังไม่ได้ตั้งค่าบัญชีหลักของกลุ่ม กรุณาเลือกบัญชีหลักในหน้าตั้งค่า LINE Bot ก่อนค่ะ`);
+              } else {
+                await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์ ซื้อเลข(แทง)ในกลุ่มนี้`);
+              }
               continue;
             }
 
@@ -21288,7 +21305,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             const { data: repProfile } = await supabase
               .from('profiles')
               .select('id, full_name, role, is_active, line_poy_display, admin_poy_display')
-              .eq('id', groupLink.staff_member_id)
+              .eq('id', targetRepId)
               .eq('is_active', true)
               .maybeSingle();
 
