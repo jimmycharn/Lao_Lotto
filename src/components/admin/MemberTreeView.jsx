@@ -139,7 +139,7 @@ export default function MemberTreeView({
     }
 
     return (
-        <div className="member-tree-container">
+        <div className={`member-tree-container perspective-${perspective}`}>
             {/* Toolbar */}
             <div className="tree-toolbar">
                 <div className="tree-mode-toggle">
@@ -172,10 +172,6 @@ export default function MemberTreeView({
             </div>
 
             {/* Tree Nodes */}
-            <div className="tree-scroll-hint">
-                <FiMove />
-                <span>เลื่อนซ้าย-ขวา ในผัง เพื่อดูข้อมูลหรือกดปุ่ม</span>
-            </div>
             <div className="tree-scroll-container">
                 <div className="tree-nodes-wrap">
                 {rootNodes.length === 0 ? (
@@ -192,7 +188,10 @@ export default function MemberTreeView({
                         const isSelfNode = node.id === currentUserId
 
                         return (
-                            <div className={`tree-node-card ${node.is_active === false ? 'node-blocked' : ''}`} key={node.id}>
+                            <div
+                                className={`tree-node-card ${isExpanded ? 'node-expanded' : ''} ${node.is_active === false ? 'node-blocked' : ''}`}
+                                key={node.id}
+                            >
                                 <div className="tree-node-header" onClick={() => toggleNode(node.id)}>
                                     <div className="tree-node-left">
                                         <div className="tree-expand-icon">
@@ -201,6 +200,9 @@ export default function MemberTreeView({
                                         <div className="tree-node-info">
                                             <span className="tree-node-title">
                                                 {node.full_name || 'ไม่ระบุชื่อ'}
+                                                <span className="tree-member-count-inline" title={perspective === 'dealer' ? `สมาชิก ${children.length} คน` : `สังกัด ${children.length} เจ้ามือ`}>
+                                                    ({children.length})
+                                                </span>
                                                 {isSelfNode && (
                                                     <span className="status-badge current-user" style={{ marginLeft: '6px', background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', fontSize: '0.75rem' }}>(คุณ)</span>
                                                 )}
@@ -217,11 +219,6 @@ export default function MemberTreeView({
                                     <div className="tree-node-right">
                                         <span className={`role-badge ${getRoleBadgeClass(node.role)}`}>
                                             {getRoleLabel(node.role)}
-                                        </span>
-                                        <span className="tree-count-badge">
-                                            {perspective === 'dealer'
-                                                ? `สมาชิก ${children.length} คน`
-                                                : `สังกัด ${children.length} เจ้ามือ`}
                                         </span>
                                         {onEditUser && (
                                             <button
@@ -260,23 +257,26 @@ export default function MemberTreeView({
                                                 {perspective === 'dealer' ? 'ยังไม่มีสมาชิกในสังกัด' : 'ยังไม่ได้สังกัดเจ้ามือใด'}
                                             </div>
                                         ) : (
-                                            children.map(child => {
+                                            children.map((child, childIdx) => {
                                                 const isSelfChild = child.id === currentUserId
                                                 return (
                                                     <div className={`tree-child-item ${child.is_active === false ? 'child-blocked' : ''}`} key={child.id}>
-                                                        <div className="tree-node-info">
-                                                            <span className="tree-node-title" style={{ fontSize: '0.875rem' }}>
-                                                                {child.full_name || 'ไม่ระบุชื่อ'}
-                                                                {isSelfChild && (
-                                                                    <span className="status-badge current-user" style={{ marginLeft: '6px', background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', fontSize: '0.75rem' }}>(คุณ)</span>
-                                                                )}
-                                                                {child.is_active === false && (
-                                                                    <span className="status-badge blocked" style={{ marginLeft: '6px' }}>🔴 โดนบล็อก</span>
-                                                                )}
-                                                            </span>
-                                                            <span className="tree-node-sub">
-                                                                {child.email} • ใช้งานล่าสุด: {formatLastActive(child.last_login_at)}
-                                                            </span>
+                                                        <div className="tree-child-left">
+                                                            <span className="tree-child-index">{childIdx + 1}</span>
+                                                            <div className="tree-node-info">
+                                                                <span className="tree-node-title" style={{ fontSize: '0.875rem' }}>
+                                                                    {child.full_name || 'ไม่ระบุชื่อ'}
+                                                                    {isSelfChild && (
+                                                                        <span className="status-badge current-user" style={{ marginLeft: '6px', background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', fontSize: '0.75rem' }}>(คุณ)</span>
+                                                                    )}
+                                                                    {child.is_active === false && (
+                                                                        <span className="status-badge blocked" style={{ marginLeft: '6px' }}>🔴 โดนบล็อก</span>
+                                                                    )}
+                                                                </span>
+                                                                <span className="tree-node-sub">
+                                                                    {child.email} • ใช้งานล่าสุด: {formatLastActive(child.last_login_at)}
+                                                                </span>
+                                                            </div>
                                                         </div>
                                                         <div className="tree-child-right" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                                             <span className={`role-badge ${getRoleBadgeClass(child.role)}`}>

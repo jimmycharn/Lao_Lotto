@@ -443,3 +443,110 @@
     padding: 40px 20px;
     color: #94a3b8;
 }
+
+@media (max-width: 768px) {
+    .admin-referral-kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+
+    .admin-kpi-card {
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .kpi-icon {
+        width: 38px;
+        height: 38px;
+        font-size: 1.1rem;
+    }
+
+    .kpi-value {
+        font-size: 1.15rem;
+    }
+
+    .admin-card-section {
+        padding: 14px;
+    }
+}
+
+@media (max-width: 480px) {
+    .admin-referral-kpi-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Light Theme Support */
+[data-theme="light"] .admin-section-heading,
+[data-theme="light"] .kpi-value,
+[data-theme="light"] .user-info-col strong,
+[data-theme="light"] .bank-info-col strong,
+[data-theme="light"] .amount-text,
+[data-theme="light"] .form-row-info h4,
+html.theme-light .admin-section-heading,
+html.theme-light .kpi-value,
+html.theme-light .user-info-col strong,
+html.theme-light .bank-info-col strong,
+html.theme-light .amount-text,
+html.theme-light .form-row-info h4 {
+    color: #1a1a2e;
+}
+
+[data-theme="light"] .admin-kpi-card,
+[data-theme="light"] .admin-card-section,
+[data-theme="light"] .admin-modal,
+html.theme-light .admin-kpi-card,
+html.theme-light .admin-card-section,
+html.theme-light .admin-modal {
+    background: rgba(255, 255, 255, 0.96);
+    border-color: rgba(0, 0, 0, 0.08);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+[data-theme="light"] .admin-kpi-card.highlight-card,
+html.theme-light .admin-kpi-card.highlight-card {
+    background: linear-gradient(135deg, #ffffff 0%, rgba(245, 158, 11, 0.08) 100%);
+}
+
+[data-theme="light"] .admin-referral-nav,
+html.theme-light .admin-referral-nav {
+    border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="light"] .nav-tab-btn,
+[data-theme="light"] .pill-btn,
+html.theme-light .nav-tab-btn,
+html.theme-light .pill-btn {
+    color: rgba(0, 0, 0, 0.65);
+}
+
+[data-theme="light"] .pill-btn,
+html.theme-light .pill-btn {
+    background: rgba(0, 0, 0, 0.04);
+    border-color: rgba(0, 0, 0, 0.1);
+}
+
+[data-theme="light"] .admin-ref-table th,
+html.theme-light .admin-ref-table th {
+    background: rgba(0, 0, 0, 0.03);
+    color: rgba(0, 0, 0, 0.65);
+    border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="light"] .admin-ref-table td,
+[data-theme="light"] .detail-row,
+html.theme-light .admin-ref-table td,
+html.theme-light .detail-row {
+    color: #1a1a2e;
+    border-bottom-color: rgba(0, 0, 0, 0.06);
+}
+
+[data-theme="light"] .form-row-card,
+[data-theme="light"] .withdrawal-detail-box,
+[data-theme="light"] .relationship-summary-box,
+html.theme-light .form-row-card,
+html.theme-light .withdrawal-detail-box,
+html.theme-light .relationship-summary-box {
+    background: rgba(0, 0, 0, 0.03);
+    border-color: rgba(0, 0, 0, 0.08);
+}

@@ -21,7 +21,6 @@ const BuyLottery = lazy(() => import('./pages/BuyLottery'))
 const History = lazy(() => import('./pages/History'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Dealer = lazy(() => import('./pages/Dealer'))
-const Admin = lazy(() => import('./pages/Admin'))
 const SuperAdmin = lazy(() => import('./pages/SuperAdmin'))
 const UserDashboard = lazy(() => import('./pages/UserDashboard'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
@@ -208,11 +207,7 @@ function AppContent() {
               />
               <Route
                 path="/admin"
-                element={
-                  <ProtectedRoute requireAuth requireAdmin>
-                    <Admin />
-                  </ProtectedRoute>
-                }
+                element={<Navigate to="/superadmin?tab=rounds" replace />}
               />
               <Route
                 path="/superadmin"

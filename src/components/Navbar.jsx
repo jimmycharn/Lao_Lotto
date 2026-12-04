@@ -66,7 +66,6 @@ export default function Navbar() {
 
     const adminLinks = [
         { path: '/dealer', label: 'หน้าหลัก', icon: <FiUsers />, role: 'dealer' },
-        { path: '/admin', label: 'แอดมิน', icon: <FiSettings />, role: 'superadmin' },
         { path: '/superadmin', label: 'Super Admin', icon: <FiSettings />, role: 'superadmin' },
     ]
 
