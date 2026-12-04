@@ -176,19 +176,19 @@ export default function DealersTab({
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    className={`btn btn-icon btn-sm ${dealer.is_active === false ? 'btn-success' : 'btn-danger'}`}
-                                                    title={dealer.is_active === false ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
-                                                    onClick={() => onToggleDealerStatus(dealer, dealer.is_active === false)}
-                                                >
-                                                    <FiPower />
-                                                </button>
-                                                <button
-                                                    type="button"
                                                     className="btn btn-icon btn-sm"
                                                     title="ตั้งค่าเจ้ามือ"
                                                     onClick={() => onSelectDealer(dealer, subscription)}
                                                 >
                                                     <FiSettings />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`btn btn-icon btn-sm sa-btn-push-right ${dealer.is_active === false ? 'btn-success' : 'btn-danger'}`}
+                                                    title={dealer.is_active === false ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
+                                                    onClick={() => onToggleDealerStatus(dealer, dealer.is_active === false)}
+                                                >
+                                                    <FiPower />
                                                 </button>
                                             </div>
                                         </div>

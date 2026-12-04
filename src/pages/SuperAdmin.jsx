@@ -1247,6 +1247,16 @@ export default function SuperAdmin() {
     }
 
     const toggleDealerStatus = async (dealer, activate) => {
+        if (!activate) {
+            const dealerName = dealer.full_name || dealer.email || 'เจ้ามือรายนี้'
+            if (!(await confirmDialog({
+                title: 'ยืนยันการปิดใช้งานเจ้ามือ',
+                message: `ต้องการปิดใช้งานเจ้ามือ "${dealerName}" ใช่หรือไม่?\nเจ้ามือจะไม่สามารถเปิดรับแทงหรือใช้งานระบบได้จนกว่าจะเปิดใช้งานอีกครั้ง`,
+                confirmText: 'ปิดใช้งาน',
+                type: 'danger'
+            }))) return
+        }
+
         try {
             const { error } = await supabase.from('profiles').update({ is_active: activate }).eq('id', dealer.id)
             if (error) throw error

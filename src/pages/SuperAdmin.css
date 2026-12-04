@@ -2289,8 +2289,17 @@ html.theme-light .model-item-row:hover {
     border-radius: 12px;
 }
 
+.sa-primary-cell .dealer-info {
+    width: 100%;
+}
+
 .sa-inline-actions {
     margin-top: 0.45rem;
+    width: 100%;
+}
+
+.sa-btn-push-right {
+    margin-left: auto;
 }
 
 .sa-select-wrap {
@@ -2452,11 +2461,7 @@ html.theme-light .sa-provider-chip.active {
 }
 
 [data-theme="light"] .sa-select-wrap,
-html.theme-light .sa-inline-actions {
-    margin-top: 0.45rem;
-}
-
-.sa-select-wrap {
+html.theme-light .sa-select-wrap {
     background: rgba(255, 255, 255, 0.95) !important;
     border-color: rgba(0, 0, 0, 0.15) !important;
     color: #1a1a2e !important;
