@@ -6,6 +6,7 @@ import {
     FiPower,
     FiPlus,
     FiMinus,
+    FiSettings,
     FiX
 } from 'react-icons/fi'
 
@@ -142,15 +143,13 @@ export default function DealersTab({
                             return (
                                 <tr
                                     key={dealer.id}
-                                    className={`clickable-row ${dealer.is_active === false ? 'inactive-dealer' : ''}`}
-                                    onClick={() => onSelectDealer(dealer, subscription)}
-                                    style={{ cursor: 'pointer' }}
+                                    className={dealer.is_active === false ? 'inactive-dealer' : ''}
                                 >
                                     <td data-label="เจ้ามือ" className="sa-primary-cell">
                                         <div className="dealer-info">
                                             <span className="dealer-name">{dealer.full_name || 'ไม่มีชื่อ'}</span>
                                             <span className="dealer-email">{dealer.email}</span>
-                                            <div className="action-buttons sa-inline-actions" onClick={e => e.stopPropagation()}>
+                                            <div className="action-buttons sa-inline-actions">
                                                 <button
                                                     type="button"
                                                     className="btn btn-icon btn-sm btn-success"
@@ -182,6 +181,14 @@ export default function DealersTab({
                                                     onClick={() => onToggleDealerStatus(dealer, dealer.is_active === false)}
                                                 >
                                                     <FiPower />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-icon btn-sm"
+                                                    title="ตั้งค่าเจ้ามือ"
+                                                    onClick={() => onSelectDealer(dealer, subscription)}
+                                                >
+                                                    <FiSettings />
                                                 </button>
                                             </div>
                                         </div>
