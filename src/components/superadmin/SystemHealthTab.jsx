@@ -101,6 +101,7 @@ export default function SystemHealthTab({
     const reclaimableEst = estimateReclaimableDbBytes(reclaimable)
     const performance = healthData?.performance || null
     const seqScanTables = Array.isArray(performance?.seq_scan_heavy_tables) ? performance.seq_scan_heavy_tables : []
+    const slowQueriesList = Array.isArray(performance?.slow_queries) ? performance.slow_queries : []
 
     const hasMigration279 = Boolean(healthData?.reclaimable || healthData?.snapshots || healthData?.daily_submissions)
     const isRpcMissing = Boolean(error && /superadmin_get_system_health|function.*does not exist|42883/i.test(error))
@@ -570,13 +571,42 @@ export default function SystemHealthTab({
                                     </span>
                                 </div>
                             </div>
-                            <div className="card-body" style={{ padding: seqScanTables.length > 0 ? 0 : undefined }}>
-                                {seqScanTables.length === 0 ? (
+                            <div className="card-body" style={{ padding: seqScanTables.length > 0 || slowQueriesList.length > 0 ? 0 : undefined }}>
+                                {slowQueriesList.length > 0 && (
+                                    <div className="data-table-container sa-table-flat sa-table-region sa-table-scroll-mobile" tabIndex={0} role="region" aria-label="รายการ Query ที่ทำงานช้า">
+                                        <table className="data-table sa-scroll-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>เวลา (วินาที)</th>
+                                                    <th>Role / App</th>
+                                                    <th>Wait Event</th>
+                                                    <th>คำสั่ง (ย่อ)</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {slowQueriesList.map((q, idx) => (
+                                                    <tr key={idx}>
+                                                        <td style={{ color: 'var(--color-warning, #f59e0b)', whiteSpace: 'nowrap' }}>
+                                                            <strong>{Number(q.duration_sec || 0).toFixed(1)} วิ</strong>
+                                                        </td>
+                                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                                            {q.usename} {q.application_name && q.application_name !== '-' ? `(${q.application_name})` : ''}
+                                                        </td>
+                                                        <td style={{ whiteSpace: 'nowrap' }}>{q.wait_event_type || '-'}</td>
+                                                        <td><code style={{ fontSize: '0.78rem' }}>{q.query_snippet || '-'}</code></td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+
+                                {seqScanTables.length === 0 && slowQueriesList.length === 0 ? (
                                     <div className="sa-all-clear">
                                         <FiCheckCircle />
-                                        <span>ไม่พบตารางใหญ่ที่ถูก Full Table Scan ผิดปกติ — Index ทำงานได้ดี</span>
+                                        <span>ไม่พบ Query ช้าหรือตารางใหญ่ที่ถูก Full Table Scan ผิดปกติ — ระบบทำงานได้ดี</span>
                                     </div>
-                                ) : (
+                                ) : seqScanTables.length > 0 ? (
                                     <div className="data-table-container sa-table-flat sa-table-region sa-table-scroll-mobile" tabIndex={0} role="region" aria-label="ตารางที่ถูก Full Table Scan บ่อย">
                                         <table className="data-table sa-scroll-table">
                                             <thead>
@@ -601,7 +631,7 @@ export default function SystemHealthTab({
                                             </tbody>
                                         </table>
                                     </div>
-                                )}
+                                ) : null}
                             </div>
                         </div>
                     )}

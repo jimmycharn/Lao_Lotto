@@ -199,6 +199,7 @@ DECLARE
     v_avg_sub_row_bytes BIGINT := 0;
     v_slow_queries_count INT := 0;
     v_waiting_locks_count INT := 0;
+    v_slow_queries JSONB := '[]'::jsonb;
     v_seq_scan_tables JSONB := '[]'::jsonb;
 BEGIN
     IF NOT EXISTS (
@@ -228,14 +229,32 @@ BEGIN
         COUNT(*) FILTER (WHERE state = 'idle')::INT,
         COUNT(*) FILTER (
             WHERE state = 'active'
+              AND backend_type = 'client backend'
               AND pid <> pg_backend_pid()
               AND query_start IS NOT NULL
               AND (NOW() - query_start) > INTERVAL '5 seconds'
+              AND COALESCE(usename, '') NOT IN (
+                  'supabase_admin',
+                  'supabase_realtime_admin',
+                  'supabase_replication_admin',
+                  'supabase_auth_admin',
+                  'supabase_storage_admin',
+                  'supabase_read_only_user'
+              )
+              AND COALESCE(application_name, '') NOT ILIKE 'realtime%'
+              AND COALESCE(query, '') NOT ILIKE '%realtime.list_changes%'
+              AND COALESCE(query, '') NOT ILIKE 'LISTEN %'
         )::INT,
         COUNT(*) FILTER (
             WHERE state = 'active'
+              AND backend_type = 'client backend'
               AND pid <> pg_backend_pid()
               AND wait_event_type = 'Lock'
+              AND COALESCE(usename, '') NOT IN (
+                  'supabase_admin',
+                  'supabase_realtime_admin',
+                  'supabase_replication_admin'
+              )
         )::INT
     INTO
         v_total_connections,
@@ -245,6 +264,39 @@ BEGIN
         v_waiting_locks_count
     FROM pg_stat_activity
     WHERE datname = current_database();
+
+    -- Capture details of genuine slow app queries (> 5s) excluding Supabase internal workers
+    SELECT COALESCE(jsonb_agg(q_data), '[]'::jsonb)
+    INTO v_slow_queries
+    FROM (
+        SELECT jsonb_build_object(
+            'duration_sec', ROUND(EXTRACT(EPOCH FROM (NOW() - query_start))::NUMERIC, 1),
+            'usename', COALESCE(usename, '-'),
+            'application_name', COALESCE(NULLIF(application_name, ''), '-'),
+            'wait_event_type', COALESCE(wait_event_type, '-'),
+            'query_snippet', LEFT(REGEXP_REPLACE(COALESCE(query, ''), '\s+', ' ', 'g'), 140)
+        ) AS q_data
+        FROM pg_stat_activity
+        WHERE datname = current_database()
+          AND state = 'active'
+          AND backend_type = 'client backend'
+          AND pid <> pg_backend_pid()
+          AND query_start IS NOT NULL
+          AND (NOW() - query_start) > INTERVAL '5 seconds'
+          AND COALESCE(usename, '') NOT IN (
+              'supabase_admin',
+              'supabase_realtime_admin',
+              'supabase_replication_admin',
+              'supabase_auth_admin',
+              'supabase_storage_admin',
+              'supabase_read_only_user'
+          )
+          AND COALESCE(application_name, '') NOT ILIKE 'realtime%'
+          AND COALESCE(query, '') NOT ILIKE '%realtime.list_changes%'
+          AND COALESCE(query, '') NOT ILIKE 'LISTEN %'
+        ORDER BY (NOW() - query_start) DESC
+        LIMIT 5
+    ) q;
 
     -- 3. Cache hit ratio
     SELECT COALESCE(blks_hit, 0), COALESCE(blks_read, 0)
@@ -502,6 +554,7 @@ BEGIN
         'performance', jsonb_build_object(
             'slow_queries_count', v_slow_queries_count,
             'waiting_locks_count', v_waiting_locks_count,
+            'slow_queries', v_slow_queries,
             'seq_scan_heavy_tables', v_seq_scan_tables
         )
     );
