@@ -2106,6 +2106,7 @@ export default function SuperAdmin() {
                                         <DealersTab
                                             dealers={dealers}
                                             dealerCredits={dealerCredits}
+                                            creditTransactions={creditTransactions}
                                             searchTerm={searchTerm}
                                             onSearchChange={setSearchTerm}
                                             filterStatus={filterStatus}
