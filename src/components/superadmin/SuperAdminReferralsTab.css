@@ -333,8 +333,9 @@
 .admin-settings-form {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    max-width: 720px;
+    gap: 14px;
+    width: 100%;
+    max-width: 100%;
 }
 
 .form-row-card {
@@ -342,9 +343,9 @@
     justify-content: space-between;
     align-items: center;
     background: rgba(0, 0, 0, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 10px;
-    padding: 16px 20px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
+    padding: 14px 18px;
     gap: 16px;
 }
 
@@ -510,7 +511,53 @@
     }
 
     .admin-card-section {
-        padding: 14px;
+        padding: 10px;
+        border-radius: 12px;
+    }
+
+    .admin-settings-form {
+        gap: 10px;
+    }
+
+    .form-row-card {
+        padding: 12px;
+        gap: 12px;
+        border-radius: 10px;
+        align-items: flex-start;
+    }
+
+    .form-row-card:has(.rate-control) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .form-row-info h4 {
+        font-size: 0.92rem;
+        line-height: 1.35;
+    }
+
+    .form-row-info p {
+        font-size: 0.78rem;
+        line-height: 1.45;
+    }
+
+    .rate-control {
+        width: 100%;
+    }
+
+    .rate-control .input-group {
+        width: 100%;
+    }
+
+    .rate-control .input-group input {
+        flex: 1;
+        width: 100% !important;
+    }
+
+    .admin-settings-form .form-actions .btn {
+        width: 100%;
+        justify-content: center;
     }
 }
 
