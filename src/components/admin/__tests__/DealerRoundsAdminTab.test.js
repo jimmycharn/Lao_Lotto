@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
     filterRounds,
+    getAvailableRoundLotteryTypes,
     computeOverviewStats,
     formatRoundDate,
     getRoundDateISO,
@@ -348,6 +349,32 @@ describe('DealerRoundsAdminTab Helpers', () => {
             expect(metrics.netProfit).toBe(0)
             expect(metrics.netPending).toBe(0)
             expect(metrics.isNeutral).toBe(true)
+        })
+    })
+
+    describe('getAvailableRoundLotteryTypes & lotteryTypeFilter', () => {
+        const sampleRounds = [
+            { id: 'r1', dealer_id: 'd1', lottery_type: 'lao', status: 'announced', close_time: '2026-12-04T13:15:00Z' },
+            { id: 'r2', dealer_id: 'd1', lottery_type: 'thai', status: 'announced', close_time: '2026-12-01T08:15:00Z' },
+            { id: 'r3', dealer_id: 'd1', lottery_type: 'lao', status: 'announced', close_time: '2026-12-03T13:15:00Z' },
+            { id: 'r4', dealer_id: 'd2', lottery_type: 'yeekee', status: 'open', close_time: '2026-12-05T13:15:00Z' }
+        ]
+
+        it('returns only lottery types present in rounds, ordered and scoped by dealer', () => {
+            expect(getAvailableRoundLotteryTypes(sampleRounds, 'all')).toEqual([
+                { type: 'thai', label: 'หวยไทย', count: 1 },
+                { type: 'lao', label: 'หวยลาว', count: 2 },
+                { type: 'yeekee', label: 'จับยี่กี่', count: 1 }
+            ])
+            expect(getAvailableRoundLotteryTypes(sampleRounds, 'd1')).toEqual([
+                { type: 'thai', label: 'หวยไทย', count: 1 },
+                { type: 'lao', label: 'หวยลาว', count: 2 }
+            ])
+        })
+
+        it('filters rounds by lotteryTypeFilter accurately', () => {
+            const laoOnly = filterRounds(sampleRounds, { lotteryTypeFilter: 'lao' })
+            expect(laoOnly.map(r => r.id)).toEqual(['r1', 'r3'])
         })
     })
 })

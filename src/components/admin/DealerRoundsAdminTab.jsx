@@ -21,7 +21,8 @@ import {
     FiCheck,
     FiLock,
     FiEye,
-    FiEyeOff
+    FiEyeOff,
+    FiFilter
 } from 'react-icons/fi'
 import './DealerRoundsAdminTab.css'
 
@@ -337,10 +338,46 @@ export function computeOverviewStats(rounds = [], centralMap = null) {
     }
 }
 
+const ROUND_LOTTERY_TYPE_ORDER = ['thai', 'lao', 'hanoi', 'stock', 'yeekee', 'other']
+const ROUND_LOTTERY_TYPE_LABELS = {
+    thai: 'หวยไทย',
+    lao: 'หวยลาว',
+    hanoi: 'หวยฮานอย',
+    stock: 'หวยหุ้น',
+    yeekee: 'จับยี่กี่',
+    other: 'หวยอื่นๆ'
+}
+
+export function getAvailableRoundLotteryTypes(rounds = [], dealerId = 'all') {
+    const counts = new Map()
+    for (const r of rounds || []) {
+        if (dealerId !== 'all' && r.dealer_id !== dealerId) continue
+        const lt = r.lottery_type
+        if (!lt) continue
+        counts.set(lt, (counts.get(lt) || 0) + 1)
+    }
+
+    return [...counts.entries()]
+        .sort(([a], [b]) => {
+            const idxA = ROUND_LOTTERY_TYPE_ORDER.indexOf(a)
+            const idxB = ROUND_LOTTERY_TYPE_ORDER.indexOf(b)
+            if (idxA !== -1 && idxB !== -1) return idxA - idxB
+            if (idxA !== -1) return -1
+            if (idxB !== -1) return 1
+            return a.localeCompare(b)
+        })
+        .map(([type, count]) => ({
+            type,
+            label: ROUND_LOTTERY_TYPE_LABELS[type] || type,
+            count
+        }))
+}
+
 export function filterRounds(
     rounds = [],
     {
         dealerId = 'all',
+        lotteryTypeFilter = 'all',
         statusFilter = 'all',
         searchTerm = '',
         dateFilterType = 'all',
@@ -351,6 +388,11 @@ export function filterRounds(
     return rounds.filter(r => {
         // 1. Filter by Dealer
         if (dealerId !== 'all' && r.dealer_id !== dealerId) {
+            return false
+        }
+
+        // 1b. Filter by Lottery Type
+        if (lotteryTypeFilter !== 'all' && r.lottery_type !== lotteryTypeFilter) {
             return false
         }
 
@@ -412,6 +454,7 @@ export default function DealerRoundsAdminTab({ currentUser }) {
     const [rounds, setRounds] = useState([])
     const [dealers, setDealers] = useState([])
     const [selectedDealerId, setSelectedDealerId] = useState('all')
+    const [lotteryTypeFilter, setLotteryTypeFilter] = useState('all')
     const [statusFilter, setStatusFilter] = useState('all')
     const [searchTerm, setSearchTerm] = useState('')
     const [dateFilterType, setDateFilterType] = useState('all') // 'all' | 'before' | 'exact'
@@ -546,17 +589,26 @@ export default function DealerRoundsAdminTab({ currentUser }) {
     // Calculate overview statistics
     const stats = useMemo(() => computeOverviewStats(rounds, centralMap), [rounds, centralMap])
 
+    const availableLotteryTypes = useMemo(
+        () => getAvailableRoundLotteryTypes(rounds, selectedDealerId),
+        [rounds, selectedDealerId]
+    )
+    const effectiveLotteryTypeFilter = availableLotteryTypes.some(t => t.type === lotteryTypeFilter)
+        ? lotteryTypeFilter
+        : 'all'
+
     // Filtered rounds based on controls
     const filteredRounds = useMemo(() => {
         return filterRounds(rounds, {
             dealerId: selectedDealerId,
+            lotteryTypeFilter: effectiveLotteryTypeFilter,
             statusFilter,
             searchTerm,
             dateFilterType,
             dateFilterValue,
             centralMap
         })
-    }, [rounds, selectedDealerId, statusFilter, searchTerm, dateFilterType, dateFilterValue, centralMap])
+    }, [rounds, selectedDealerId, effectiveLotteryTypeFilter, statusFilter, searchTerm, dateFilterType, dateFilterValue, centralMap])
 
     // Announced rounds count in current scope (for bulk clean)
     const announcedInScope = useMemo(() => {
@@ -913,6 +965,26 @@ export default function DealerRoundsAdminTab({ currentUser }) {
                             })}
                         </select>
                     </div>
+
+                    {/* Lottery Type Dropdown (only types that actually exist in rounds) */}
+                    {availableLotteryTypes.length > 0 && (
+                        <div className="date-filter-wrap">
+                            <FiFilter className="select-icon" />
+                            <select
+                                className="date-filter-dropdown"
+                                value={effectiveLotteryTypeFilter}
+                                onChange={e => setLotteryTypeFilter(e.target.value)}
+                                aria-label="กรองตามประเภทหวย"
+                            >
+                                <option value="all">ทุกประเภทหวย</option>
+                                {availableLotteryTypes.map(item => (
+                                    <option key={item.type} value={item.type}>
+                                        {item.label} ({item.count} งวด)
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
 
                     {/* Date Filter Dropdown & Input */}
                     <div className="date-filter-group">
