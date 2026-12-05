@@ -94,12 +94,14 @@ export const updateDealerCredit = async (dealerId, amount) => {
                 newDebt = outstandingDebt - debtRecovered
             }
 
+            const shouldUnblock = newDebt <= 0 && newBalance >= 0
             const { error: updateError } = await supabase
                 .from('dealer_credits')
                 .update({
                     balance: newBalance,
                     outstanding_debt: newDebt,
-                    is_blocked: false,
+                    is_blocked: shouldUnblock ? false : Boolean(creditData.is_blocked),
+                    ...(shouldUnblock ? { blocked_reason: null, blocked_at: null } : {}),
                     updated_at: new Date().toISOString()
                 })
                 .eq('dealer_id', dealerId)

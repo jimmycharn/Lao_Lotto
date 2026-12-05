@@ -2844,6 +2844,8 @@ async function performLayoff(
       .eq('dealer_id', upstreamDealerId)
       .eq('lottery_type', lotteryType)
       .eq('status', 'open')
+      .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
       .limit(1)
       .maybeSingle();
 
@@ -3151,7 +3153,9 @@ async function updatePendingDeduction(dealerId: string): Promise<void> {
       .from('lottery_rounds')
       .select('id, lottery_type, lottery_name')
       .eq('dealer_id', dealerId)
-      .eq('status', 'open');
+      .eq('status', 'open')
+      .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null);
 
     if (!rounds || rounds.length === 0) {
       await supabase.from('dealer_credits').update({ pending_deduction: 0, updated_at: new Date().toISOString() }).eq('dealer_id', dealerId);
@@ -5510,7 +5514,13 @@ async function deductProfitBasedCreditDeno(dealerId: string, roundId: string, pr
       incomingTotalBet += parseFloat(sub.amount || '0');
       incomingTotalCommission += parseFloat(sub.commission_amount || '0');
       if (sub.is_winner) {
-        incomingTotalPayout += parseFloat(sub.prize_amount || '0');
+        if (sub.bet_type === '4_set') {
+          const setPrice = roundData?.set_prices?.['4_top'] || 120;
+          const numSets = Math.max(1, Math.floor(parseFloat(sub.amount || '0') / setPrice));
+          incomingTotalPayout += parseFloat(sub.prize_amount || '0') * numSets;
+        } else {
+          incomingTotalPayout += parseFloat(sub.prize_amount || '0');
+        }
       }
     }
     const dealerProfit = incomingTotalBet - incomingTotalPayout - incomingTotalCommission;
@@ -5659,10 +5669,16 @@ async function deductProfitBasedCreditDeno(dealerId: string, roundId: string, pr
     }
 
     let newOutstandingDebt = currentDebt;
+    let shortfall = 0;
+    let shouldBlock = false;
     if (profitFee > 0) {
-      newBalance = newBalance - profitFee;
-      if (newBalance < 0) {
-        newOutstandingDebt = currentDebt + Math.abs(newBalance);
+      if (newBalance >= profitFee) {
+        newBalance = Math.round((newBalance - profitFee) * 100) / 100;
+      } else {
+        shortfall = Math.round((profitFee - Math.max(newBalance, 0)) * 100) / 100;
+        newBalance = newBalance > 0 ? 0 : newBalance;
+        newOutstandingDebt = Math.round((currentDebt + shortfall) * 100) / 100;
+        if (shortfall > 0) shouldBlock = true;
       }
     }
 
@@ -5672,6 +5688,11 @@ async function deductProfitBasedCreditDeno(dealerId: string, roundId: string, pr
         balance: newBalance,
         pending_deduction: newPending,
         outstanding_debt: newOutstandingDebt,
+        ...(shouldBlock ? {
+          is_blocked: true,
+          blocked_reason: 'insufficient_credit',
+          blocked_at: new Date().toISOString()
+        } : {}),
         updated_at: new Date().toISOString()
       })
       .eq('dealer_id', dealerId);
@@ -5926,6 +5947,8 @@ async function handleLineSlipMessage({
         .select('id, lottery_type, lottery_name, round_date, close_time, status, is_result_announced')
         .eq('dealer_id', dealerId)
         .eq('lottery_type', groupLink.lottery_type)
+        .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
         .or('status.eq.announced,is_result_announced.eq.true')
         .order('close_time', { ascending: false })
         .limit(15)
@@ -6174,6 +6197,8 @@ async function handleLineSlipMessage({
           .select('id, lottery_type, lottery_name, round_date, close_time, status, is_result_announced')
           .eq('dealer_id', dealerId)
           .eq('lottery_type', groupLink.lottery_type)
+          .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
           .or('status.eq.announced,is_result_announced.eq.true')
           .order('close_time', { ascending: false })
           .limit(1);
@@ -7787,6 +7812,8 @@ serve(async (req) => {
             .select('id, open_time, close_time, status, created_by_job_id')
             .eq('dealer_id', job.dealer_id)
             .eq('lottery_type', job.lottery_type)
+            .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
             .not('status', 'in', '("closed","announced","cancelled")');
 
           console.log(`[auto_create] Job ${job.id}: existingRounds=${JSON.stringify(existingRounds)}, newOpen=${openTimestamp}, newClose=${closeTimestamp}`);
@@ -7979,6 +8006,8 @@ serve(async (req) => {
             .select('open_time, close_time, status')
             .eq('dealer_id', template.dealer_id)
             .eq('lottery_type', template.lottery_type)
+            .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
             .not('status', 'in', '("closed","announced","cancelled")');
 
           const hasOverlap = (existingRounds || []).some((r: any) => {
@@ -8139,6 +8168,8 @@ serve(async (req) => {
           .select('lottery_type, round_date, close_time')
           .eq('lottery_type', apiPayload.lottery_type)
           .eq('round_date', apiPayload.round_date)
+          .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
           .limit(1)
           .maybeSingle();
 
@@ -8160,6 +8191,8 @@ serve(async (req) => {
           .select('lottery_type, round_date, close_time')
           .eq('status', 'closed')
           .eq('is_result_announced', false)
+          .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
           .order('round_date', { ascending: true });
 
         if (roundsErr) {
@@ -10680,6 +10713,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -10747,6 +10782,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -10792,6 +10829,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', targetType)
                 .eq('is_result_announced', false)
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .maybeSingle();
 
               if (existingRound) {
@@ -11040,6 +11079,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -11211,6 +11252,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -12824,6 +12867,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .select('id, round_date, close_time, status, is_result_announced, winning_numbers, lottery_type, lottery_name, dealer_id, set_prices')
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', targetLotteryType)
+                  .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(100);
 
@@ -12840,6 +12885,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', targetLotteryType)
                   .in('status', ['open', 'closed', 'announced'])
+                  .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(1)
                   .maybeSingle();
@@ -13805,6 +13852,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .select('id, round_date, close_time, status, is_result_announced, winning_numbers, lottery_type, lottery_name, dealer_id, set_prices')
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', targetLotteryType)
+                  .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(100);
 
@@ -13821,6 +13870,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', targetLotteryType)
                   .in('status', ['open', 'closed', 'announced'])
+                  .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(1)
                   .maybeSingle();
@@ -14451,6 +14502,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .select('id, round_date, close_time, status, is_result_announced, winning_numbers, lottery_type, lottery_name, dealer_id, set_prices')
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', targetLotteryType)
+                  .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(100);
 
@@ -14467,6 +14520,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', targetLotteryType)
                   .in('status', ['open', 'closed', 'announced'])
+                  .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(1)
                   .maybeSingle();
@@ -14842,6 +14897,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -15019,6 +15076,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -15179,6 +15238,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -15356,6 +15417,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -15543,6 +15606,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -15788,6 +15853,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -16553,6 +16620,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -16762,6 +16831,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -17633,6 +17704,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', dealerId)
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -18501,6 +18574,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             .eq('dealer_id', listDealerId)
             .eq('lottery_type', listLotteryType)
             .in('status', ['open', 'closed'])
+            .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
             .order('close_time', { ascending: false })
             .limit(1);
 
@@ -18669,6 +18744,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             .eq('dealer_id', listDealerId)
             .eq('lottery_type', listLotteryType)
             .in('status', ['open', 'closed'])
+            .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
             .order('close_time', { ascending: false })
             .limit(1);
 
@@ -18941,6 +19018,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             .eq('dealer_id', listDealerId)
             .eq('lottery_type', listLotteryType)
             .in('status', ['open', 'closed'])
+            .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
             .order('close_time', { ascending: false })
             .limit(1);
 
@@ -19123,6 +19202,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             .eq('dealer_id', listDealerId)
             .eq('lottery_type', listLotteryType)
             .in('status', ['open', 'closed'])
+            .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
             .order('close_time', { ascending: false })
             .limit(1);
 
@@ -20124,6 +20205,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('dealer_id', listDealerId)
                   .eq('lottery_type', listLotteryType)
                   .eq('is_result_announced', true)
+                  .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                   .order('close_time', { ascending: false })
                   .limit(100);
 
@@ -20139,6 +20222,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('dealer_id', listDealerId)
                   .eq('lottery_type', listLotteryType)
                   .eq('is_result_announced', true)
+                  .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                   .order('close_time', { ascending: false })
                   .limit(1);
 
@@ -20671,6 +20756,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('dealer_id', listDealerId)
                 .eq('lottery_type', listLotteryType)
                 .in('status', ['open', 'closed'])
+                .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
                 .order('open_time', { ascending: false });
 
               const nowList = new Date();
@@ -21472,6 +21559,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             .eq('dealer_id', dealerId)
             .eq('lottery_type', lotteryType)
             .in('status', ['open', 'closed', 'announced'])
+            .is('dealer_deleted_at', null)
+        .is('audit_locked_at', null)
             .order('open_time', { ascending: false }),
           supabase
             .from('user_settings')

@@ -454,6 +454,71 @@ export default function SuperAdmin() {
         }
     }
 
+    const enrichTransactionsWithRounds = async (txList) => {
+        if (!Array.isArray(txList) || txList.length === 0) return []
+        const roundIds = [...new Set(txList.filter(d => d.reference_type === 'round' && d.reference_id).map(d => d.reference_id))]
+        const roundsMap = {}
+        if (roundIds.length > 0) {
+            for (let i = 0; i < roundIds.length; i += 200) {
+                const chunk = roundIds.slice(i, i + 200)
+                const { data: roundsData } = await supabase
+                    .from('lottery_rounds')
+                    .select('id, lottery_type, lottery_name, round_date, close_time')
+                    .in('id', chunk)
+                if (roundsData) {
+                    roundsData.forEach(r => {
+                        roundsMap[r.id] = r
+                    })
+                }
+            }
+            // Fallback to round_history and user_round_history for permanently deleted rounds
+            const missingIds = roundIds.filter(id => !roundsMap[id])
+            for (let i = 0; i < missingIds.length; i += 200) {
+                const chunk = missingIds.slice(i, i + 200)
+                const { data: historyData } = await supabase
+                    .from('round_history')
+                    .select('round_id, lottery_type, lottery_name, round_date, close_time')
+                    .in('round_id', chunk)
+                if (historyData) {
+                    historyData.forEach(h => {
+                        if (h.round_id && !roundsMap[h.round_id]) {
+                            roundsMap[h.round_id] = {
+                                id: h.round_id,
+                                lottery_type: h.lottery_type,
+                                lottery_name: h.lottery_name,
+                                round_date: h.round_date,
+                                close_time: h.close_time
+                            }
+                        }
+                    })
+                }
+            }
+            const stillMissingIds = roundIds.filter(id => !roundsMap[id])
+            for (let i = 0; i < stillMissingIds.length; i += 200) {
+                const chunk = stillMissingIds.slice(i, i + 200)
+                const { data: userHistoryData } = await supabase
+                    .from('user_round_history')
+                    .select('round_id, lottery_type, round_date')
+                    .in('round_id', chunk)
+                if (userHistoryData) {
+                    userHistoryData.forEach(uh => {
+                        if (uh.round_id && !roundsMap[uh.round_id]) {
+                            roundsMap[uh.round_id] = {
+                                id: uh.round_id,
+                                lottery_type: uh.lottery_type,
+                                round_date: uh.round_date
+                            }
+                        }
+                    })
+                }
+            }
+        }
+        return txList.map(tx => ({
+            ...tx,
+            round: tx.reference_type === 'round' ? (roundsMap[tx.reference_id] || null) : null
+        }))
+    }
+
     const fetchDealerCredits = async () => {
         try {
             const [creditsRes, transRes] = await Promise.all([
@@ -470,7 +535,10 @@ export default function SuperAdmin() {
                 )
             ])
             if (!creditsRes.error && creditsRes.data) setDealerCredits(creditsRes.data)
-            if (!transRes.error && transRes.data) setCreditTransactions(transRes.data)
+            if (!transRes.error && transRes.data) {
+                const enriched = await enrichTransactionsWithRounds(transRes.data)
+                setCreditTransactions(enriched)
+            }
         } catch (error) {
             console.log('Credit tables not available yet:', error)
         }
@@ -488,26 +556,8 @@ export default function SuperAdmin() {
             )
 
             if (!error && data) {
-                const roundIds = [...new Set(data.filter(d => d.reference_type === 'round' && d.reference_id).map(d => d.reference_id))]
-                let roundsMap = {}
-                if (roundIds.length > 0) {
-                    const { data: roundsData } = await supabase
-                        .from('lottery_rounds')
-                        .select('id, lottery_type, round_date')
-                        .in('id', roundIds)
-                    if (roundsData) {
-                        roundsMap = roundsData.reduce((map, r) => {
-                            map[r.id] = r
-                            return map
-                        }, {})
-                    }
-                }
-                setCreditDeductions(
-                    data.map(d => ({
-                        ...d,
-                        round: d.reference_type === 'round' ? roundsMap[d.reference_id] : null
-                    }))
-                )
+                const enriched = await enrichTransactionsWithRounds(data)
+                setCreditDeductions(enriched)
             }
         } catch (err) {
             console.log('Credit deductions not available:', err)
@@ -924,9 +974,16 @@ export default function SuperAdmin() {
                     newBalance -= debtRecovered
                     newDebt = outstandingDebt - debtRecovered
                 }
+                const shouldUnblock = newDebt <= 0 && newBalance >= 0
                 await supabase
                     .from('dealer_credits')
-                    .update({ balance: newBalance, outstanding_debt: newDebt, is_blocked: false, updated_at: new Date().toISOString() })
+                    .update({
+                        balance: newBalance,
+                        outstanding_debt: newDebt,
+                        is_blocked: shouldUnblock ? false : Boolean(creditData.is_blocked),
+                        ...(shouldUnblock ? { blocked_reason: null, blocked_at: null } : {}),
+                        updated_at: new Date().toISOString()
+                    })
                     .eq('dealer_id', request.dealer_id)
             } else {
                 await supabase.from('dealer_credits').insert({ dealer_id: request.dealer_id, balance: topupAmount, outstanding_debt: 0 })
@@ -1082,9 +1139,16 @@ export default function SuperAdmin() {
                         newBalance -= adminDebtRecovered
                         newDebt = outstandingDebt - adminDebtRecovered
                     }
+                    const shouldUnblock = newDebt <= 0 && newBalance >= 0
                     const { error: updateError } = await supabase
                         .from('dealer_credits')
-                        .update({ balance: newBalance, outstanding_debt: newDebt, is_blocked: false, blocked_reason: null, updated_at: new Date().toISOString() })
+                        .update({
+                            balance: newBalance,
+                            outstanding_debt: newDebt,
+                            is_blocked: shouldUnblock ? false : Boolean(creditData.is_blocked),
+                            ...(shouldUnblock ? { blocked_reason: null, blocked_at: null } : {}),
+                            updated_at: new Date().toISOString()
+                        })
                         .eq('dealer_id', topupForm.dealer_id)
                     if (updateError) throw updateError
                 } else {
@@ -1121,7 +1185,7 @@ export default function SuperAdmin() {
     // === BULK LONG-PRESS HELPERS ===
     const longPressRef = useRef({ timer: null, moved: false, startX: 0, startY: 0 })
     const makeLongPress = (setMode, setIds) => ({
-        start: (id, e) => {
+        start: (idOrIds, e) => {
             longPressRef.current.moved = false
             if (e.touches) {
                 longPressRef.current.startX = e.touches[0].clientX
@@ -1129,8 +1193,9 @@ export default function SuperAdmin() {
             }
             longPressRef.current.timer = setTimeout(() => {
                 if (!longPressRef.current.moved) {
+                    const idList = Array.isArray(idOrIds) ? idOrIds : [idOrIds]
                     setMode(true)
-                    setIds(new Set([id]))
+                    setIds(new Set(idList))
                 }
             }, 600)
         },
@@ -1157,11 +1222,16 @@ export default function SuperAdmin() {
     const txLP = makeLongPress(setTxSelectMode, setTxSelectedIds)
     const payLP = makeLongPress(setPaySelectMode, setPaySelectedIds)
 
-    const toggleSetItem = (setFn, id) => {
+    const toggleSetItem = (setFn, idOrIds) => {
+        const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds]
         setFn(prev => {
             const next = new Set(prev)
-            if (next.has(id)) next.delete(id)
-            else next.add(id)
+            const allSelected = ids.length > 0 && ids.every(id => next.has(id))
+            if (allSelected) {
+                ids.forEach(id => next.delete(id))
+            } else {
+                ids.forEach(id => next.add(id))
+            }
             return next
         })
     }
@@ -1275,6 +1345,54 @@ export default function SuperAdmin() {
             fetchStats()
         } catch (error) {
             toast.error('เกิดข้อผิดพลาดในการเปลี่ยนสถานะ: ' + error.message)
+        }
+    }
+
+    const toggleDealerPermanentDelete = async (dealer, allow) => {
+        if (!dealer) return
+        try {
+            const { error: rpcError } = await supabase.rpc('superadmin_set_dealer_permanent_round_delete', {
+                p_dealer_id: dealer.id,
+                p_allow: !!allow
+            })
+
+            if (rpcError) {
+                const { error: updateError } = await supabase
+                    .from('profiles')
+                    .update({ allow_permanent_round_delete: !!allow })
+                    .eq('id', dealer.id)
+                if (updateError) throw updateError
+            }
+
+            try {
+                await supabase.from('dealer_activity_log').insert({
+                    dealer_id: dealer.id,
+                    action: allow ? 'enable_permanent_round_delete' : 'disable_permanent_round_delete',
+                    description: allow
+                        ? 'อนุญาตให้เจ้ามือลบงวดหวยถาวรได้ทันที (Super Admin)'
+                        : 'ซ่อนงวดหวยที่เจ้ามือลบไว้ให้ Super Admin ตรวจสอบ (Super Admin)',
+                    performed_by: user.id
+                })
+            } catch {
+                // Ignore activity log error
+            }
+
+            if (selectedDealer && selectedDealer.id === dealer.id) {
+                setSelectedDealer(prev => prev ? { ...prev, allow_permanent_round_delete: !!allow } : prev)
+            }
+            toast.success(
+                allow
+                    ? 'อนุญาตให้เจ้ามือรายนี้ลบงวดหวยถาวรแล้ว'
+                    : 'ตั้งค่าเป็นซ่อนงวดที่เจ้ามือลบไว้เพื่อตรวจสอบแล้ว'
+            )
+            await fetchDealers()
+        } catch (error) {
+            const msg = error?.message || ''
+            if (msg.includes('allow_permanent_round_delete') || msg.includes('schema cache') || msg.includes('does not exist')) {
+                toast.error('ยังไม่ได้รัน Migration 272 และ 273 บนฐานข้อมูล Supabase กรุณารันไฟล์ SQL ก่อนใช้งาน')
+            } else {
+                toast.error('เกิดข้อผิดพลาดในการบันทึกสิทธิ์ลบงวด: ' + msg)
+            }
         }
     }
 
@@ -1681,7 +1799,7 @@ export default function SuperAdmin() {
 
     // === FORMATTING HELPERS ===
     const getLotteryTypeLabel = (type) => {
-        const labels = { thai: 'ไทย', lao: 'ลาว', hanoi: 'ฮานอย', stock: 'หุ้น', yeekee: 'ยี่กี' }
+        const labels = { thai: 'ไทย', lao: 'ลาว', hanoi: 'ฮานอย', stock: 'หุ้น', yeekee: 'จับยี่กี่' }
         return labels[type] || type || '-'
     }
 
@@ -1694,14 +1812,6 @@ export default function SuperAdmin() {
             if (match) return description.includes('กำไร') ? `หักกำไร ${match[1]}%` : `หักยอด ${match[1]}%`
         }
         return description || '-'
-    }
-
-    const displayProfit = (deduction) => {
-        const profit = deduction.metadata?.profit
-        if (profit !== undefined && profit !== null) {
-            return Math.abs(profit).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-        }
-        return '-'
     }
 
     const formatCurrency = (amount) =>
@@ -1945,7 +2055,6 @@ export default function SuperAdmin() {
                                     getStatusBadge={getStatusBadge}
                                     getLotteryTypeLabel={getLotteryTypeLabel}
                                     formatDeductionDescription={formatDeductionDescription}
-                                    displayProfit={displayProfit}
                                     topupSelectMode={topupSelectMode}
                                     topupSelectedIds={topupSelectedIds}
                                     topupLongPressStart={topupLP.start}
@@ -2102,6 +2211,7 @@ export default function SuperAdmin() {
                 savingLotteryTypes={savingLotteryTypes}
                 handleSaveLotteryTypes={handleSaveLotteryTypes}
                 toggleDealerStatus={toggleDealerStatus}
+                toggleDealerPermanentDelete={toggleDealerPermanentDelete}
                 dealers={dealers}
                 formatCurrency={formatCurrency}
                 formatDate={formatDate}

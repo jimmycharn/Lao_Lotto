@@ -13,7 +13,9 @@ import {
     FiPower,
     FiCopy,
     FiPlus,
-    FiFileText
+    FiFileText,
+    FiShield,
+    FiTrash2
 } from 'react-icons/fi'
 import ChangePasswordModal from '../ChangePasswordModal'
 import { LOTTERY_TYPES } from '../../constants/lotteryTypes'
@@ -83,6 +85,7 @@ export default function SuperAdminModals({
     savingLotteryTypes,
     handleSaveLotteryTypes,
     toggleDealerStatus,
+    toggleDealerPermanentDelete,
     // Shared Lists & Helpers
     dealers,
     formatCurrency,
@@ -931,6 +934,47 @@ export default function SuperAdminModals({
                                             >
                                                 {savingLotteryTypes ? 'กำลังบันทึก...' : <><FiSave /> บันทึกประเภทหวย</>}
                                             </button>
+                                        </div>
+
+                                        {/* Permanent Round Delete Permission (Audit Protection) */}
+                                        <div className="sa-highlight-box" style={{ marginTop: '0.85rem' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+                                                <div style={{ fontWeight: '600', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                    <FiShield /> สิทธิ์ลบงวดหวยของเจ้ามือ
+                                                </div>
+                                                <span className={`status-badge ${selectedDealer.allow_permanent_round_delete ? 'badge-warning' : 'badge-success'}`}>
+                                                    {selectedDealer.allow_permanent_round_delete ? 'ลบถาวรทันที' : 'ซ่อนเก็บไว้ตรวจสอบ'}
+                                                </span>
+                                            </div>
+                                            <p className="text-muted" style={{ fontSize: '0.78rem', margin: '0 0 0.7rem', lineHeight: 1.45 }}>
+                                                ไม่ว่าจะเลือกแบบไหน ฝั่งเจ้ามือจะเห็นว่าลบงวดออกตามปกติ แต่หากตั้งเป็น <strong>"ไม่อนุญาต (ซ่อนไว้)"</strong> ระบบจะยังเก็บงวดและโพยไว้ให้ Super Admin ตรวจสอบความถูกต้องในหน้า <strong>งวดหวย</strong> ก่อนลบถาวร
+                                            </p>
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                                                <button
+                                                    type="button"
+                                                    className={`filter-btn ${!selectedDealer.allow_permanent_round_delete ? 'active' : ''}`}
+                                                    style={{ flex: '1 1 180px' }}
+                                                    onClick={() => {
+                                                        if (selectedDealer.allow_permanent_round_delete) {
+                                                            toggleDealerPermanentDelete?.(selectedDealer, false)
+                                                        }
+                                                    }}
+                                                >
+                                                    <FiShield /> {!selectedDealer.allow_permanent_round_delete ? '✓ ' : ''}ไม่อนุญาต (ซ่อนเก็บไว้ตรวจ)
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`filter-btn ${selectedDealer.allow_permanent_round_delete ? 'active' : ''}`}
+                                                    style={{ flex: '1 1 180px' }}
+                                                    onClick={() => {
+                                                        if (!selectedDealer.allow_permanent_round_delete) {
+                                                            toggleDealerPermanentDelete?.(selectedDealer, true)
+                                                        }
+                                                    }}
+                                                >
+                                                    <FiTrash2 /> {selectedDealer.allow_permanent_round_delete ? '✓ ' : ''}อนุญาตให้ลบถาวรทันที
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
                                 )

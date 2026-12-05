@@ -532,6 +532,8 @@ export default function UserDashboard() {
                 .from('lottery_rounds')
                 .select('*', { count: 'exact', head: true })
                 .eq('dealer_id', selectedDealer.id)
+                .is('dealer_deleted_at', null)
+                .is('audit_locked_at', null)
                 .eq('is_result_announced', true)
             setResultsCount(count || 0)
         } catch (error) {
@@ -564,6 +566,8 @@ export default function UserDashboard() {
                     type_limits (*)
                 `)
                 .eq('dealer_id', selectedDealer.id)
+                .is('dealer_deleted_at', null)
+                .is('audit_locked_at', null)
                 .in('status', ['open', 'closed'])
                 .eq('is_result_announced', false)
                 .order('round_date', { ascending: false })
@@ -658,6 +662,8 @@ export default function UserDashboard() {
                 .from('lottery_rounds')
                 .select('*')
                 .eq('dealer_id', selectedDealer.id)
+                .is('dealer_deleted_at', null)
+                .is('audit_locked_at', null)
                 .eq('is_result_announced', true)
                 .order('close_time', { ascending: false })
                 .order('created_at', { ascending: false })
@@ -780,6 +786,8 @@ export default function UserDashboard() {
             let announcedQuery = supabase
                 .from('lottery_rounds')
                 .select('*')
+                .is('dealer_deleted_at', null)
+                .is('audit_locked_at', null)
                 .eq('is_result_announced', true)
 
             if (selectedDealer?.id) {

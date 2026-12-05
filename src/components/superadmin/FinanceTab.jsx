@@ -13,6 +13,7 @@ import {
     FiTrash2,
     FiCheckCircle
 } from 'react-icons/fi'
+import { groupCreditTransactions, calculateNetCreditRevenue } from '../../utils/creditTransactionDisplay'
 
 export default function FinanceTab({
     financeSubTab,
@@ -40,7 +41,6 @@ export default function FinanceTab({
     getStatusBadge,
     getLotteryTypeLabel,
     formatDeductionDescription,
-    displayProfit,
     // Bulk select props
     topupSelectMode,
     topupSelectedIds,
@@ -93,12 +93,16 @@ export default function FinanceTab({
 
     const processedTopups = topupRequests.filter(r => r.status !== 'pending' && matchDealer(r.dealer))
 
-    // Map round info from creditDeductions onto creditTransactions for uniform display
+    // Map round info from creditDeductions onto creditTransactions for fallback display
     const deductionMap = new Map(creditDeductions.map(d => [d.id, d]))
 
-    const filteredTransactions = creditTransactions.filter(tx => {
+    const groupedTransactions = groupCreditTransactions(creditTransactions)
+
+    const filteredTransactions = groupedTransactions.filter(tx => {
         if (!matchDealer(tx.dealer)) return false
-        if (txTypeFilter !== 'all' && tx.transaction_type !== txTypeFilter) return false
+        if (txTypeFilter === 'topup') return !tx.isRoundGroup && tx.transaction_type === 'topup'
+        if (txTypeFilter === 'deduction') return tx.isRoundGroup || tx.transaction_type === 'deduction'
+        if (txTypeFilter === 'debt_recovery') return !tx.isRoundGroup && tx.transaction_type === 'debt_recovery'
         return true
     })
 
@@ -110,17 +114,19 @@ export default function FinanceTab({
     })
     const filteredInvoices = invoices.filter(inv => matchDealer(inv.profiles))
 
-    // Revenue KPIs
-    const allFilteredDeductions = creditDeductions.filter(d => matchDealer(d.dealer))
-    const totalCreditRevenue = allFilteredDeductions.reduce((sum, d) => sum + Math.abs(d.amount || 0), 0)
-    const now = new Date()
-    const thisMonthRevenue = allFilteredDeductions
-        .filter(d => {
-            const dt = new Date(d.created_at)
-            return dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear()
-        })
-        .reduce((sum, d) => sum + Math.abs(d.amount || 0), 0)
+    // Revenue KPIs (net deductions minus refunds)
+    const dealerFilteredRawTxs = creditTransactions.filter(tx => matchDealer(tx.dealer))
+    const { total: totalCreditRevenue, thisMonth: thisMonthRevenue } = calculateNetCreditRevenue(dealerFilteredRawTxs)
     const totalBillingAmount = filteredBilling.reduce((sum, r) => sum + (r.amount || 0), 0)
+
+    const formatBaht = (val) =>
+        Math.abs(Number(val || 0)).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const formatSignedProfit = (val) => {
+        const num = Number(val || 0)
+        const formatted = formatBaht(num)
+        return num < 0 ? `-฿${formatted}` : `฿${formatted}`
+    }
+    const allFilteredTxIds = filteredTransactions.flatMap(t => t.txIds || [t.id])
 
     // Floating bulk delete bar helper
     const activeBulkBar = (() => {
@@ -480,8 +486,8 @@ export default function FinanceTab({
                                                 <th style={{ width: '40px', textAlign: 'center' }}>
                                                     <input
                                                         type="checkbox"
-                                                        checked={txSelectedIds.size === filteredTransactions.length && txSelectedIds.size > 0}
-                                                        onChange={() => toggleTxSelectAll(filteredTransactions.map(t => t.id))}
+                                                        checked={allFilteredTxIds.length > 0 && allFilteredTxIds.every(id => txSelectedIds.has(id))}
+                                                        onChange={() => toggleTxSelectAll(allFilteredTxIds)}
                                                     />
                                                 </th>
                                             )}
@@ -489,35 +495,51 @@ export default function FinanceTab({
                                             <th>เจ้ามือ</th>
                                             <th>ประเภท</th>
                                             <th>รายละเอียด / กำไร</th>
-                                            <th>จำนวนเงิน</th>
+                                            <th>ค่าธรรมเนียมหัก</th>
                                             <th>คงเหลือ</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {filteredTransactions.slice(0, visibleLimit).map(trans => {
-                                            const dedInfo = deductionMap.get(trans.id)
-                                            const isDeduct = trans.transaction_type === 'deduction'
-                                            const profitText = dedInfo ? displayProfit(dedInfo) : '-'
-                                            const descText = dedInfo ? formatDeductionDescription(dedInfo) : (trans.description || '-')
-                                            const roundType = dedInfo?.round?.lottery_type ? getLotteryTypeLabel(dedInfo.round.lottery_type) : null
+                                            const fallbackDed = !trans.isRoundGroup ? deductionMap.get(trans.id) : null
+                                            const roundObj = trans.round || fallbackDed?.round || null
+                                            const roundTypeKey = roundObj?.lottery_type || trans.metadata?.lottery_type || null
+                                            const roundType = roundTypeKey ? getLotteryTypeLabel(roundTypeKey) : null
+                                            const isDeduct = trans.isRoundGroup || trans.transaction_type === 'deduction'
+                                            const descText = isDeduct
+                                                ? formatDeductionDescription(fallbackDed || trans)
+                                                : (trans.description || '-')
+                                            const typeLabel = roundType
+                                                ? roundType
+                                                : trans.transaction_type === 'topup'
+                                                    ? 'เติมเครดิต'
+                                                    : trans.transaction_type === 'debt_recovery'
+                                                        ? 'หักหนี้ค้าง'
+                                                        : trans.transaction_type === 'deduction'
+                                                            ? 'หักเครดิต'
+                                                            : trans.transaction_type === 'refund'
+                                                                ? 'คืนเครดิต'
+                                                                : trans.transaction_type
+                                            const rowTxIds = trans.txIds || [trans.id]
+                                            const isRowSelected = rowTxIds.length > 0 && rowTxIds.every(id => txSelectedIds.has(id))
 
                                             return (
                                                 <tr
                                                     key={trans.id}
-                                                    onTouchStart={(e) => txLongPressStart(trans.id, e)}
+                                                    onTouchStart={(e) => txLongPressStart(rowTxIds, e)}
                                                     onTouchMove={txLongPressMove}
                                                     onTouchEnd={txLongPressEnd}
-                                                    onMouseDown={() => !txSelectMode && txLongPressStart(trans.id, { touches: null })}
+                                                    onMouseDown={() => !txSelectMode && txLongPressStart(rowTxIds, { touches: null })}
                                                     onMouseUp={txLongPressEnd}
                                                     onMouseLeave={txLongPressEnd}
-                                                    className={txSelectedIds.has(trans.id) ? 'row-selected' : ''}
+                                                    className={isRowSelected ? 'row-selected' : ''}
                                                 >
                                                     {txSelectMode && (
                                                         <td data-label="เลือก" style={{ textAlign: 'center' }}>
                                                             <input
                                                                 type="checkbox"
-                                                                checked={txSelectedIds.has(trans.id)}
-                                                                onChange={() => toggleTxSelect(trans.id)}
+                                                                checked={isRowSelected}
+                                                                onChange={() => toggleTxSelect(rowTxIds)}
                                                             />
                                                         </td>
                                                     )}
@@ -534,27 +556,48 @@ export default function FinanceTab({
                                                     </td>
                                                     <td data-label="ประเภท">
                                                         <span className={`status-badge ${trans.transaction_type === 'topup' ? 'badge-success' : isDeduct ? 'badge-warning' : 'badge-info'}`}>
-                                                            {trans.transaction_type === 'topup'
-                                                                ? 'เติมเครดิต'
-                                                                : isDeduct
-                                                                    ? (roundType ? `หัก (${roundType})` : 'หักเครดิต')
-                                                                    : trans.transaction_type === 'debt_recovery'
-                                                                        ? 'หักหนี้ค้าง'
-                                                                        : trans.transaction_type}
+                                                            {typeLabel}
                                                         </span>
                                                     </td>
-                                                    <td data-label="รายละเอียด">
+                                                    <td data-label="รายละเอียด / กำไร">
                                                         <div className="sa-stack-cell">
                                                             <span>{descText}</span>
-                                                            {profitText !== '-' && (
-                                                                <small style={{ color: 'var(--color-success, #38ef7d)' }}>กำไร: {profitText}</small>
+                                                            {trans.initialProfit !== null && trans.initialProfit !== undefined && (
+                                                                <small style={{ color: trans.initialProfit >= 0 ? 'var(--color-success, #38ef7d)' : 'var(--color-danger, #f5576c)' }}>
+                                                                    กำไร: {formatSignedProfit(trans.initialProfit)}
+                                                                </small>
+                                                            )}
+                                                            {trans.editedProfit !== null && trans.editedProfit !== undefined && (
+                                                                <small style={{ color: 'var(--color-warning, #f59e0b)' }}>
+                                                                    แก้ไขกำไร: {formatSignedProfit(trans.editedProfit)}
+                                                                </small>
                                                             )}
                                                         </div>
                                                     </td>
-                                                    <td data-label="จำนวนเงิน">
-                                                        <strong style={{ color: trans.amount >= 0 ? 'var(--color-success, #38ef7d)' : 'var(--color-danger, #f5576c)' }}>
-                                                            {trans.amount >= 0 ? '+' : ''}฿{(trans.amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
-                                                        </strong>
+                                                    <td data-label="ค่าธรรมเนียมหัก">
+                                                        {trans.isRoundGroup ? (
+                                                            <div className="sa-stack-cell">
+                                                                <strong style={{ color: trans.netFee > 0 ? 'var(--color-danger, #f5576c)' : 'var(--text-muted, #94a3b8)' }}>
+                                                                    ฿{formatBaht(trans.netFee)}
+                                                                </strong>
+                                                                {trans.isFeeAdjusted && (
+                                                                    <>
+                                                                        <small className="text-muted">
+                                                                            เดิม ฿{formatBaht(trans.initialFee)}
+                                                                        </small>
+                                                                        <small style={{ color: trans.feeDiff < 0 ? 'var(--color-success, #38ef7d)' : '#f59e0b' }}>
+                                                                            {trans.feeDiff < 0
+                                                                                ? `คืน ฿${formatBaht(trans.feeDiff)}`
+                                                                                : `หักเพิ่ม ฿${formatBaht(trans.feeDiff)}`}
+                                                                        </small>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <strong style={{ color: trans.amount >= 0 ? 'var(--color-success, #38ef7d)' : 'var(--color-danger, #f5576c)' }}>
+                                                                {trans.amount >= 0 ? '+' : ''}฿{(trans.amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                                                            </strong>
+                                                        )}
                                                     </td>
                                                     <td data-label="คงเหลือ">
                                                         ฿{(trans.balance_after || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}

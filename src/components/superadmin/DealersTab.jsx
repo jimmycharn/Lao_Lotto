@@ -232,6 +232,28 @@ export default function DealersTab({
                                                     {dealer.is_active === false ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
                                                 </span>
                                             </div>
+                                            <div>
+                                                <small
+                                                    style={{
+                                                        display: 'inline-block',
+                                                        fontSize: '0.72rem',
+                                                        padding: '2px 7px',
+                                                        borderRadius: '999px',
+                                                        background: dealer.allow_permanent_round_delete
+                                                            ? 'rgba(245, 158, 11, 0.14)'
+                                                            : 'rgba(16, 185, 129, 0.14)',
+                                                        color: dealer.allow_permanent_round_delete ? '#f59e0b' : '#10b981',
+                                                        border: dealer.allow_permanent_round_delete
+                                                            ? '1px solid rgba(245, 158, 11, 0.35)'
+                                                            : '1px solid rgba(16, 185, 129, 0.35)'
+                                                    }}
+                                                    title={dealer.allow_permanent_round_delete
+                                                        ? 'เจ้ามือรายนี้สามารถลบงวดหวยถาวรได้ทันที'
+                                                        : 'หากเจ้ามือลบงวด ระบบจะซ่อนไว้ให้ Super Admin ตรวจสอบก่อน'}
+                                                >
+                                                    {dealer.allow_permanent_round_delete ? 'ลบงวดถาวรได้' : 'ซ่อนงวดรอตรวจ'}
+                                                </small>
+                                            </div>
                                             <small
                                                 className={
                                                     !subscription?.expires_at

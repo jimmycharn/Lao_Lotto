@@ -1893,6 +1893,7 @@ export default function Dealer() {
 
     // Helper to check if a round is still open (between open_time and close_time)
     const isRoundOpen = (round) => {
+        if (round?.audit_locked_at) return false
         // If status is announced or closed, or result is announced, it's definitely closed
         if (round.status === 'announced' || round.status === 'closed' || round.is_result_announced === true) return false
         // Check time-based open status
@@ -2263,6 +2264,7 @@ export default function Dealer() {
                     submissions!inner (id)
                 `)
                 .eq('dealer_id', user.id)
+                .is('dealer_deleted_at', null)
                 .eq('submissions.is_deleted', false)
                 .order('round_date', { ascending: false })
                 .limit(20)
@@ -2275,6 +2277,7 @@ export default function Dealer() {
                     type_limits (*)
                 `)
                 .eq('dealer_id', user.id)
+                .is('dealer_deleted_at', null)
                 .order('round_date', { ascending: false })
                 .limit(20)
             
@@ -2634,6 +2637,7 @@ export default function Dealer() {
                     .from('lottery_rounds')
                     .select('*')
                     .eq('dealer_id', user.id)
+                    .is('dealer_deleted_at', null)
                     .or('status.eq.announced,is_result_announced.eq.true')
                     .order('close_time', { ascending: false }),
                 supabase
@@ -3061,7 +3065,24 @@ export default function Dealer() {
             
             if (creditData) {
                 const pendingDeduction = creditData.pending_deduction || 0
+                const outstandingDebt = Number(creditData.outstanding_debt || 0)
                 const availableCredit = creditData.balance - pendingDeduction
+                let latestDebtDescription = ''
+                if (outstandingDebt > 0 || creditData.is_blocked) {
+                    try {
+                        const { data: latestTx } = await supabase
+                            .from('credit_transactions')
+                            .select('description, created_at')
+                            .eq('dealer_id', user.id)
+                            .lt('amount', 0)
+                            .order('created_at', { ascending: false })
+                            .limit(1)
+                            .maybeSingle()
+                        latestDebtDescription = latestTx?.description || ''
+                    } catch {
+                        // Ignore optional lookup
+                    }
+                }
                 console.log('=== Dealer Credit Display ===')
                 console.log('balance:', creditData.balance)
                 console.log('pending_deduction:', pendingDeduction)
@@ -3069,11 +3090,13 @@ export default function Dealer() {
                 setDealerCredit({
                     balance: creditData.balance,
                     pendingDeduction: pendingDeduction,
+                    outstanding_debt: outstandingDebt,
+                    latestDebtDescription,
                     availableCredit: availableCredit,
                     is_blocked: creditData.is_blocked,
                     blocked_reason: creditData.blocked_reason,
                     warning_threshold: creditData.warning_threshold,
-                    has_sufficient_credit: availableCredit > 0 && !creditData.is_blocked,
+                    has_sufficient_credit: availableCredit > 0 && !creditData.is_blocked && outstandingDebt <= 0,
                     is_low_credit: availableCredit <= creditData.warning_threshold
                 })
             }
@@ -3286,6 +3309,8 @@ export default function Dealer() {
                         newDebt = outstandingDebt - debtRecovered
                     }
 
+                    const shouldUnblock = newDebt <= 0 && newBalance >= 0
+
                     finalBalance = newBalance
 
                     await supabase
@@ -3293,7 +3318,8 @@ export default function Dealer() {
                         .update({ 
                             balance: newBalance,
                             outstanding_debt: newDebt,
-                            is_blocked: false,
+                            is_blocked: shouldUnblock ? false : Boolean(creditData.is_blocked),
+                            ...(shouldUnblock ? { blocked_reason: null, blocked_at: null } : {}),
                             updated_at: new Date().toISOString()
                         })
                         .eq('dealer_id', user.id)
@@ -4034,6 +4060,15 @@ export default function Dealer() {
     }
     async function handleCreateRound() {
         try {
+            if (dealerCredit?.is_blocked) {
+                const debtAmount = Number(dealerCredit?.outstanding_debt || 0)
+                toast.error(
+                    debtAmount > 0
+                        ? `บัญชีถูกระงับชั่วคราวเนื่องจากมียอดค่าธรรมเนียมค้างชำระ ฿${debtAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })} กรุณาเติมเครดิตเพื่อใช้งานต่อ`
+                        : 'บัญชีถูกระงับการสร้างงวดเนื่องจากเครดิตไม่เพียงพอ กรุณาเติมเครดิต'
+                )
+                return
+            }
             const allowedList = (allowedLotteryTypes && allowedLotteryTypes.length > 0)
                 ? allowedLotteryTypes
                 : (profile?.allowed_lottery_types && profile.allowed_lottery_types.length > 0 ? profile.allowed_lottery_types : Object.keys(LOTTERY_TYPES))
@@ -4126,6 +4161,10 @@ export default function Dealer() {
 
     // Toggle round active status (show/hide for users)
     async function handleToggleRoundActive(round) {
+        if (round?.audit_locked_at) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถแก้ไขสถานะได้')
+            return
+        }
         try {
             const currentActive = round.is_active === true
             const newActive = !currentActive
@@ -4147,6 +4186,10 @@ export default function Dealer() {
     // Close round - Instant Optimistic UI Update
     async function handleCloseRound(roundId) {
         const targetRound = rounds.find(r => r.id === roundId)
+        if (targetRound?.audit_locked_at) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถปิดหรือแก้ไขได้')
+            return
+        }
         if (targetRound?.status === 'announced' || targetRound?.is_result_announced === true) {
             toast.error('งวดนี้ประกาศผลรางวัลแล้ว ไม่สามารถปิดงวดซ้ำได้')
             return
@@ -4212,6 +4255,11 @@ export default function Dealer() {
 
     // Delete round - Instant Optimistic UI Update with secure RPC and background archiving
     async function handleDeleteRound(roundId, roundStatus) {
+        const targetRound = rounds.find(r => r.id === roundId)
+        if (targetRound?.audit_locked_at) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถลบได้')
+            return
+        }
         if (!confirm('ต้องการลบงวดนี้?')) return
 
         const previousRounds = [...rounds]
@@ -4382,6 +4430,10 @@ export default function Dealer() {
 
     // Open edit modal with round data
     async function handleOpenEditModal(round) {
+        if (round?.audit_locked_at) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถแก้ไขได้')
+            return
+        }
         const { data: typeLimits } = await supabase
             .from('type_limits')
             .select('*')
@@ -4536,6 +4588,10 @@ export default function Dealer() {
     // Reopen a closed round by extending close_time
     const handleReopenRound = async (round, e) => {
         e.stopPropagation()
+        if (round?.audit_locked_at) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถเปิดรับใหม่ได้')
+            return
+        }
         if (round?.status === 'announced' || round?.is_result_announced === true) {
             toast.error('งวดนี้ประกาศผลรางวัลแล้ว ไม่สามารถเปิดรับใหม่ได้')
             return
@@ -4588,6 +4644,25 @@ export default function Dealer() {
         const closeTime = new Date(round.close_time)
 
         const isAnnounced = round.status === 'announced' || round.is_result_announced === true
+        const isAuditLocked = Boolean(round.audit_locked_at)
+
+        if (isAuditLocked) {
+            return (
+                <span
+                    className="status-badge"
+                    style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        background: 'rgba(14, 165, 233, 0.18)',
+                        color: '#38bdf8',
+                        border: '1px solid rgba(56, 189, 248, 0.45)'
+                    }}
+                >
+                    <FiLock /> ตรวจสอบ (อ่านอย่างเดียว)
+                </span>
+            )
+        }
 
         if (isAnnounced) {
             return <span className="status-badge announced"><FiCheck /> ประกาศผลแล้ว</span>
@@ -4597,7 +4672,7 @@ export default function Dealer() {
             return (
                 <span className="status-badge closed" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
                     <FiLock /> ปิดรับแล้ว
-                    {showReopenButton && !isAnnounced && (
+                    {showReopenButton && !isAnnounced && !isAuditLocked && (
                         <button 
                             className="btn-reopen"
                             onClick={(e) => handleReopenRound(round, e)}
@@ -4750,25 +4825,49 @@ export default function Dealer() {
                     })()}
                 </div>
 
-                {/* Credit Blocked Warning */}
-                {dealerCredit?.is_blocked && (
+                {/* Credit Blocked / Outstanding Debt Warning */}
+                {(dealerCredit?.is_blocked || (dealerCredit?.outstanding_debt || 0) > 0) && (
                     <div className="alert alert-danger" style={{ 
                         marginBottom: '1rem',
                         display: 'flex',
                         alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
                         gap: '0.75rem',
                         padding: '1rem',
                         background: 'rgba(239, 68, 68, 0.15)',
                         border: '1px solid var(--color-danger)',
                         borderRadius: '8px'
                     }}>
-                        <FiAlertTriangle style={{ fontSize: '1.5rem', color: 'var(--color-danger)' }} />
-                        <div>
-                            <strong style={{ color: 'var(--color-danger)' }}>เครดิตไม่เพียงพอ!</strong>
-                            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
-                                ระบบถูกบล็อคเนื่องจากเครดิตหมด กรุณาเติมเครดิตเพื่อใช้งานต่อ
-                            </p>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', flex: '1 1 260px' }}>
+                            <FiAlertTriangle style={{ fontSize: '1.5rem', color: 'var(--color-danger)', flexShrink: 0, marginTop: '2px' }} />
+                            <div>
+                                <strong style={{ color: 'var(--color-danger)', display: 'block', marginBottom: '0.2rem' }}>
+                                    {(dealerCredit?.outstanding_debt || 0) > 0
+                                        ? `มียอดค่าธรรมเนียมระบบค้างชำระ ฿${Number(dealerCredit.outstanding_debt).toLocaleString('th-TH', { minimumFractionDigits: 2 })}`
+                                        : 'เครดิตไม่เพียงพอ!'}
+                                    {dealerCredit?.is_blocked ? ' — ระงับการรับแทงชั่วคราว' : ''}
+                                </strong>
+                                <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
+                                    {(dealerCredit?.outstanding_debt || 0) > 0
+                                        ? 'ระบบจะนำเงินที่เติมในครั้งถัดไปหักชำระยอดค้างนี้อัตโนมัติ และจะปลดล็อกให้ใช้งานทันทีเมื่อเติมเครดิตครอบคลุมยอดค้าง'
+                                        : 'ระบบถูกบล็อกเนื่องจากเครดิตหมด กรุณาเติมเครดิตเพื่อใช้งานต่อ'}
+                                </p>
+                                {dealerCredit?.latestDebtDescription && (
+                                    <p style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: '#fca5a5' }}>
+                                        รายละเอียดล่าสุด: {dealerCredit.latestDebtDescription}
+                                    </p>
+                                )}
+                            </div>
                         </div>
+                        <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => setShowTopupModal(true)}
+                            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                        >
+                            <FiDollarSign /> เติมเครดิตชำระยอดค้าง
+                        </button>
                     </div>
                 )}
 
@@ -6131,11 +6230,25 @@ export default function Dealer() {
                                                     onShowSubmissions={() => { setSelectedRound(round); setShowSubmissionsModal(true); }}
                                                     onCloseRound={() => handleCloseRound(round.id)}
                                                     onEditRound={() => handleOpenEditModal(round)}
-                                                    onShowNumberLimits={() => { setSelectedRound(round); setShowNumberLimitsModal(true); }}
+                                                    onShowNumberLimits={() => {
+                                                        if (round.audit_locked_at) {
+                                                            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถตั้งค่าเลขอั้นได้')
+                                                            return
+                                                        }
+                                                        setSelectedRound(round)
+                                                        setShowNumberLimitsModal(true)
+                                                    }}
                                                     onDeleteRound={() => handleDeleteRound(round.id, round.status)}
                                                     onSyncRoundToHistory={handleSyncRoundToHistory}
                                                     isSyncingHistory={!!syncingRoundIds[round.id]}
-                                                    onShowResults={() => { setSelectedRound(round); setShowResultsModal(true); }}
+                                                    onShowResults={() => {
+                                                        if (round.audit_locked_at) {
+                                                            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถแก้ไขผลรางวัลได้')
+                                                            return
+                                                        }
+                                                        setSelectedRound(round)
+                                                        setShowResultsModal(true)
+                                                    }}
                                                     onToggleActive={() => handleToggleRoundActive(round)}
                                                     onEditInactiveMessage={(r) => setInactiveNoticeRound(r)}
                                                     getStatusBadge={(r) => getStatusBadge(r, true)}
@@ -8388,6 +8501,7 @@ function SubmissionsModal({ round, onClose }) {
                         .select('id, round_date, close_time, status, lottery_type')
                         .eq('dealer_id', dealer.upstream_dealer_id)
                         .eq('lottery_type', round.lottery_type)
+                        .is('dealer_deleted_at', null)
                         .in('status', ['open', 'active'])
                     
                     // Filter for rounds that haven't closed yet
@@ -8426,6 +8540,7 @@ function SubmissionsModal({ round, onClose }) {
                 .eq('dealer_id', upstreamDealerId)
                 .eq('lottery_type', round.lottery_type)
                 .eq('round_date', round.round_date)
+                .is('dealer_deleted_at', null)
                 .in('status', ['open'])
                 .gte('close_time', new Date().toISOString())
                 .order('created_at', { ascending: false })

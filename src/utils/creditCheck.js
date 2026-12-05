@@ -55,7 +55,7 @@ export async function checkDealerCreditForBet(dealerId, roundId, newBetAmount) {
             .in('status', ['active', 'trial'])
             .order('created_at', { ascending: false })
             .limit(1)
-        
+
         const subscription = subscriptions?.[0] || null
 
         if (subError || !subscription) {
@@ -64,10 +64,10 @@ export async function checkDealerCreditForBet(dealerId, roundId, newBetAmount) {
         }
 
         const pkg = subscription.subscription_packages
-        
+
         // Use billing_model from dealer_subscriptions (updated when package is assigned)
         const billingModel = subscription.billing_model || pkg?.billing_model
-        
+
         // Only check for percentage or profit_percentage billing model
         if (billingModel !== 'percentage' && billingModel !== 'profit_percentage') {
             return { allowed: true, message: 'Not percentage billing', details: {} }
@@ -90,7 +90,7 @@ export async function checkDealerCreditForBet(dealerId, roundId, newBetAmount) {
         // We need to estimate what the new pending_deduction will be
         const newPendingFee = newBetAmount * (percentageRate / 100)
         const estimatedTotalPending = currentPendingDeduction + newPendingFee
-        
+
         // Check if credit is sufficient
         const availableCredit = currentBalance - currentPendingDeduction
         const hasEnoughCredit = availableCredit >= newPendingFee
@@ -98,9 +98,9 @@ export async function checkDealerCreditForBet(dealerId, roundId, newBetAmount) {
 
         return {
             allowed: hasEnoughCredit,
-            message: hasEnoughCredit 
-                ? 'เครดิตเพียงพอ' 
-                : `เครดิตไม่เพียงพอ ต้องการ ฿${newPendingFee.toLocaleString('th-TH', {minimumFractionDigits: 2})} แต่มีเครดิตคงเหลือ ฿${availableCredit.toLocaleString('th-TH', {minimumFractionDigits: 2})}`,
+            message: hasEnoughCredit
+                ? 'เครดิตเพียงพอ'
+                : `เครดิตไม่เพียงพอ ต้องการ ฿${newPendingFee.toLocaleString('th-TH', { minimumFractionDigits: 2 })} แต่มีเครดิตคงเหลือ ฿${availableCredit.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`,
             details: {
                 currentBalance,
                 currentPendingDeduction,
@@ -145,7 +145,7 @@ export async function checkUpstreamDealerCredit(upstreamDealerId, roundId, betAm
             .in('status', ['active', 'trial'])
             .order('created_at', { ascending: false })
             .limit(1)
-        
+
         const subscription = subscriptions?.[0] || null
 
         if (!subscription) {
@@ -153,10 +153,10 @@ export async function checkUpstreamDealerCredit(upstreamDealerId, roundId, betAm
         }
 
         const pkg = subscription.subscription_packages
-        
+
         // Use billing_model from dealer_subscriptions (updated when package is assigned)
         const billingModel = subscription.billing_model || pkg?.billing_model
-        
+
         if (billingModel !== 'percentage' && billingModel !== 'profit_percentage') {
             return { allowed: true, message: 'Not percentage billing', details: {} }
         }
@@ -176,13 +176,13 @@ export async function checkUpstreamDealerCredit(upstreamDealerId, roundId, betAm
 
         // Calculate fee for this bet
         const betFee = betAmount * (percentageRate / 100)
-        
+
         const hasEnoughCredit = availableCredit >= betFee
 
         return {
             allowed: hasEnoughCredit,
-            message: hasEnoughCredit 
-                ? 'เครดิตเจ้ามือปลายทางเพียงพอ' 
+            message: hasEnoughCredit
+                ? 'เครดิตเจ้ามือปลายทางเพียงพอ'
                 : `เครดิตเจ้ามือปลายทางไม่เพียงพอ ต้องการ ฿${betFee.toLocaleString()} แต่มี ฿${availableCredit.toLocaleString()}`,
             details: {
                 upstreamDealerId,
@@ -232,9 +232,9 @@ export async function getDealerCreditSummary(dealerId) {
             .in('status', ['active', 'trial'])
             .order('created_at', { ascending: false })
             .limit(1)
-        
+
         const subscription = subscriptions?.[0] || null
-        
+
         const balance = creditData?.balance || 0
         const pendingDeduction = creditData?.pending_deduction || 0
         const availableCredit = balance - pendingDeduction
@@ -303,13 +303,13 @@ export async function updatePendingDeduction(dealerId) {
             .in('status', ['active', 'trial'])
             .order('created_at', { ascending: false })
             .limit(1)
-        
+
         const subscription = subscriptions?.[0] || null
 
         // Use subscription_packages.billing_model as primary source of truth
         // dealer_subscriptions.billing_model may be stale/incorrect for older records
         const billingModel = subscription?.subscription_packages?.billing_model || subscription?.billing_model
-        
+
         if (!subscription || (billingModel !== 'percentage' && billingModel !== 'profit_percentage')) {
             return { totalPending: 0, roundBreakdown: [] }
         }
@@ -326,6 +326,7 @@ export async function updatePendingDeduction(dealerId) {
             .from('lottery_rounds')
             .select('id, lottery_type, lottery_name')
             .eq('dealer_id', dealerId)
+            .is('dealer_deleted_at', null)
             .eq('status', 'open') // Only open rounds, closed rounds are already charged
 
         if (!rounds || rounds.length === 0) {
@@ -351,7 +352,7 @@ export async function updatePendingDeduction(dealerId) {
 
         const memberUserIds = (memberships || []).map(m => m.user_id)
         const memberIds = new Set(memberUserIds)
-        
+
         // Fetch profiles for these members to check password_changed
         // If a member hasn't changed their password, the dealer still controls the account
         let dealerCreatedUnchangedIds = new Set()
@@ -360,22 +361,22 @@ export async function updatePendingDeduction(dealerId) {
                 .from('profiles')
                 .select('id, password_changed')
                 .in('id', memberUserIds)
-            
+
             dealerCreatedUnchangedIds = new Set(
                 (memberProfiles || [])
                     .filter(p => !p.password_changed)
                     .map(p => p.id)
             )
         }
-        
+
         // Get downstream dealers (dealers who send bets TO this dealer)
         const { data: downstreamConnections } = await supabase
             .from('dealer_upstream_connections')
             .select('dealer_id, status, is_blocked')
             .eq('upstream_dealer_id', dealerId)
-        
+
         // Filter to active connections (status = 'active' OR status is null/undefined AND not blocked)
-        const activeDownstream = (downstreamConnections || []).filter(d => 
+        const activeDownstream = (downstreamConnections || []).filter(d =>
             (d.status === 'active' || !d.status) && !d.is_blocked
         )
         const downstreamDealerIds = new Set(activeDownstream.map(d => d.dealer_id))
@@ -400,7 +401,7 @@ export async function updatePendingDeduction(dealerId) {
                 .from('bet_transfers')
                 .select('numbers, bet_type, amount, status, is_linked')
                 .eq('round_id', round.id)
-            
+
             // Filter out returned transfers (status !== 'returned')
             const activeTransfers = (outgoingTransfers || []).filter(t => t.status !== 'returned')
 
@@ -422,7 +423,7 @@ export async function updatePendingDeduction(dealerId) {
 
             for (const sub of (allSubs || [])) {
                 const amount = parseFloat(sub.amount || 0)
-                
+
                 // Skip submissions that came from transfers (source = 'transfer') - incoming from downstream
                 if (sub.source === 'transfer') {
                     downstreamVolume += amount
@@ -556,12 +557,12 @@ export async function updatePendingDeduction(dealerId) {
                 is_finalized: false,
                 updated_at: new Date().toISOString()
             }
-            
+
             // Try with details column first (migration 043), fallback without it
             const { error: upsertErr } = await supabase
                 .from('round_pending_credits')
                 .upsert({ ...upsertData, details: roundDetail }, { onConflict: 'round_id,dealer_id' })
-            
+
             if (upsertErr) {
                 // Fallback: upsert without details column (migration 043 not yet applied)
                 const { error: fallbackErr } = await supabase
@@ -576,7 +577,7 @@ export async function updatePendingDeduction(dealerId) {
             .from('round_pending_credits')
             .select('round_id')
             .eq('dealer_id', dealerId)
-        
+
         const oldPendingIds = (oldPending || []).map(p => p.round_id)
         const idsToDelete = oldPendingIds.filter(id => !openRoundIds.includes(id))
         if (idsToDelete.length > 0) {
@@ -597,9 +598,9 @@ export async function updatePendingDeduction(dealerId) {
         if (existingCredit) {
             await supabase
                 .from('dealer_credits')
-                .update({ 
-                    pending_deduction: totalPending, 
-                    updated_at: new Date().toISOString() 
+                .update({
+                    pending_deduction: totalPending,
+                    updated_at: new Date().toISOString()
                 })
                 .eq('dealer_id', dealerId)
         } else {
@@ -650,7 +651,7 @@ export async function calculateRoundCreditFee(dealerId, roundId) {
             .in('status', ['active', 'trial'])
             .order('created_at', { ascending: false })
             .limit(1)
-        
+
         const subscription = subscriptions?.[0] || null
         // Use subscription_packages.billing_model as primary source of truth
         const billingModel = subscription?.subscription_packages?.billing_model || subscription?.billing_model
@@ -673,14 +674,14 @@ export async function calculateRoundCreditFee(dealerId, roundId) {
 
         const memberUserIds2 = (memberships2 || []).map(m => m.user_id)
         const memberIds = new Set(memberUserIds2)
-        
+
         let dealerCreatedUnchangedIds = new Set()
         if (memberUserIds2.length > 0) {
             const { data: memberProfiles } = await supabase
                 .from('profiles')
                 .select('id, password_changed')
                 .in('id', memberUserIds2)
-            
+
             dealerCreatedUnchangedIds = new Set(
                 (memberProfiles || [])
                     .filter(p => !p.password_changed)
@@ -693,8 +694,8 @@ export async function calculateRoundCreditFee(dealerId, roundId) {
             .from('dealer_upstream_connections')
             .select('dealer_id, status, is_blocked')
             .eq('upstream_dealer_id', dealerId)
-        
-        const activeDownstream = (downstreamConnections || []).filter(d => 
+
+        const activeDownstream = (downstreamConnections || []).filter(d =>
             (d.status === 'active' || !d.status) && !d.is_blocked
         )
         const downstreamDealerIds = new Set(activeDownstream.map(d => d.dealer_id))
@@ -714,7 +715,7 @@ export async function calculateRoundCreditFee(dealerId, roundId) {
             .from('bet_transfers')
             .select('amount, status, is_linked')
             .eq('round_id', roundId)
-        
+
         const activeTransfers = (outgoingTransfers || []).filter(t => t.status !== 'returned')
         // Only subtract LINKED (in-system) transfers from chargeable volume
         // External (non-linked) transfers should NOT reduce pending credit
@@ -917,8 +918,8 @@ export async function deductAdditionalCreditForRound(dealerId, roundId, previous
         return {
             success: true,
             amountDeducted: actualDeduction,
-            message: actualDeduction > 0 
-                ? `ตัดเครดิตเพิ่ม ฿${actualDeduction.toLocaleString('th-TH', {minimumFractionDigits: 2})}` 
+            message: actualDeduction > 0
+                ? `ตัดเครดิตเพิ่ม ฿${actualDeduction.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`
                 : 'ไม่มียอดเครดิตที่ต้องตัดเพิ่ม',
             details: { currentFee, previouslyChargedAmount, additionalAmount, actualDeduction, ...details }
         }
@@ -987,7 +988,7 @@ export async function calculateRoundProfit(dealerId, roundId) {
                 .select('user_id, lottery_settings')
                 .eq('dealer_id', dealerId)
                 .in('user_id', allUserIds)
-            
+
             for (const us of (userSettings || [])) {
                 userSettingsMap[us.user_id] = us.lottery_settings
             }
@@ -1041,41 +1042,65 @@ export async function calculateRoundProfit(dealerId, roundId) {
             .from('bet_transfers')
             .select('id, amount, status, target_submission_id, upstream_dealer_id, bet_type')
             .eq('round_id', roundId)
-        
+
         const activeOutgoing = (outgoingTransfers || []).filter(t => t.status !== 'returned')
         const outgoingBetAmount = activeOutgoing.reduce((sum, t) => sum + parseFloat(t.amount || 0), 0)
 
-        // Calculate incoming totals (same as dealer dashboard)
+        // Calculate incoming totals (prefer actual stored commission_amount to match Dealer UI & SQL exactly)
         let totalBet = 0
         let totalCommission = 0
         let totalPayout = 0
 
         for (const sub of (allSubs || [])) {
             totalBet += parseFloat(sub.amount || 0)
-            totalCommission += calcCommission(sub)
+            totalCommission += (sub.commission_amount !== undefined && sub.commission_amount !== null)
+                ? parseFloat(sub.commission_amount || 0)
+                : calcCommission(sub)
             totalPayout += calcPayout(sub)
         }
 
         // dealerProfit = totalBet - totalPayout - totalCommission (matches dealer dashboard)
         const dealerProfit = totalBet - totalPayout - totalCommission
 
-        // Outgoing (ตีออก) — matches dealer dashboard upstreamSummaries logic
+        // Outgoing (ตีออก) — prefer authoritative SQL calculate_round_transfers_summary RPC for exact parity
+        let outgoingBetAmountResolved = outgoingBetAmount
         let outgoingTotalWin = 0
         let outgoingTotalCommission = 0
+        let usedRpcSummary = false
 
-        if (activeOutgoing.length > 0) {
+        try {
+            const { data: transferSummary, error: transferSummaryErr } = await supabase
+                .rpc('calculate_round_transfers_summary', { p_round_id: roundId })
+                .maybeSingle()
+
+            if (!transferSummaryErr && transferSummary) {
+                outgoingBetAmountResolved = parseFloat(transferSummary.out_transferred_amt || 0)
+                outgoingTotalCommission = parseFloat(transferSummary.out_upstream_comm || 0)
+                outgoingTotalWin = parseFloat(transferSummary.out_upstream_win || 0)
+                usedRpcSummary = true
+            }
+        } catch {
+            // Fall back to JS below
+        }
+
+        if (!usedRpcSummary && activeOutgoing.length > 0) {
             const linkedOutgoing = activeOutgoing.filter(t => t.target_submission_id)
             const externalOutgoing = activeOutgoing.filter(t => !t.target_submission_id)
-            
+
             if (linkedOutgoing.length > 0) {
                 const targetSubIds = linkedOutgoing.map(t => t.target_submission_id)
-                const { data: targetSubs } = await supabase
-                    .from('submissions')
-                    .select('id, amount, prize_amount, is_winner, bet_type')
-                    .in('id', targetSubIds)
-                    .eq('is_deleted', false)
+                const targetSubsAll = []
+                for (let i = 0; i < targetSubIds.length; i += 200) {
+                    const chunk = targetSubIds.slice(i, i + 200)
+                    const { data: chunkSubs } = await supabase
+                        .from('submissions')
+                        .select('id, amount, prize_amount, is_winner, bet_type')
+                        .in('id', chunk)
+                        .eq('is_deleted', false)
+                    if (chunkSubs) targetSubsAll.push(...chunkSubs)
+                }
 
-                for (const ts of (targetSubs || [])) {
+                for (const ts of targetSubsAll) {
                     if (ts.is_winner) {
                         if (ts.bet_type === '4_set') {
                             const setPrice = setPrices['4_top'] || 120
@@ -1097,14 +1122,14 @@ export async function calculateRoundProfit(dealerId, roundId) {
         }
 
         // outgoingProfit = win + commission - betAmount (matches dealer dashboard)
-        const outgoingProfit = outgoingTotalWin + outgoingTotalCommission - outgoingBetAmount
+        const outgoingProfit = outgoingTotalWin + outgoingTotalCommission - outgoingBetAmountResolved
         const totalProfit = dealerProfit + outgoingProfit
 
         return {
             profit: totalProfit,
             details: {
                 totalBet,
-                outgoingBetAmount,
+                outgoingBetAmount: outgoingBetAmountResolved,
                 totalCommission,
                 totalPayout,
                 dealerProfit,
@@ -1171,6 +1196,13 @@ export async function deductProfitBasedCredit(dealerId, roundId, previousPending
         // 2. Calculate profit for this round
         const { profit, details: profitDetails } = await calculateRoundProfit(dealerId, roundId)
 
+        const { data: roundMeta } = await supabase
+            .from('lottery_rounds')
+            .select('lottery_type')
+            .eq('id', roundId)
+            .maybeSingle()
+        const roundLotteryType = roundMeta?.lottery_type || null
+
         // 3. Find any existing percentage-based deduction for this round
         // (e.g. 1% "ค่าธรรมเนียมทันที" that was charged when closing the round)
         // This must be refunded before applying profit-based fee
@@ -1220,16 +1252,19 @@ export async function deductProfitBasedCredit(dealerId, roundId, previousPending
         }
         // If profit <= 0, no fee to charge
 
-        // 7. Apply deduction (allow negative balance)
-        let actualDeduction = profitFee
+        // 7. Apply deduction without going below 0 (move unpaid shortfall to outstanding_debt so top-ups don't double-deduct)
         let newOutstandingDebt = currentDebt
+        let shortfall = 0
+        let shouldBlock = false
 
         if (profitFee > 0) {
-            newBalance = newBalance - profitFee
-            // If balance goes negative, track as outstanding debt
-            if (newBalance < 0) {
-                newOutstandingDebt = currentDebt + Math.abs(newBalance)
-                // Keep balance at the negative value — it will be recovered on top-up
+            if (newBalance >= profitFee) {
+                newBalance = Math.round((newBalance - profitFee) * 100) / 100
+            } else {
+                shortfall = Math.round((profitFee - Math.max(newBalance, 0)) * 100) / 100
+                newBalance = newBalance > 0 ? 0 : newBalance
+                newOutstandingDebt = Math.round((currentDebt + shortfall) * 100) / 100
+                if (shortfall > 0) shouldBlock = true
             }
         }
 
@@ -1240,6 +1275,11 @@ export async function deductProfitBasedCredit(dealerId, roundId, previousPending
                 balance: newBalance,
                 pending_deduction: newPending,
                 outstanding_debt: newOutstandingDebt,
+                ...(shouldBlock ? {
+                    is_blocked: true,
+                    blocked_reason: 'insufficient_credit',
+                    blocked_at: new Date().toISOString()
+                } : {}),
                 updated_at: new Date().toISOString()
             })
             .eq('dealer_id', dealerId)
@@ -1257,8 +1297,8 @@ export async function deductProfitBasedCredit(dealerId, roundId, previousPending
                     balance_after: newBalance + profitFee, // balance after refund but before profit deduction
                     reference_type: 'round',
                     reference_id: roundId,
-                    description: `คืนเครดิตค่าธรรมเนียมทันที (ก่อนคำนวณกำไร) ฿${refundAmount.toLocaleString('th-TH', {minimumFractionDigits: 2})}`,
-                    metadata: { type: 'profit_percentage_refund', refundAmount, previousPendingAmount, previouslyDeducted }
+                    description: `คืนเครดิตค่าธรรมเนียมทันที (ก่อนคำนวณกำไร) ฿${refundAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`,
+                    metadata: { type: 'profit_percentage_refund', lottery_type: roundLotteryType, refundAmount, previousPendingAmount, previouslyDeducted }
                 })
         }
 
@@ -1273,9 +1313,10 @@ export async function deductProfitBasedCredit(dealerId, roundId, previousPending
                     balance_after: newBalance,
                     reference_type: 'round',
                     reference_id: roundId,
-                    description: `ค่าบริการจากกำไร (${profitPercentageRate}%) กำไร ฿${profit.toLocaleString('th-TH', {minimumFractionDigits: 2})}`,
+                    description: `ค่าบริการจากกำไร (${profitPercentageRate}%) กำไร ฿${profit.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`,
                     metadata: {
                         type: 'profit_percentage_deduction',
+                        lottery_type: roundLotteryType,
                         profit,
                         profitPercentageRate,
                         profitFee,
@@ -1295,11 +1336,10 @@ export async function deductProfitBasedCredit(dealerId, roundId, previousPending
         // Process referral commission if there's profit fee
         if (profitFee > 0) {
             try {
-                const { data: rd } = await supabase.from('lottery_rounds').select('lottery_type').eq('id', roundId).maybeSingle()
                 await supabase.rpc('process_dealer_referral_commission', {
                     p_dealer_id: dealerId,
                     p_round_id: roundId,
-                    p_lottery_type: rd?.lottery_type || null,
+                    p_lottery_type: roundLotteryType,
                     p_system_revenue: profitFee
                 })
             } catch (refErr) {
@@ -1319,7 +1359,7 @@ export async function deductProfitBasedCredit(dealerId, roundId, previousPending
             amountDeducted: profitFee,
             profitAmount: profit,
             message: profit > 0
-                ? `ตัดเครดิตจากกำไร ฿${profitFee.toLocaleString('th-TH', {minimumFractionDigits: 2})} (กำไร ฿${profit.toLocaleString('th-TH', {minimumFractionDigits: 2})} × ${profitPercentageRate}%)`
+                ? `ตัดเครดิตจากกำไร ฿${profitFee.toLocaleString('th-TH', { minimumFractionDigits: 2 })} (กำไร ฿${profit.toLocaleString('th-TH', { minimumFractionDigits: 2 })} × ${profitPercentageRate}%)`
                 : 'ไม่มีกำไร ไม่ตัดเครดิต',
             details: {
                 profit,
@@ -1345,6 +1385,178 @@ export async function deductProfitBasedCredit(dealerId, roundId, previousPending
             profitAmount: 0,
             message: 'เกิดข้อผิดพลาดในการตัดเครดิตจากกำไร: ' + error.message,
             details: { error: error.message }
+        }
+    }
+}
+
+/**
+ * Reconcile profit_percentage fee when a dealer edits winning numbers after announcement.
+ * Prevents cheating by declaring fake zero-profit numbers first (paying 0 fee) and editing later.
+ * Only deducts additional fee upward if recalculated fee exceeds charged_credit_amount;
+ * downward refunds remain gated by SuperAdmin audit/recalculation.
+ */
+export async function reconcileProfitCreditOnDealerEdit(dealerId, roundId) {
+    try {
+        const { data: subscriptions } = await supabase
+            .from('dealer_subscriptions')
+            .select(`
+                *,
+                subscription_packages (
+                    id,
+                    billing_model,
+                    profit_percentage_rate,
+                    min_deduction,
+                    max_deduction
+                )
+            `)
+            .eq('dealer_id', dealerId)
+            .in('status', ['active', 'trial'])
+            .order('created_at', { ascending: false })
+            .limit(1)
+
+        const subscription = subscriptions?.[0] || null
+        const billingModel = subscription?.subscription_packages?.billing_model || subscription?.billing_model
+        if (!subscription || billingModel !== 'profit_percentage') {
+            return { success: true, amountDeducted: 0, message: 'Not profit_percentage billing' }
+        }
+
+        const { data: roundData } = await supabase
+            .from('lottery_rounds')
+            .select('charged_credit_amount, lottery_type')
+            .eq('id', roundId)
+            .maybeSingle()
+
+        let alreadyCharged = parseFloat(roundData?.charged_credit_amount || 0)
+        if (alreadyCharged <= 0) {
+            const { data: roundTxs } = await supabase
+                .from('credit_transactions')
+                .select('transaction_type, amount')
+                .eq('dealer_id', dealerId)
+                .eq('reference_type', 'round')
+                .eq('reference_id', roundId)
+                .in('transaction_type', ['deduction', 'refund'])
+
+            const netTx = (roundTxs || []).reduce((sum, tx) => {
+                const absAmt = Math.abs(parseFloat(tx.amount || 0))
+                return tx.transaction_type === 'deduction' ? sum + absAmt : sum - absAmt
+            }, 0)
+            if (netTx > 0) alreadyCharged = Math.round(netTx * 100) / 100
+        }
+        const profitPercentageRate = subscription.subscription_packages?.profit_percentage_rate || 0
+        const minDeduction = subscription.subscription_packages?.min_deduction || 0
+        const maxDeduction = subscription.subscription_packages?.max_deduction || 100000
+
+        const { profit, details: profitDetails } = await calculateRoundProfit(dealerId, roundId)
+
+        let expectedFee = 0
+        if (profit > 0 && profitPercentageRate > 0) {
+            expectedFee = profit * (profitPercentageRate / 100)
+            if (expectedFee > 0 && expectedFee < minDeduction) expectedFee = minDeduction
+            if (expectedFee > maxDeduction) expectedFee = maxDeduction
+        }
+
+        const additionalDue = Math.round((expectedFee - alreadyCharged) * 100) / 100
+        if (additionalDue <= 0) {
+            return {
+                success: true,
+                amountDeducted: 0,
+                profitAmount: profit,
+                expectedFee,
+                alreadyCharged,
+                message: 'ไม่ต้องตัดเครดิตเพิ่มเติม'
+            }
+        }
+
+        const { data: creditData } = await supabase
+            .from('dealer_credits')
+            .select('balance, outstanding_debt')
+            .eq('dealer_id', dealerId)
+            .single()
+
+        const currentBalance = creditData?.balance || 0
+        const currentDebt = creditData?.outstanding_debt || 0
+        let newBalance = currentBalance
+        let shortfall = 0
+        let newOutstandingDebt = currentDebt
+        let shouldBlock = false
+
+        if (currentBalance >= additionalDue) {
+            newBalance = Math.round((currentBalance - additionalDue) * 100) / 100
+        } else {
+            shortfall = Math.round((additionalDue - Math.max(currentBalance, 0)) * 100) / 100
+            newBalance = currentBalance > 0 ? 0 : currentBalance
+            newOutstandingDebt = Math.round((currentDebt + shortfall) * 100) / 100
+            if (shortfall > 0) shouldBlock = true
+        }
+
+        const { error: updateError } = await supabase
+            .from('dealer_credits')
+            .update({
+                balance: newBalance,
+                outstanding_debt: newOutstandingDebt,
+                ...(shouldBlock ? {
+                    is_blocked: true,
+                    blocked_reason: 'fee_adjustment_shortfall',
+                    blocked_at: new Date().toISOString()
+                } : {}),
+                updated_at: new Date().toISOString()
+            })
+            .eq('dealer_id', dealerId)
+
+        if (updateError) throw updateError
+
+        await supabase
+            .from('credit_transactions')
+            .insert({
+                dealer_id: dealerId,
+                transaction_type: 'deduction',
+                amount: -additionalDue,
+                balance_after: newBalance,
+                reference_type: 'round',
+                reference_id: roundId,
+                description: `ปรับเก็บค่าบริการจากกำไรเพิ่มหลังแก้ผล (กำไร ฿${profit.toLocaleString('th-TH', { minimumFractionDigits: 2 })} × ${profitPercentageRate}%)`,
+                metadata: {
+                    type: 'profit_percentage_edit_adjustment',
+                    lottery_type: roundData?.lottery_type || null,
+                    profit,
+                    profitPercentageRate,
+                    expectedFee,
+                    alreadyCharged,
+                    additionalDue,
+                    ...profitDetails
+                }
+            })
+
+        await supabase
+            .from('lottery_rounds')
+            .update({ charged_credit_amount: expectedFee })
+            .eq('id', roundId)
+
+        try {
+            await supabase.rpc('process_dealer_referral_commission', {
+                p_dealer_id: dealerId,
+                p_round_id: roundId,
+                p_lottery_type: roundData?.lottery_type || null,
+                p_system_revenue: additionalDue
+            })
+        } catch (refErr) {
+            console.error('Error processing referral commission in edit reconciliation:', refErr)
+        }
+
+        return {
+            success: true,
+            amountDeducted: additionalDue,
+            profitAmount: profit,
+            expectedFee,
+            alreadyCharged,
+            message: `ตัดค่าบริการเพิ่มจากกำไรที่เปลี่ยนแปลง ฿${additionalDue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`
+        }
+    } catch (error) {
+        console.error('Error reconciling profit-based credit on edit:', error)
+        return {
+            success: false,
+            amountDeducted: 0,
+            message: 'เกิดข้อผิดพลาดในการปรับยอดค่าบริการ: ' + error.message
         }
     }
 }

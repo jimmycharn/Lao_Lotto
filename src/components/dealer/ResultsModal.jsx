@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { useToast } from '../../contexts/ToastContext'
 import { FiCheck, FiX, FiEdit2 } from 'react-icons/fi'
 import { LOTTERY_TYPES } from '../../constants/lotteryTypes'
-import { deductAdditionalCreditForRound, deductProfitBasedCredit } from '../../utils/creditCheck'
+import { deductAdditionalCreditForRound, deductProfitBasedCredit, reconcileProfitCreditOnDealerEdit } from '../../utils/creditCheck'
 
 export default function ResultsModal({ round, onClose }) {
     const { toast } = useToast()
@@ -174,6 +174,16 @@ export default function ResultsModal({ round, onClose }) {
                     }
                 } catch (creditErr) {
                     console.log('Credit deduction check skipped:', creditErr)
+                }
+            } else {
+                // Re-editing an announced round: reconcile upward fee difference for profit_percentage so dealers cannot evade fees by editing results
+                try {
+                    const adjustRes = await reconcileProfitCreditOnDealerEdit(round.dealer_id, round.id)
+                    if (adjustRes?.amountDeducted > 0) {
+                        creditMessage = ` (${adjustRes.message})`
+                    }
+                } catch (adjustErr) {
+                    console.log('Edit credit reconciliation skipped:', adjustErr)
                 }
             }
 

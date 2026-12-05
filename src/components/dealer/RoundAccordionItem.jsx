@@ -360,18 +360,35 @@ export default function RoundAccordionItem({
             : { loading: false, dealers: [] }
     ))
 
+    const isAuditLocked = Boolean(round.audit_locked_at)
     const isAnnounced = round.is_result_announced === true || round.status === 'announced'
-    const isClosed = round.status === 'closed' || (round.status !== 'announced' && !round.is_result_announced && new Date() > new Date(round.close_time))
+    const isClosed = isAuditLocked || round.status === 'closed' || (round.status !== 'announced' && !round.is_result_announced && new Date() > new Date(round.close_time))
 
     const isOpen = (() => {
+        if (isAuditLocked) return false
         if (round.status === 'announced' || round.status === 'closed' || round.is_result_announced === true) return false
         const now = new Date()
         const closeTime = new Date(round.close_time)
         return now <= closeTime
     })()
 
+    const formatAuditNumbersSummary = (wn) => {
+        if (!wn || typeof wn !== 'object') return '-'
+        const parts = []
+        if (wn['6_top']) parts.push(`ที่1: ${wn['6_top']}`)
+        else if (wn['4_set']) parts.push(`4ตัว: ${wn['4_set']}`)
+        if (wn['3_top']) parts.push(`3บน: ${wn['3_top']}`)
+        if (wn['2_top']) parts.push(`2บน: ${wn['2_top']}`)
+        if (wn['2_bottom']) parts.push(`2ล่าง: ${wn['2_bottom']}`)
+        return parts.length > 0 ? parts.join(' | ') : '-'
+    }
+
     // Handlers for Member-Specific Time Extension (supports single ID or array of IDs)
     const handleSaveTimeExtension = async (memberIds, expiresAtISO, extensionInfos) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถขยายเวลาได้')
+            return
+        }
         const ids = Array.isArray(memberIds) ? memberIds : [memberIds]
         if (ids.length === 0) return
 
@@ -1432,6 +1449,10 @@ export default function RoundAccordionItem({
 
     // Edit bill - open WriteSubmissionModal with existing data
     const handleEditBill = (billId, billItems, userId) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถแก้ไขใบโพยได้')
+            return
+        }
         // Prevent editing cancelled bill
         if (billItems.length > 0 && billItems.every(i => i.is_deleted)) {
             toast.error('ไม่สามารถแก้ไขใบโพยที่ยกเลิกแล้วได้')
@@ -1956,6 +1977,10 @@ export default function RoundAccordionItem({
 
     // Helper to open transfer modal from Remaining tab
     const handleOpenRemainingTransferModal = () => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถตีออกได้')
+            return
+        }
         const rawSelectedCount = filteredRemainingItems.filter(item => selectedRemainingItems[`${item.bet_type}|${item.numbers}`]).length
         if (rawSelectedCount === 0) {
             toast.warning('กรุณาเลือกรายการที่ต้องการตีออก')
@@ -1974,6 +1999,10 @@ export default function RoundAccordionItem({
 
     // Helper to open transfer modal with pre-initialized bet types
     const handleOpenTransferModal = () => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถตีออกได้')
+            return
+        }
         const rawSelected = filteredExcessItems.filter(item => selectedExcessItems[`${item.bet_type}|${item.numbers}`])
         if (rawSelected.length === 0) {
             toast.warning('กรุณาเลือกรายการที่ต้องการตีออก')
@@ -1997,6 +2026,10 @@ export default function RoundAccordionItem({
 
     // Helper to open transfer modal from Graph Layoff Modal
     const handleOpenTransferFromGraph = (stagedItems, source) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถตีออกได้')
+            return
+        }
         if (!stagedItems || stagedItems.length === 0) {
             toast.warning('ไม่มีรายการในตะกร้าที่จะตีออก')
             return
@@ -2322,6 +2355,10 @@ export default function RoundAccordionItem({
     const getSelectedBatchCount = (batchIds) => batchIds.filter(id => selectedTransferBatches[id]).length
 
     const handleRevertTransfers = async (batchIds) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถแก้ไขรายการตีออกได้')
+            return
+        }
         const selectedBatchIds = batchIds.filter(id => selectedTransferBatches[id])
         if (selectedBatchIds.length === 0) {
             toast.warning('กรุณาเลือกรายการที่ต้องการเอาคืน')
@@ -2782,6 +2819,10 @@ export default function RoundAccordionItem({
 
     // Cancel entire bill (soft delete: set is_deleted = true so it displays as cancelled dashed red)
     const handleCancelBillConfirm = async (billItems) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถยกเลิกใบโพยได้')
+            return
+        }
         setBillActionModal(null)
         setDeletingItems(true)
         try {
@@ -2806,6 +2847,10 @@ export default function RoundAccordionItem({
 
     // Permanently delete entire bill from database
     const handlePermanentDeleteBillConfirm = async (billItems) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถลบใบโพยได้')
+            return
+        }
         setBillActionModal(null)
         setDeletingItems(true)
         try {
@@ -2834,6 +2879,10 @@ export default function RoundAccordionItem({
 
     // Delete or cancel bill
     const handleDeleteBill = async (billItems, bill) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถลบหรือยกเลิกใบโพยได้')
+            return
+        }
         const isCancelled = billItems.length > 0 && billItems.every(i => i.is_deleted)
         if (isCancelled) {
             // Bill is already cancelled (red dashed border): confirm permanent removal from database
@@ -3418,8 +3467,52 @@ export default function RoundAccordionItem({
     const totalCombinedProfit = dealerProfit + outgoingProfit
 
     return (
-        <div className={`round-accordion-item ${round.lottery_type} ${isExpanded ? 'expanded' : ''}`}>
-            <div className="round-accordion-header card" onClick={handleHeaderClick} style={{ cursor: 'pointer' }}>
+        <div className={`round-accordion-item ${round.lottery_type} ${isExpanded ? 'expanded' : ''} ${isAuditLocked ? 'is-audit-locked' : ''}`}>
+            <div className="round-accordion-header card" onClick={handleHeaderClick} style={{ cursor: 'pointer', ...(isAuditLocked ? { border: '1.5px solid rgba(56, 189, 248, 0.55)', boxShadow: '0 0 0 1px rgba(56, 189, 248, 0.18)' } : {}) }}>
+                {isAuditLocked && (
+                    <div
+                        style={{
+                            marginBottom: '0.65rem',
+                            padding: '0.6rem 0.8rem',
+                            borderRadius: '8px',
+                            background: 'rgba(14, 165, 233, 0.12)',
+                            border: '1px solid rgba(56, 189, 248, 0.35)',
+                            color: '#7dd3fc',
+                            fontSize: '0.8rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.3rem'
+                        }}
+                    >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700, color: '#38bdf8' }}>
+                            <FiLock /> งวดนี้อยู่ระหว่างตรวจสอบความถูกต้อง (อ่านอย่างเดียว — ไม่สามารถแก้ไขหรือลบได้)
+                        </div>
+                        {round.audit_lock_reason && (
+                            <div style={{ fontSize: '0.76rem', opacity: 0.95 }}>
+                                เหตุผล: {round.audit_lock_reason}
+                            </div>
+                        )}
+                        {(Number(round.result_edit_count) > 0 || Number(round.charged_credit_amount) > 0) && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', fontSize: '0.75rem', marginTop: '0.15rem' }}>
+                                {round.initial_winning_numbers && Number(round.result_edit_count) > 0 && (
+                                    <span>
+                                        ผลครั้งแรก: <strong style={{ color: '#fbbf24' }}>{formatAuditNumbersSummary(round.initial_winning_numbers)}</strong>
+                                    </span>
+                                )}
+                                {round.winning_numbers && Number(round.result_edit_count) > 0 && (
+                                    <span>
+                                        ผลล่าสุด: <strong style={{ color: '#4ade80' }}>{formatAuditNumbersSummary(round.winning_numbers)}</strong>
+                                    </span>
+                                )}
+                                {Number(round.charged_credit_amount) > 0 && (
+                                    <span>
+                                        ค่าธรรมเนียมระบบที่ตัด/ปรับไว้: <strong style={{ color: '#93c5fd' }}>฿{Number(round.charged_credit_amount).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</strong>
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
                 {/* New Layout for Closed/Announced Rounds */}
                 {(round.status === 'closed' || round.status === 'announced' || isAnnounced || isClosed) ? (
                     <div className="closed-round-layout">
@@ -3431,14 +3524,16 @@ export default function RoundAccordionItem({
                                     <h3 className="lottery-title">{round.lottery_name || LOTTERY_TYPES[round.lottery_type]}</h3>
                                     {getStatusBadge(round)}
                                 </div>
-                                <button className="icon-btn-sm danger" onClick={(e) => { e.stopPropagation(); onDeleteRound(); }} title="ลบ" style={{ marginLeft: 'auto', flexShrink: 0 }}><FiTrash2 /></button>
+                                {!isAuditLocked && (
+                                    <button className="icon-btn-sm danger" onClick={(e) => { e.stopPropagation(); onDeleteRound(); }} title="ลบ" style={{ marginLeft: 'auto', flexShrink: 0 }}><FiTrash2 /></button>
+                                )}
                             </div>
                             <div className="closed-round-meta">
                                 <FiCalendar /> {formatDate(round.open_time)} {formatTime(round.open_time)} - {formatDate(round.close_time)} {formatTime(round.close_time)}
                             </div>
                             <div className="closed-round-actions-row">
                                 <div className="action-buttons-left">
-                                    {!isAnnounced && (
+                                    {!isAnnounced && !isAuditLocked && (
                                         <>
                                             <button className="icon-btn-sm" onClick={(e) => { e.stopPropagation(); onEditRound(); }} title="แก้ไขงวด"><FiEdit2 /></button>
                                             <button className="icon-btn-sm warning" onClick={(e) => { e.stopPropagation(); onShowNumberLimits(); }} title="ตั้งค่าเลขอั้น"><FiAlertTriangle /></button>
@@ -3451,7 +3546,7 @@ export default function RoundAccordionItem({
                                 </svg>
                             </div>
                             <div className="open-round-extra-actions">
-                                {keyableMembers.length > 0 && (
+                                {!isAuditLocked && keyableMembers.length > 0 && (
                                     <button
                                         className="extra-action-btn write-bet-btn"
                                         onClick={(e) => {
@@ -3465,14 +3560,16 @@ export default function RoundAccordionItem({
                                         <FiFileText /> เขียนโพย
                                     </button>
                                 )}
-                                <button
-                                    className="extra-action-btn ai-btn"
-                                    onClick={(e) => { e.stopPropagation(); handleOpenAIAnalysis(); }}
-                                    title="AI วิเคราะห์ตีออก"
-                                >
-                                    🤖 AI วิเคราะห์
-                                </button>
-                                {onSyncRoundToHistory && (round.status === 'announced' || isAnnounced || round.status === 'closed') && (
+                                {!isAuditLocked && (
+                                    <button
+                                        className="extra-action-btn ai-btn"
+                                        onClick={(e) => { e.stopPropagation(); handleOpenAIAnalysis(); }}
+                                        title="AI วิเคราะห์ตีออก"
+                                    >
+                                        🤖 AI วิเคราะห์
+                                    </button>
+                                )}
+                                {!isAuditLocked && onSyncRoundToHistory && (round.status === 'announced' || isAnnounced || round.status === 'closed') && (
                                     <button
                                         className="extra-action-btn sync-history-btn"
                                         disabled={isSyncingHistory}
@@ -3783,9 +3880,11 @@ export default function RoundAccordionItem({
                                         <h4 style={{ margin: 0, color: 'var(--color-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                             🏆 ผลรางวัล
                                         </h4>
-                                        <button className="btn btn-sm btn-outline" onClick={onShowResults}>
-                                            <FiEdit2 /> แก้ไข
-                                        </button>
+                                        {!isAuditLocked && (
+                                            <button className="btn btn-sm btn-outline" onClick={onShowResults}>
+                                                <FiEdit2 /> แก้ไข
+                                            </button>
+                                        )}
                                     </div>
                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
                                         {(() => {
@@ -3843,9 +3942,11 @@ export default function RoundAccordionItem({
                                     textAlign: 'center'
                                 }}>
                                     <p style={{ color: 'var(--color-text-muted)', marginBottom: '1rem' }}>ยังไม่ได้ใส่ผลรางวัล</p>
-                                    <button className="btn btn-accent" onClick={onShowResults}>
-                                        <FiCheck /> ใส่ผลรางวัล
-                                    </button>
+                                    {!isAuditLocked && (
+                                        <button className="btn btn-accent" onClick={onShowResults}>
+                                            <FiCheck /> ใส่ผลรางวัล
+                                        </button>
+                                    )}
                                 </div>
                             )}
 
@@ -5444,7 +5545,7 @@ export default function RoundAccordionItem({
                                                                                             {bill.is_paid && <span title="ชำระเงินแล้ว" style={{ color: 'var(--color-success)', fontSize: '0.85rem', fontWeight: '700' }}>฿✓</span>}
                                                                                         </div>
                                                                                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                                                                                            {(isOpen || canEditBillForUser(bill.user_id) || isBillAllCancelled) && (
+                                                                                            {!isAuditLocked && (isOpen || canEditBillForUser(bill.user_id) || isBillAllCancelled) && (
                                                                                                 <>
                                                                                                     {!isBillAllCancelled && (
                                                                                                         <button 
@@ -6225,14 +6326,16 @@ export default function RoundAccordionItem({
                                                                 >
                                                                     <FiBarChart2 /> ตัดจากกราฟ
                                                                 </button>
-                                                                <button
-                                                                    className="btn btn-warning"
-                                                                    onClick={(e) => { e.stopPropagation(); handleOpenRemainingTransferModal(); }}
-                                                                    disabled={filteredSelectedCount === 0 || calculatedRemainingTransferItems.length === 0}
-                                                                    style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontWeight: 600 }}
-                                                                >
-                                                                    <FiSend /> ตีออก ({calculatedRemainingTransferItems.length})
-                                                                </button>
+                                                                {!isAuditLocked && (
+                                                                    <button
+                                                                        className="btn btn-warning"
+                                                                        onClick={(e) => { e.stopPropagation(); handleOpenRemainingTransferModal(); }}
+                                                                        disabled={filteredSelectedCount === 0 || calculatedRemainingTransferItems.length === 0}
+                                                                        style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontWeight: 600 }}
+                                                                    >
+                                                                        <FiSend /> ตีออก ({calculatedRemainingTransferItems.length})
+                                                                    </button>
+                                                                )}
                                                             </div>
                                                         </div>
 
@@ -6784,13 +6887,15 @@ export default function RoundAccordionItem({
                                                                 >
                                                                     <FiBarChart2 /> ตัดจากกราฟ
                                                                 </button>
-                                                                <button
-                                                                    className="btn btn-warning"
-                                                                    onClick={(e) => { e.stopPropagation(); handleOpenTransferModal(); }}
-                                                                    disabled={filteredSelectedCount === 0 || calculatedExcessTransferItems.length === 0}
-                                                                >
-                                                                    <FiSend /> ตีออก ({calculatedExcessTransferItems.length})
-                                                                </button>
+                                                                {!isAuditLocked && (
+                                                                    <button
+                                                                        className="btn btn-warning"
+                                                                        onClick={(e) => { e.stopPropagation(); handleOpenTransferModal(); }}
+                                                                        disabled={filteredSelectedCount === 0 || calculatedExcessTransferItems.length === 0}
+                                                                    >
+                                                                        <FiSend /> ตีออก ({calculatedExcessTransferItems.length})
+                                                                    </button>
+                                                                )}
                                                             </div>
                                                         </div>
 
@@ -7400,9 +7505,11 @@ export default function RoundAccordionItem({
                                                                         <button className="btn btn-outline" onClick={(e) => { e.stopPropagation(); handleCopySelectedBatches(batchList); }} disabled={getSelectedBatchCount(batchList.map(b => b.id)) === 0} title="คัดลอกรายการที่เลือก">
                                                                             <FiCopy /> คัดลอก ({getSelectedBatchCount(batchList.map(b => b.id))})
                                                                         </button>
-                                                                        <button className="btn btn-danger" onClick={(e) => { e.stopPropagation(); handleRevertTransfers(revertableBatchIds); }} disabled={getSelectedBatchCount(revertableBatchIds) === 0 || revertingTransfer}>
-                                                                            <FiRotateCcw /> {revertingTransfer ? 'กำลังเอาคืน...' : `เอาคืน (${getSelectedBatchCount(revertableBatchIds)})`}
-                                                                        </button>
+                                                                        {!isAuditLocked && (
+                                                                            <button className="btn btn-danger" onClick={(e) => { e.stopPropagation(); handleRevertTransfers(revertableBatchIds); }} disabled={getSelectedBatchCount(revertableBatchIds) === 0 || revertingTransfer}>
+                                                                                <FiRotateCcw /> {revertingTransfer ? 'กำลังเอาคืน...' : `เอาคืน (${getSelectedBatchCount(revertableBatchIds)})`}
+                                                                            </button>
+                                                                        )}
                                                                     </div>
                                                                 </div>
                                                             )}
@@ -7414,14 +7521,16 @@ export default function RoundAccordionItem({
                                                                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--color-danger)', fontWeight: 600 }}>
                                                                             <FiAlertCircle /> มีเลขถูกคืนจากเจ้ามือปลายทาง ({returnedItems.length} รายการ)
                                                                         </div>
-                                                                        <button 
-                                                                            className="btn btn-success" 
-                                                                            onClick={(e) => { e.stopPropagation(); handleReclaimReturnedTransfers(returnedItems); }}
-                                                                            disabled={revertingTransfer}
-                                                                            style={{ padding: '0.4rem 0.75rem', fontSize: '0.85rem' }}
-                                                                        >
-                                                                            <FiRotateCcw /> {revertingTransfer ? 'กำลังเอาคืน...' : 'เอาคืนทั้งหมด'}
-                                                                        </button>
+                                                                        {!isAuditLocked && (
+                                                                            <button 
+                                                                                className="btn btn-success" 
+                                                                                onClick={(e) => { e.stopPropagation(); handleReclaimReturnedTransfers(returnedItems); }}
+                                                                                disabled={revertingTransfer}
+                                                                                style={{ padding: '0.4rem 0.75rem', fontSize: '0.85rem' }}
+                                                                            >
+                                                                                <FiRotateCcw /> {revertingTransfer ? 'กำลังเอาคืน...' : 'เอาคืนทั้งหมด'}
+                                                                            </button>
+                                                                        )}
                                                                     </div>
                                                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                                                                         {returnedItems.map(item => (
@@ -7547,7 +7656,7 @@ export default function RoundAccordionItem({
                                                                                             ถูก {round.currency_symbol}{batchWinPayout.toLocaleString()}
                                                                                         </span>
                                                                                     )}
-                                                                                    {hasReturned && !batchHasWin && (
+                                                                                    {!isAuditLocked && hasReturned && !batchHasWin && (
                                                                                         <button 
                                                                                             className="btn btn-sm btn-success" 
                                                                                             onClick={(e) => { e.stopPropagation(); handleReclaimReturnedTransfers(batch.returnedItems || []); }} 

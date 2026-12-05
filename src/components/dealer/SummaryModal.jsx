@@ -92,7 +92,7 @@ export default function SummaryModal({ round, onClose }) {
         if (settings?.commission !== undefined) {
             return settings.isFixed ? settings.commission : sub.amount * (settings.commission / 100)
         }
-        
+
         let defaultComm = DEFAULT_COMMISSIONS[normalizeBetType(sub.bet_type)] || DEFAULT_COMMISSIONS[sub.bet_type] || 15
         if (lotteryKey === 'lao' || lotteryKey === 'hanoi') {
             const LAO_DEFAULTS = {
@@ -154,14 +154,14 @@ export default function SummaryModal({ round, onClose }) {
             if (sub.prize_amount !== undefined && sub.prize_amount !== null && Number(sub.prize_amount) > 0) {
                 return Number(sub.prize_amount)
             }
-            
+
             const lotteryKey = getLotteryTypeKey(round.lottery_type)
             const settingsKey = getSettingsKey(sub.bet_type, lotteryKey)
             const settings = userSettings[sub.user_id]?.lottery_settings?.[lotteryKey]?.[settingsKey]
             const payoutPct = resolveEffectivePayoutPercent(sub, numberLimits) / 100
 
             if (settings?.payout !== undefined) return sub.amount * settings.payout * payoutPct
-            
+
             let defaultPayout = DEFAULT_PAYOUTS[normalizeBetType(sub.bet_type)] || DEFAULT_PAYOUTS[sub.bet_type] || 1
             if (lotteryKey === 'lao' || lotteryKey === 'hanoi') {
                 if (['2_top', '2_front', '2_center', '2_spread', '2_bottom'].includes(normalizeBetType(sub.bet_type))) {
