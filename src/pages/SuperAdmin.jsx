@@ -407,40 +407,75 @@ export default function SuperAdmin() {
             sevenDaysLater.setDate(sevenDaysLater.getDate() + 7)
 
             const [
-                { count: totalDealers },
+                { data: dealerRows },
                 { count: activeDealers },
                 { count: totalUsers },
-                { count: activeSubscriptions },
+                { data: activeSubRows },
                 { count: pendingPayments },
                 { data: thisMonthPayments },
                 { data: lastMonthPayments },
-                { count: expiringSubscriptions },
+                { data: recentCreditTxs },
+                { data: expiringSubRows },
                 { count: pendingRefWithdrawals }
             ] = await Promise.all([
-                supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'dealer'),
+                supabase.from('profiles').select('id').eq('role', 'dealer'),
                 supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'dealer').eq('is_active', true),
                 supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'user'),
-                supabase.from('dealer_subscriptions').select('*', { count: 'exact', head: true }).in('status', ['active', 'trial']),
+                supabase.from('dealer_subscriptions').select('dealer_id').in('status', ['active', 'trial']),
                 supabase.from('payments').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
                 supabase.from('payments').select('amount').eq('status', 'confirmed').gte('created_at', startOfMonth.toISOString()),
                 supabase.from('payments').select('amount').eq('status', 'confirmed').gte('created_at', startOfLastMonth.toISOString()).lt('created_at', startOfMonth.toISOString()),
-                supabase.from('dealer_subscriptions').select('*', { count: 'exact', head: true }).in('status', ['active', 'trial']).not('expires_at', 'is', null).lte('expires_at', sevenDaysLater.toISOString()),
+                fetchAllRows((from, to) =>
+                    supabase
+                        .from('credit_transactions')
+                        .select('transaction_type, amount, created_at')
+                        .in('transaction_type', ['deduction', 'refund'])
+                        .gte('created_at', startOfLastMonth.toISOString())
+                        .order('created_at', { ascending: false })
+                        .range(from, to)
+                ),
+                supabase.from('dealer_subscriptions').select('dealer_id').in('status', ['active', 'trial']).not('expires_at', 'is', null).lte('expires_at', sevenDaysLater.toISOString()),
                 supabase.from('referral_withdrawals').select('*', { count: 'exact', head: true }).eq('status', 'pending')
             ])
 
-            const thisMonthRevenue = thisMonthPayments?.reduce((sum, p) => sum + Number(p.amount), 0) || 0
-            const lastMonthRevenue = lastMonthPayments?.reduce((sum, p) => sum + Number(p.amount), 0) || 0
+            const dealerIdSet = new Set((dealerRows || []).map(d => d.id))
+            const activeSubDealerIds = new Set(
+                (activeSubRows || []).map(s => s.dealer_id).filter(id => id && dealerIdSet.has(id))
+            )
+            const expiringSubDealerIds = new Set(
+                (expiringSubRows || []).map(s => s.dealer_id).filter(id => id && dealerIdSet.has(id))
+            )
+
+            const thisMonthPaymentRev = thisMonthPayments?.reduce((sum, p) => sum + Number(p.amount || 0), 0) || 0
+            const lastMonthPaymentRev = lastMonthPayments?.reduce((sum, p) => sum + Number(p.amount || 0), 0) || 0
+
+            const startOfMonthMs = startOfMonth.getTime()
+            let thisMonthCreditRev = 0
+            let lastMonthCreditRev = 0
+            ;(recentCreditTxs || []).forEach(tx => {
+                const absAmt = Math.abs(Number(tx.amount || 0))
+                const signed = tx.transaction_type === 'deduction' ? absAmt : -absAmt
+                const txMs = new Date(tx.created_at).getTime()
+                if (txMs >= startOfMonthMs) {
+                    thisMonthCreditRev += signed
+                } else {
+                    lastMonthCreditRev += signed
+                }
+            })
+
+            const thisMonthRevenue = Math.round((thisMonthPaymentRev + thisMonthCreditRev) * 100) / 100
+            const lastMonthRevenue = Math.round((lastMonthPaymentRev + lastMonthCreditRev) * 100) / 100
 
             setStats({
-                totalDealers: totalDealers || 0,
+                totalDealers: dealerIdSet.size,
                 activeDealers: activeDealers || 0,
                 totalUsers: totalUsers || 0,
-                activeSubscriptions: activeSubscriptions || 0,
+                activeSubscriptions: activeSubDealerIds.size,
                 pendingPayments: pendingPayments || 0,
                 pendingReferralWithdrawals: pendingRefWithdrawals || 0,
                 thisMonthRevenue,
                 lastMonthRevenue,
-                expiringSubscriptions: expiringSubscriptions || 0
+                expiringSubscriptions: expiringSubDealerIds.size
             })
         } catch (error) {
             console.error('Error fetching stats:', error)
