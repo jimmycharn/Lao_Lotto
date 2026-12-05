@@ -2579,4 +2579,292 @@ html.theme-light .sa-inline-role-select.role-user {
     }
 }
 
+/* === SYSTEM HEALTH TAB === */
+.sa-health-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.sa-health-quota-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 0.78rem;
+}
+
+.sa-quota-panel .card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.sa-quota-presets {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.sa-quota-form {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    align-items: flex-end;
+}
+
+.sa-quota-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 180px;
+    flex: 1;
+}
+
+.sa-quota-field label {
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.sa-quota-field input {
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(0, 0, 0, 0.25);
+    color: #fff;
+    font-size: 0.9rem;
+}
+
+.sa-quota-actions {
+    display: flex;
+    align-items: center;
+    padding-bottom: 1.2rem;
+}
+
+.sa-health-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 1rem;
+}
+
+.sa-health-card {
+    padding: 1.1rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    border-left: 3px solid var(--color-success, #38ef7d);
+}
+
+.sa-health-card.level-warning {
+    border-left-color: var(--color-warning, #f59e0b);
+}
+
+.sa-health-card.level-critical {
+    border-left-color: var(--color-danger, #f5576c);
+}
+
+.sa-health-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.sa-health-card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.82);
+}
+
+.sa-health-badge {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+}
+
+.sa-health-badge.ok {
+    background: rgba(56, 239, 125, 0.15);
+    color: var(--color-success, #38ef7d);
+}
+
+.sa-health-badge.warning {
+    background: rgba(245, 158, 11, 0.18);
+    color: var(--color-warning, #f59e0b);
+}
+
+.sa-health-badge.critical {
+    background: rgba(245, 87, 108, 0.2);
+    color: var(--color-danger, #f5576c);
+}
+
+.sa-health-card-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.sa-health-card-value small {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.sa-health-card-sub {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.sa-health-bar {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    margin: 0.2rem 0;
+}
+
+.sa-health-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.35s ease;
+}
+
+.sa-health-fill.ok {
+    background: linear-gradient(90deg, #10b981, #38ef7d);
+}
+
+.sa-health-fill.warning {
+    background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+.sa-health-fill.critical {
+    background: linear-gradient(90deg, #ef4444, #f5576c);
+}
+
+.sa-health-card-foot {
+    font-size: 0.76rem;
+    color: rgba(255, 255, 255, 0.52);
+}
+
+.sa-health-alerts-card {
+    border-color: rgba(245, 158, 11, 0.35);
+}
+
+.sa-health-alert-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.sa-health-alert-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 10px;
+    font-size: 0.86rem;
+}
+
+.sa-health-alert-item svg {
+    flex-shrink: 0;
+    margin-top: 0.15rem;
+    font-size: 1.05rem;
+}
+
+.sa-health-alert-item p {
+    margin: 0.2rem 0 0;
+    font-size: 0.8rem;
+    opacity: 0.88;
+}
+
+.sa-health-alert-item.warning {
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.32);
+    color: #fbbf24;
+}
+
+.sa-health-alert-item.critical {
+    background: rgba(245, 87, 108, 0.15);
+    border: 1px solid rgba(245, 87, 108, 0.38);
+    color: #fb7185;
+}
+
+.sa-health-phase2-note {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.55);
+    padding: 0.65rem 0.9rem;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px dashed rgba(255, 255, 255, 0.12);
+}
+
+.alert.alert-danger {
+    background: rgba(245, 87, 108, 0.15);
+    border: 1px solid rgba(245, 87, 108, 0.4);
+    color: #fb7185;
+}
+
+[data-theme="light"] .sa-health-meta,
+html.theme-light .sa-health-meta,
+[data-theme="light"] .sa-health-card-sub,
+html.theme-light .sa-health-card-sub,
+[data-theme="light"] .sa-health-card-foot,
+html.theme-light .sa-health-card-foot,
+[data-theme="light"] .sa-health-phase2-note,
+html.theme-light .sa-health-phase2-note {
+    color: rgba(0, 0, 0, 0.62) !important;
+}
+
+[data-theme="light"] .sa-health-card-title,
+html.theme-light .sa-health-card-title,
+[data-theme="light"] .sa-quota-field label,
+html.theme-light .sa-quota-field label {
+    color: #1a1a2e !important;
+}
+
+[data-theme="light"] .sa-health-quota-pill,
+html.theme-light .sa-health-quota-pill,
+[data-theme="light"] .sa-health-phase2-note,
+html.theme-light .sa-health-phase2-note {
+    background: rgba(0, 0, 0, 0.04) !important;
+    border-color: rgba(0, 0, 0, 0.12) !important;
+}
+
+[data-theme="light"] .sa-health-bar,
+html.theme-light .sa-health-bar {
+    background: rgba(0, 0, 0, 0.08) !important;
+}
+
+[data-theme="light"] .sa-quota-field input,
+html.theme-light .sa-quota-field input {
+    background: #ffffff !important;
+    color: #1a1a2e !important;
+    border-color: rgba(0, 0, 0, 0.18) !important;
+}
+
+[data-theme="light"] .sa-health-alert-item.warning,
+html.theme-light .sa-health-alert-item.warning {
+    color: #b45309 !important;
+}
+
+[data-theme="light"] .sa-health-alert-item.critical,
+html.theme-light .sa-health-alert-item.critical,
+[data-theme="light"] .alert.alert-danger,
+html.theme-light .alert.alert-danger {
+    color: #be123c !important;
+}
+
+
 

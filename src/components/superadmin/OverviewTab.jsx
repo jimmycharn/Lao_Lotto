@@ -18,6 +18,7 @@ export default function OverviewTab({
     stats,
     topupRequests,
     payments,
+    criticalHealthAlerts = [],
     formatCurrency,
     formatDate,
     getStatusBadge,
@@ -30,6 +31,7 @@ export default function OverviewTab({
     const pendingTopupCount = pendingTopups.length
 
     const hasPendingWork =
+        criticalHealthAlerts.length > 0 ||
         pendingTopupCount > 0 ||
         stats.pendingPayments > 0 ||
         stats.pendingReferralWithdrawals > 0 ||
@@ -150,6 +152,21 @@ export default function OverviewTab({
                         </div>
                     ) : (
                         <div className="alerts-section" style={{ marginBottom: 0 }}>
+                            {criticalHealthAlerts.length > 0 && (
+                                <div className="alert alert-danger">
+                                    <FiAlertCircle />
+                                    <span>
+                                        พบสถานะระบบระดับวิกฤติ <strong>{criticalHealthAlerts.length}</strong> รายการ ({criticalHealthAlerts.map(a => a.title).join(', ')})
+                                    </span>
+                                    <button
+                                        className="btn btn-sm btn-danger"
+                                        onClick={() => onNavigate('systemHealth')}
+                                    >
+                                        ตรวจสอบสถานะ <FiArrowRight />
+                                    </button>
+                                </div>
+                            )}
+
                             {pendingTopupCount > 0 && (
                                 <div className="alert alert-warning">
                                     <FiCreditCard />

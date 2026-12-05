@@ -14,10 +14,12 @@ import {
     FiSettings,
     FiRefreshCw,
     FiGitBranch,
-    FiList
+    FiList,
+    FiActivity
 } from 'react-icons/fi'
 import { LOTTERY_TYPES } from '../constants/lotteryTypes'
 import { confirmDialog } from '../utils/confirmDialog'
+import { parseSupabaseLimits, evaluateSystemHealthAlerts } from '../utils/systemHealthHelper'
 import OverviewTab from '../components/superadmin/OverviewTab'
 import DealersTab from '../components/superadmin/DealersTab'
 import MembersTab from '../components/superadmin/MembersTab'
@@ -27,6 +29,7 @@ import FinanceTab from '../components/superadmin/FinanceTab'
 import SuperAdminReferralsTab from '../components/superadmin/SuperAdminReferralsTab'
 import AICrawlerTab from '../components/superadmin/AICrawlerTab'
 import SettingsTab from '../components/superadmin/SettingsTab'
+import SystemHealthTab from '../components/superadmin/SystemHealthTab'
 import SuperAdminModals from '../components/superadmin/SuperAdminModals'
 import './SuperAdmin.css'
 
@@ -58,7 +61,12 @@ const THAI_BANKS = [
     { code: '024', name: 'ธนาคารยูโอบี (UOB)' }
 ]
 
-const APP_SETTINGS_KEYS = ['openrouter_api_key', 'openrouter_model']
+const APP_SETTINGS_KEYS = [
+    'openrouter_api_key',
+    'openrouter_model',
+    'supabase_db_limit_mb',
+    'supabase_storage_limit_mb'
+]
 
 export default function SuperAdmin() {
     const { user, isSuperAdmin, loading } = useAuth()
@@ -116,6 +124,9 @@ export default function SuperAdmin() {
     const [billingRecords, setBillingRecords] = useState([])
     const [aiCrawlerResults, setAiCrawlerResults] = useState([])
     const [aiCrawlerJobs, setAiCrawlerJobs] = useState([])
+    const [systemHealth, setSystemHealth] = useState(null)
+    const [loadingSystemHealth, setLoadingSystemHealth] = useState(false)
+    const [systemHealthError, setSystemHealthError] = useState(null)
 
     // AI Crawler / Manual Result UI States
     const [testingCrawler, setTestingCrawler] = useState(false)
@@ -295,6 +306,7 @@ export default function SuperAdmin() {
                 fetchCreditDeductions(),
                 fetchBillingRecords(),
                 fetchAICrawlerData(),
+                fetchSystemHealth(),
                 ...(usersFetchedOnce ? [fetchAllUsers()] : [])
             ])
         } catch (error) {
@@ -302,6 +314,40 @@ export default function SuperAdmin() {
         } finally {
             setIsLoading(false)
             setIsRefreshing(false)
+        }
+    }
+
+    const fetchSystemHealth = async () => {
+        setLoadingSystemHealth(true)
+        try {
+            const { data, error } = await supabase.rpc('superadmin_get_system_health')
+            if (error) {
+                setSystemHealthError(error.message || 'ไม่สามารถดึงสถานะระบบได้')
+                return
+            }
+            setSystemHealth(data)
+            setSystemHealthError(null)
+        } catch (err) {
+            setSystemHealthError(err?.message || 'ไม่สามารถดึงสถานะระบบได้')
+        } finally {
+            setLoadingSystemHealth(false)
+        }
+    }
+
+    const handleSaveSupabaseQuotas = async (dbLimitMb, storageLimitMb) => {
+        try {
+            const { error } = await supabase.from('app_settings').upsert(
+                [
+                    { key: 'supabase_db_limit_mb', value: String(dbLimitMb) },
+                    { key: 'supabase_storage_limit_mb', value: String(storageLimitMb) }
+                ],
+                { onConflict: 'key' }
+            )
+            if (error) throw error
+            await fetchSettings()
+            toast.success('บันทึกโควตา Supabase เรียบร้อยแล้ว')
+        } catch (error) {
+            toast.error('บันทึกโควตาไม่สำเร็จ: ' + (error?.message || ''))
         }
     }
 
@@ -1865,6 +1911,8 @@ export default function SuperAdmin() {
     }
 
     const pendingTopupCount = topupRequests.filter(r => r.status === 'pending').length
+    const systemHealthAlerts = evaluateSystemHealthAlerts(systemHealth, parseSupabaseLimits(settings))
+    const criticalHealthAlerts = systemHealthAlerts.filter(a => a.severity === 'critical')
     const navItems = [
         { id: 'overview', label: 'ภาพรวม', title: 'ภาพรวมระบบ', icon: <FiHome /> },
         { id: 'dealers', label: 'เจ้ามือ/สมาชิก', title: 'จัดการเจ้ามือ & สมาชิก', icon: <FiUsers /> },
@@ -1872,7 +1920,8 @@ export default function SuperAdmin() {
         { id: 'finance', label: 'การเงิน', title: 'การเงิน & บิล', icon: <FiCreditCard />, badge: pendingTopupCount + stats.pendingPayments },
         { id: 'referrals', label: 'แนะนำ', title: 'ระบบแนะนำเจ้ามือ', icon: <FiShare2 />, badge: stats.pendingReferralWithdrawals },
         { id: 'aiCrawler', label: 'ผล AI', title: 'AI ค้นหาผลรางวัล', icon: <FiCpu /> },
-        { id: 'settings', label: 'ตั้งค่า', title: 'ตั้งค่าระบบ & แพ็คเกจ', icon: <FiSettings /> }
+        { id: 'settings', label: 'ตั้งค่า', title: 'ตั้งค่าระบบ & แพ็คเกจ', icon: <FiSettings /> },
+        { id: 'systemHealth', label: 'สถานะระบบ', title: 'สถานะระบบ & ฐานข้อมูล', icon: <FiActivity />, badge: criticalHealthAlerts.length }
     ]
 
     const currentSection = navItems.find(item => item.id === activeTab)
@@ -1928,6 +1977,7 @@ export default function SuperAdmin() {
                                     stats={stats}
                                     topupRequests={topupRequests}
                                     payments={payments}
+                                    criticalHealthAlerts={criticalHealthAlerts}
                                     formatCurrency={formatCurrency}
                                     formatDate={formatDate}
                                     getStatusBadge={getStatusBadge}
@@ -2149,6 +2199,17 @@ export default function SuperAdmin() {
                                     setModelProviderFilter={setModelProviderFilter}
                                     modelComboboxRef={modelComboboxRef}
                                     onFetchOpenRouterModels={fetchOpenRouterModels}
+                                />
+                            )}
+
+                            {activeTab === 'systemHealth' && (
+                                <SystemHealthTab
+                                    healthData={systemHealth}
+                                    loading={loadingSystemHealth}
+                                    error={systemHealthError}
+                                    onRefresh={fetchSystemHealth}
+                                    settings={settings}
+                                    onSaveQuotas={handleSaveSupabaseQuotas}
                                 />
                             )}
                         </>
