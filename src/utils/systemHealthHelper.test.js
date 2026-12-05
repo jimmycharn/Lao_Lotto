@@ -6,7 +6,10 @@ import {
     getHealthLevel,
     getCacheHealthLevel,
     parseSupabaseLimits,
-    evaluateSystemHealthAlerts
+    evaluateSystemHealthAlerts,
+    calculateGrowthForecast,
+    estimateReclaimableDbBytes,
+    buildActionableRecommendations
 } from './systemHealthHelper'
 
 describe('systemHealthHelper', () => {
@@ -78,5 +81,71 @@ describe('systemHealthHelper', () => {
             cache: { hit_ratio: 99.8 }
         }
         expect(evaluateSystemHealthAlerts(health, { dbLimitMb: 500, storageLimitMb: 1024 })).toEqual([])
+    })
+
+    it('calculates growth forecast and days until warning/critical/full', () => {
+        const MB = 1024 * 1024
+        const snapshots = [
+            { snapshot_date: '2026-11-25', db_size_bytes: 200 * MB },
+            { snapshot_date: '2026-12-05', db_size_bytes: 300 * MB } // +10 MB/day over 10 days
+        ]
+        const forecast = calculateGrowthForecast(snapshots, 'db_size_bytes', 500)
+        expect(forecast.hasEnoughData).toBe(true)
+        expect(forecast.daysSpan).toBe(10)
+        expect(forecast.dailyGrowthBytes).toBe(10 * MB)
+        expect(forecast.trend).toBe('growing')
+        // 70% = 350MB -> 5 days; 85% = 425MB -> 13 days; 100% = 500MB -> 20 days
+        expect(forecast.daysToWarning).toBe(5)
+        expect(forecast.daysToCritical).toBe(13)
+        expect(forecast.daysToFull).toBe(20)
+    })
+
+    it('handles insufficient snapshots or flat/shrinking trend gracefully', () => {
+        expect(calculateGrowthForecast([{ snapshot_date: '2026-12-05', db_size_bytes: 100 }]).hasEnoughData).toBe(false)
+        const shrinking = calculateGrowthForecast(
+            [
+                { snapshot_date: '2026-12-01', db_size_bytes: 200 },
+                { snapshot_date: '2026-12-05', db_size_bytes: 150 }
+            ],
+            'db_size_bytes',
+            500
+        )
+        expect(shrinking.trend).toBe('shrinking')
+        expect(shrinking.daysToFull).toBeNull()
+    })
+
+    it('estimates reclaimable DB space and builds actionable recommendations', () => {
+        const MB = 1024 * 1024
+        const health = {
+            snapshots: [
+                { snapshot_date: '2026-11-25', db_size_bytes: 250 * MB },
+                { snapshot_date: '2026-12-05', db_size_bytes: 350 * MB }
+            ],
+            reclaimable: {
+                announced_rounds_old_7d: 5,
+                announced_old_submissions_7d: 25000,
+                soft_deleted_rounds: 2,
+                soft_deleted_submissions: 12000,
+                avg_submission_row_bytes: 1024,
+                old_storage_files_90d: 40,
+                old_storage_bytes_90d: 25 * MB
+            },
+            performance: {
+                slow_queries_count: 0,
+                waiting_locks_count: 0,
+                seq_scan_heavy_tables: [{ table_name: 'submissions', live_rows: 50000, seq_scan: 200, idx_scan: 10, seq_pct: 95.2 }]
+            }
+        }
+        const est = estimateReclaimableDbBytes(health.reclaimable)
+        expect(est.totalReclaimableBytes).toBe(37000 * 1024)
+
+        const recs = buildActionableRecommendations(health, { dbLimitMb: 500, storageLimitMb: 1024 })
+        expect(recs.map(r => r.id)).toEqual([
+            'cleanup_soft_deleted',
+            'cleanup_old_announced',
+            'cleanup_old_storage',
+            'db_forecast_upgrade',
+            'seq_scan_index'
+        ])
     })
 })

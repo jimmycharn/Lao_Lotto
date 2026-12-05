@@ -120,5 +120,159 @@ export function evaluateSystemHealthAlerts(healthData, limits = DEFAULT_SUPABASE
         })
     }
 
+    const slowQueries = Number(healthData.performance?.slow_queries_count || 0)
+    const waitingLocks = Number(healthData.performance?.waiting_locks_count || 0)
+    if (slowQueries > 0 || waitingLocks > 0) {
+        alerts.push({
+            id: 'slow_queries',
+            severity: waitingLocks > 0 ? 'critical' : 'warning',
+            title: waitingLocks > 0 ? 'พบ Query รอ Lock บนฐานข้อมูล' : 'พบ Query ทำงานนานเกิน 5 วินาที',
+            detail: `Query ช้า ${slowQueries} รายการ • รอ Lock ${waitingLocks} รายการ`
+        })
+    }
+
     return alerts
 }
+
+/**
+ * Compute linear daily growth rate & forecast days until 70% / 85% / 100% of quota
+ * from chronological snapshots.
+ */
+export function calculateGrowthForecast(snapshots = [], metricKey = 'db_size_bytes', limitMb = 500) {
+    if (!Array.isArray(snapshots) || snapshots.length < 2) {
+        return {
+            hasEnoughData: false,
+            daysSpan: 0,
+            dailyGrowthBytes: 0,
+            trend: 'insufficient',
+            daysToWarning: null,
+            daysToCritical: null,
+            daysToFull: null
+        }
+    }
+
+    const sorted = [...snapshots].sort(
+        (a, b) => new Date(a.snapshot_date).getTime() - new Date(b.snapshot_date).getTime()
+    )
+    const first = sorted[0]
+    const last = sorted[sorted.length - 1]
+    const msDiff = new Date(last.snapshot_date).getTime() - new Date(first.snapshot_date).getTime()
+    const daysSpan = Math.max(1, Math.round(msDiff / (1000 * 60 * 60 * 24)))
+
+    const firstVal = Number(first?.[metricKey] || 0)
+    const lastVal = Number(last?.[metricKey] || 0)
+    const dailyGrowthBytes = (lastVal - firstVal) / daysSpan
+
+    if (dailyGrowthBytes <= 0) {
+        return {
+            hasEnoughData: true,
+            daysSpan,
+            dailyGrowthBytes,
+            trend: dailyGrowthBytes < 0 ? 'shrinking' : 'stable',
+            daysToWarning: null,
+            daysToCritical: null,
+            daysToFull: null
+        }
+    }
+
+    const limitBytes = Number(limitMb || 0) * MB_IN_BYTES
+    const calcDays = (targetBytes) => {
+        if (limitBytes <= 0) return null
+        if (lastVal >= targetBytes) return 0
+        return Math.ceil((targetBytes - lastVal) / dailyGrowthBytes)
+    }
+
+    return {
+        hasEnoughData: true,
+        daysSpan,
+        dailyGrowthBytes,
+        trend: 'growing',
+        daysToWarning: calcDays(limitBytes * 0.7),
+        daysToCritical: calcDays(limitBytes * 0.85),
+        daysToFull: calcDays(limitBytes)
+    }
+}
+
+export function estimateReclaimableDbBytes(reclaimable = null) {
+    if (!reclaimable) {
+        return { announcedOld7dBytes: 0, announcedOld30dBytes: 0, softDeletedBytes: 0, totalReclaimableBytes: 0 }
+    }
+    const avgRow = Number(reclaimable.avg_submission_row_bytes || 0)
+    const announcedOld7dBytes = Number(reclaimable.announced_old_submissions_7d || 0) * avgRow
+    const announcedOld30dBytes = Number(reclaimable.announced_old_submissions_30d || 0) * avgRow
+    const softDeletedBytes = Number(reclaimable.soft_deleted_submissions || 0) * avgRow
+    return {
+        announcedOld7dBytes,
+        announcedOld30dBytes,
+        softDeletedBytes,
+        totalReclaimableBytes: announcedOld7dBytes + softDeletedBytes
+    }
+}
+
+export function buildActionableRecommendations(healthData, limits = DEFAULT_SUPABASE_LIMITS) {
+    if (!healthData) return []
+    const recs = []
+    const rec = healthData.reclaimable || {}
+    const perf = healthData.performance || {}
+    const est = estimateReclaimableDbBytes(rec)
+
+    const softRounds = Number(rec.soft_deleted_rounds || 0)
+    const softSubs = Number(rec.soft_deleted_submissions || 0)
+    if (softRounds > 0) {
+        recs.push({
+            id: 'cleanup_soft_deleted',
+            severity: softSubs >= 10000 ? 'warning' : 'info',
+            title: `มีงวดที่เจ้ามือซ่อนไว้รอตรวจสอบ ${softRounds.toLocaleString('th-TH')} งวด`,
+            detail: `ค้างโพยอยู่ ${softSubs.toLocaleString('th-TH')} รายการ (ประมาณ ${formatBytes(est.softDeletedBytes)}) — หากตรวจเรียบร้อยแล้วสามารถลบถาวรเพื่อคืนพื้นที่ DB`,
+            actionLabel: 'ไปหน้าจัดการงวดหวย',
+            targetTab: 'rounds'
+        })
+    }
+
+    const old7dRounds = Number(rec.announced_rounds_old_7d || 0)
+    const old7dSubs = Number(rec.announced_old_submissions_7d || 0)
+    if (old7dRounds > 0) {
+        recs.push({
+            id: 'cleanup_old_announced',
+            severity: old7dSubs >= 20000 ? 'warning' : 'info',
+            title: `มีงวดประกาศผลแล้วเกิน 7 วันค้างอยู่ ${old7dRounds.toLocaleString('th-TH')} งวด`,
+            detail: `มีโพยค้าง ${old7dSubs.toLocaleString('th-TH')} รายการ (ประมาณ ${formatBytes(est.announcedOld7dBytes)}) — สามารถกด "ลบงวด (สรุปบัญชี)" เพื่อเก็บประวัติและคืนพื้นที่`,
+            actionLabel: 'ไปหน้าจัดการงวดหวย',
+            targetTab: 'rounds'
+        })
+    }
+
+    const oldStorage90dFiles = Number(rec.old_storage_files_90d || 0)
+    const oldStorage90dBytes = Number(rec.old_storage_bytes_90d || 0)
+    if (oldStorage90dFiles > 0 && oldStorage90dBytes >= 5 * MB_IN_BYTES) {
+        recs.push({
+            id: 'cleanup_old_storage',
+            severity: oldStorage90dBytes >= 100 * MB_IN_BYTES ? 'warning' : 'info',
+            title: `มีไฟล์ Storage อายุเกิน 90 วัน จำนวน ${oldStorage90dFiles.toLocaleString('th-TH')} ไฟล์`,
+            detail: `ใช้พื้นที่อยู่ ${formatBytes(oldStorage90dBytes)} — หากตรวจสอบสลิปเก่าเรียบร้อยแล้วสามารถลบไฟล์เก่าเพื่อลดพื้นที่ Storage ได้`
+        })
+    }
+
+    const dbForecast = calculateGrowthForecast(healthData.snapshots, 'db_size_bytes', limits.dbLimitMb)
+    if (dbForecast.hasEnoughData && dbForecast.daysToCritical !== null && dbForecast.daysToCritical <= 30) {
+        recs.push({
+            id: 'db_forecast_upgrade',
+            severity: dbForecast.daysToCritical <= 14 ? 'critical' : 'warning',
+            title: `คาดว่า Database จะถึง 85% ภายใน ~${dbForecast.daysToCritical} วัน`,
+            detail: `อัตราการโตเฉลี่ย +${formatBytes(dbForecast.dailyGrowthBytes)}/วัน — แนะนำล้างงวดเก่าที่ประกาศผลแล้วหรือวางแผนอัปเกรดเป็น Supabase Pro`
+        })
+    }
+
+    const seqTables = Array.isArray(perf.seq_scan_heavy_tables) ? perf.seq_scan_heavy_tables : []
+    if (seqTables.length > 0) {
+        recs.push({
+            id: 'seq_scan_index',
+            severity: 'warning',
+            title: `พบ ${seqTables.length} ตารางใหญ่ที่ถูก Full Table Scan บ่อย`,
+            detail: `ตาราง: ${seqTables.map(t => t.table_name).join(', ')} — ควรพิจารณาเพิ่ม Index เพื่อลดภาระ CPU ช่วงคนแทงเยอะ`
+        })
+    }
+
+    return recs
+}
+

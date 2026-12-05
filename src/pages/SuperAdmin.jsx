@@ -2210,6 +2210,7 @@ export default function SuperAdmin() {
                                     onRefresh={fetchSystemHealth}
                                     settings={settings}
                                     onSaveQuotas={handleSaveSupabaseQuotas}
+                                    onNavigate={handleNavigate}
                                 />
                             )}
                         </>

@@ -2866,5 +2866,143 @@ html.theme-light .alert.alert-danger {
     color: #be123c !important;
 }
 
+.sa-health-alert-item.info {
+    background: rgba(59, 130, 246, 0.12);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    color: #93c5fd;
+}
+
+.sa-health-charts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 1rem;
+}
+
+.sa-svg-chart-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.sa-svg-chart {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.sa-chart-grid {
+    stroke: rgba(255, 255, 255, 0.08);
+    stroke-width: 1;
+}
+
+.sa-chart-axis-text {
+    fill: rgba(255, 255, 255, 0.55);
+    font-size: 10px;
+}
+
+.sa-chart-dot {
+    cursor: pointer;
+}
+
+.sa-forecast-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-top: 0.85rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    font-size: 0.8rem;
+}
+
+.sa-forecast-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.sa-forecast-pill.ok strong {
+    color: var(--color-success, #38ef7d);
+}
+
+.sa-forecast-pill.warn {
+    border-color: rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.1);
+}
+
+.sa-forecast-pill.warn strong {
+    color: var(--color-warning, #f59e0b);
+}
+
+.sa-forecast-pill.crit {
+    border-color: rgba(245, 87, 108, 0.4);
+    background: rgba(245, 87, 108, 0.12);
+}
+
+.sa-forecast-pill.crit strong {
+    color: var(--color-danger, #f5576c);
+}
+
+.sa-reclaim-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.85rem;
+}
+
+.sa-reclaim-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sa-reclaim-label {
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.sa-reclaim-value {
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+[data-theme="light"] .sa-health-alert-item.info,
+html.theme-light .sa-health-alert-item.info {
+    color: #1d4ed8 !important;
+}
+
+[data-theme="light"] .sa-chart-grid,
+html.theme-light .sa-chart-grid {
+    stroke: rgba(0, 0, 0, 0.09);
+}
+
+[data-theme="light"] .sa-chart-axis-text,
+html.theme-light .sa-chart-axis-text {
+    fill: rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="light"] .sa-forecast-strip,
+html.theme-light .sa-forecast-strip {
+    border-top-color: rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="light"] .sa-forecast-pill,
+html.theme-light .sa-forecast-pill,
+[data-theme="light"] .sa-reclaim-box,
+html.theme-light .sa-reclaim-box {
+    background: rgba(0, 0, 0, 0.03) !important;
+    border-color: rgba(0, 0, 0, 0.1) !important;
+}
+
+[data-theme="light"] .sa-reclaim-label,
+html.theme-light .sa-reclaim-label {
+    color: rgba(0, 0, 0, 0.6) !important;
+}
+
 
 

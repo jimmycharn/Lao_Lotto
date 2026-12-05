@@ -9,7 +9,12 @@ import {
     FiCheckCircle,
     FiSliders,
     FiSave,
-    FiInfo
+    FiInfo,
+    FiTrendingUp,
+    FiTrash2,
+    FiBarChart2,
+    FiArrowRight,
+    FiCpu
 } from 'react-icons/fi'
 import {
     SUPABASE_TIER_PRESETS,
@@ -19,8 +24,12 @@ import {
     calcRemainingBytes,
     getHealthLevel,
     getCacheHealthLevel,
-    evaluateSystemHealthAlerts
+    evaluateSystemHealthAlerts,
+    calculateGrowthForecast,
+    estimateReclaimableDbBytes,
+    buildActionableRecommendations
 } from '../../utils/systemHealthHelper'
+import { GrowthLineChart, DailySubmissionsBarChart } from './HealthTrendChart'
 
 const MB_IN_BYTES = 1024 * 1024
 
@@ -30,13 +39,15 @@ export default function SystemHealthTab({
     error,
     onRefresh,
     settings,
-    onSaveQuotas
+    onSaveQuotas,
+    onNavigate
 }) {
     const limits = parseSupabaseLimits(settings)
     const [showQuotaEditor, setShowQuotaEditor] = useState(false)
     const [dbLimitInput, setDbLimitInput] = useState(String(limits.dbLimitMb))
     const [storageLimitInput, setStorageLimitInput] = useState(String(limits.storageLimitMb))
     const [savingQuotas, setSavingQuotas] = useState(false)
+    const [trendMetric, setTrendMetric] = useState('db_size_bytes') // 'db_size_bytes' | 'storage_size_bytes' | 'submissions_count'
 
     useEffect(() => {
         setDbLimitInput(String(limits.dbLimitMb))
@@ -58,6 +69,7 @@ export default function SystemHealthTab({
 
     const alerts = evaluateSystemHealthAlerts(healthData, limits)
     const criticalAlerts = alerts.filter(a => a.severity === 'critical')
+    const recommendations = buildActionableRecommendations(healthData, limits)
 
     const dbBytes = Number(healthData?.database?.size_bytes || 0)
     const dbPct = calcUsagePercent(dbBytes, limits.dbLimitMb)
@@ -83,7 +95,29 @@ export default function SystemHealthTab({
 
     const topTables = Array.isArray(healthData?.top_tables) ? healthData.top_tables : []
     const buckets = Array.isArray(healthData?.storage?.buckets) ? healthData.storage.buckets : []
+    const snapshots = Array.isArray(healthData?.snapshots) ? healthData.snapshots : []
+    const dailySubmissions = Array.isArray(healthData?.daily_submissions) ? healthData.daily_submissions : []
+    const reclaimable = healthData?.reclaimable || null
+    const reclaimableEst = estimateReclaimableDbBytes(reclaimable)
+    const performance = healthData?.performance || null
+    const seqScanTables = Array.isArray(performance?.seq_scan_heavy_tables) ? performance.seq_scan_heavy_tables : []
+
+    const hasMigration279 = Boolean(healthData?.reclaimable || healthData?.snapshots || healthData?.daily_submissions)
     const isRpcMissing = Boolean(error && /superadmin_get_system_health|function.*does not exist|42883/i.test(error))
+
+    // Growth forecast for the selected trend metric
+    const activeForecast =
+        trendMetric === 'db_size_bytes'
+            ? calculateGrowthForecast(snapshots, 'db_size_bytes', limits.dbLimitMb)
+            : trendMetric === 'storage_size_bytes'
+                ? calculateGrowthForecast(snapshots, 'storage_size_bytes', limits.storageLimitMb)
+                : calculateGrowthForecast(snapshots, 'submissions_count', 0)
+
+    const total14dSubmissions = dailySubmissions.reduce((sum, d) => sum + Number(d.submission_count || 0), 0)
+    const peak14dDay = dailySubmissions.reduce(
+        (best, d) => (Number(d.submission_count || 0) > Number(best?.submission_count || 0) ? d : best),
+        null
+    )
 
     return (
         <div className="sa-section-stack">
@@ -186,10 +220,10 @@ export default function SystemHealthTab({
                         <div className="sa-health-alert-item critical">
                             <FiAlertTriangle />
                             <div>
-                                <strong>{isRpcMissing ? 'ยังไม่ได้รัน Migration 278 ในฐานข้อมูล' : 'ไม่สามารถดึงสถานะระบบได้'}</strong>
+                                <strong>{isRpcMissing ? 'ยังไม่ได้รัน Migration 278/279 ในฐานข้อมูล' : 'ไม่สามารถดึงสถานะระบบได้'}</strong>
                                 <p>
                                     {isRpcMissing
-                                        ? 'กรุณานำไฟล์ supabase/migrations/278_superadmin_system_health_metrics.sql ไปรันใน Supabase SQL Editor แล้วกด "ตรวจสอบใหม่"'
+                                        ? 'กรุณานำไฟล์ supabase/migrations/279_system_health_trends_and_insights.sql ไปรันใน Supabase SQL Editor แล้วกด "ตรวจสอบใหม่"'
                                         : error}
                                 </p>
                             </div>
@@ -208,6 +242,16 @@ export default function SystemHealthTab({
 
             {healthData && (
                 <>
+                    {/* Notice if DB still has Migration 278 (not yet upgraded to 279) */}
+                    {!hasMigration279 && (
+                        <div className="sa-health-phase2-note">
+                            <FiInfo />
+                            <span>
+                                รันไฟล์ <strong>supabase/migrations/279_system_health_trends_and_insights.sql</strong> ใน Supabase SQL Editor เพื่อเปิดใช้งานกราฟแนวโน้ม, คาดการณ์วันเต็ม, พื้นที่เรียกคืนได้ และสถานะ Index/Query
+                            </span>
+                        </div>
+                    )}
+
                     {/* Overall Health Banner */}
                     {alerts.length === 0 ? (
                         <div className="card">
@@ -240,7 +284,6 @@ export default function SystemHealthTab({
 
                     {/* 4 Primary Health Metric Cards */}
                     <div className="sa-health-grid">
-                        {/* Database Size */}
                         <div className={`card sa-health-card level-${dbLevel}`}>
                             <div className="sa-health-card-head">
                                 <span className="sa-health-card-title">
@@ -260,7 +303,6 @@ export default function SystemHealthTab({
                             </div>
                         </div>
 
-                        {/* Storage Size */}
                         <div className={`card sa-health-card level-${storageAvailable ? storageLevel : 'ok'}`}>
                             <div className="sa-health-card-head">
                                 <span className="sa-health-card-title">
@@ -286,7 +328,6 @@ export default function SystemHealthTab({
                             </div>
                         </div>
 
-                        {/* Connections */}
                         <div className={`card sa-health-card level-${connLevel}`}>
                             <div className="sa-health-card-head">
                                 <span className="sa-health-card-title">
@@ -308,7 +349,6 @@ export default function SystemHealthTab({
                             </div>
                         </div>
 
-                        {/* Cache Hit Ratio */}
                         <div className={`card sa-health-card level-${cacheLevel}`}>
                             <div className="sa-health-card-head">
                                 <span className="sa-health-card-title">
@@ -330,6 +370,241 @@ export default function SystemHealthTab({
                             </div>
                         </div>
                     </div>
+
+                    {/* Charts Section: Growth Trend + Daily Submissions */}
+                    {hasMigration279 && (
+                        <div className="sa-health-charts-grid">
+                            {/* Growth Trend & Forecast */}
+                            <div className="card">
+                                <div className="card-header sa-card-header-wrap">
+                                    <h3><FiTrendingUp /> แนวโน้มการเติบโต & คาดการณ์วันเต็ม</h3>
+                                    <div className="filter-buttons">
+                                        {[
+                                            { value: 'db_size_bytes', label: 'Database' },
+                                            { value: 'storage_size_bytes', label: 'Storage' },
+                                            { value: 'submissions_count', label: 'โพยสะสม' }
+                                        ].map(opt => (
+                                            <button
+                                                key={opt.value}
+                                                type="button"
+                                                className={`filter-btn ${trendMetric === opt.value ? 'active' : ''}`}
+                                                onClick={() => setTrendMetric(opt.value)}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="card-body">
+                                    <GrowthLineChart
+                                        snapshots={snapshots}
+                                        metricKey={trendMetric}
+                                        limitBytes={
+                                            trendMetric === 'db_size_bytes'
+                                                ? limits.dbLimitMb * MB_IN_BYTES
+                                                : trendMetric === 'storage_size_bytes'
+                                                    ? limits.storageLimitMb * MB_IN_BYTES
+                                                    : null
+                                        }
+                                        isBytes={trendMetric !== 'submissions_count'}
+                                        color={
+                                            trendMetric === 'db_size_bytes'
+                                                ? '#38ef7d'
+                                                : trendMetric === 'storage_size_bytes'
+                                                    ? '#60a5fa'
+                                                    : '#f59e0b'
+                                        }
+                                    />
+
+                                    <div className="sa-forecast-strip">
+                                        {!activeForecast.hasEnoughData ? (
+                                            <span className="text-muted">
+                                                เริ่มเก็บ Snapshot วันแรกแล้ว ({snapshots.length} วัน) — ระบบจะคำนวณอัตราการโตและคาดการณ์วันเต็มอัตโนมัติเมื่อมีข้อมูลตั้งแต่ 2 วันขึ้นไป
+                                            </span>
+                                        ) : activeForecast.trend === 'growing' ? (
+                                            <>
+                                                <div className="sa-forecast-pill">
+                                                    <span>อัตราการโตเฉลี่ย ({activeForecast.daysSpan} วัน):</span>
+                                                    <strong>
+                                                        +{trendMetric === 'submissions_count'
+                                                            ? `${Math.round(activeForecast.dailyGrowthBytes).toLocaleString('th-TH')} โพย/วัน`
+                                                            : `${formatBytes(activeForecast.dailyGrowthBytes)}/วัน`}
+                                                    </strong>
+                                                </div>
+                                                {activeForecast.daysToCritical !== null && (
+                                                    <div className={`sa-forecast-pill ${activeForecast.daysToCritical <= 30 ? 'warn' : ''}`}>
+                                                        <span>คาดว่าจะแตะ 85%:</span>
+                                                        <strong>
+                                                            {activeForecast.daysToCritical === 0 ? 'เกิน 85% แล้ว' : `~${activeForecast.daysToCritical} วัน`}
+                                                        </strong>
+                                                    </div>
+                                                )}
+                                                {activeForecast.daysToFull !== null && (
+                                                    <div className={`sa-forecast-pill ${activeForecast.daysToFull <= 30 ? 'crit' : ''}`}>
+                                                        <span>คาดว่าจะเต็ม 100%:</span>
+                                                        <strong>
+                                                            {activeForecast.daysToFull === 0 ? 'เต็มโควตาแล้ว' : `~${activeForecast.daysToFull} วัน`}
+                                                        </strong>
+                                                    </div>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <div className="sa-forecast-pill ok">
+                                                <span>แนวโน้ม ({activeForecast.daysSpan} วัน):</span>
+                                                <strong>{activeForecast.trend === 'shrinking' ? 'พื้นที่ลดลง (ดี)' : 'คงที่'}</strong>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Daily Submissions Bar Chart (14 days) */}
+                            <div className="card">
+                                <div className="card-header sa-card-header-wrap">
+                                    <h3><FiBarChart2 /> ปริมาณโพยรายวัน (14 วันล่าสุด)</h3>
+                                    <span className="sa-health-quota-pill">
+                                        รวม {total14dSubmissions.toLocaleString('th-TH')} โพย
+                                        {peak14dDay && Number(peak14dDay.submission_count || 0) > 0
+                                            ? ` • สูงสุด ${Number(peak14dDay.submission_count).toLocaleString('th-TH')}/วัน`
+                                            : ''}
+                                    </span>
+                                </div>
+                                <div className="card-body">
+                                    <DailySubmissionsBarChart dailySubmissions={dailySubmissions} />
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Reclaimable Space & Actionable Recommendations */}
+                    {reclaimable && (
+                        <div className="card">
+                            <div className="card-header sa-card-header-wrap">
+                                <h3><FiTrash2 /> พื้นที่ที่เรียกคืนได้ & คำแนะนำการเตรียมความพร้อม</h3>
+                                {onNavigate && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm btn-secondary"
+                                        onClick={() => onNavigate('rounds')}
+                                    >
+                                        จัดการงวดหวย <FiArrowRight />
+                                    </button>
+                                )}
+                            </div>
+                            <div className="card-body sa-section-stack">
+                                <div className="sa-reclaim-grid">
+                                    <div className="sa-reclaim-box">
+                                        <span className="sa-reclaim-label">งวดประกาศผลแล้วค้าง (&gt; 7 วัน)</span>
+                                        <strong className="sa-reclaim-value">
+                                            {Number(reclaimable.announced_rounds_old_7d || 0).toLocaleString('th-TH')} งวด
+                                        </strong>
+                                        <small className="text-muted">
+                                            {Number(reclaimable.announced_old_submissions_7d || 0).toLocaleString('th-TH')} โพย
+                                            {' • '}ประมาณ {formatBytes(reclaimableEst.announcedOld7dBytes)}
+                                            {Number(reclaimable.announced_rounds_old_30d || 0) > 0
+                                                ? ` (เกิน 30 วัน: ${reclaimable.announced_rounds_old_30d} งวด)`
+                                                : ''}
+                                        </small>
+                                    </div>
+
+                                    <div className="sa-reclaim-box">
+                                        <span className="sa-reclaim-label">งวดที่เจ้ามือซ่อนไว้ (Soft Delete)</span>
+                                        <strong className="sa-reclaim-value">
+                                            {Number(reclaimable.soft_deleted_rounds || 0).toLocaleString('th-TH')} งวด
+                                        </strong>
+                                        <small className="text-muted">
+                                            {Number(reclaimable.soft_deleted_submissions || 0).toLocaleString('th-TH')} โพย
+                                            {' • '}ประมาณ {formatBytes(reclaimableEst.softDeletedBytes)}
+                                        </small>
+                                    </div>
+
+                                    <div className="sa-reclaim-box">
+                                        <span className="sa-reclaim-label">ไฟล์ Storage เก่า (&gt; 30 / &gt; 90 วัน)</span>
+                                        <strong className="sa-reclaim-value">
+                                            {formatBytes(reclaimable.old_storage_bytes_30d || 0)}
+                                        </strong>
+                                        <small className="text-muted">
+                                            &gt; 30 วัน: {Number(reclaimable.old_storage_files_30d || 0).toLocaleString('th-TH')} ไฟล์
+                                            {' • '}&gt; 90 วัน: {Number(reclaimable.old_storage_files_90d || 0).toLocaleString('th-TH')} ไฟล์ ({formatBytes(reclaimable.old_storage_bytes_90d || 0)})
+                                        </small>
+                                    </div>
+                                </div>
+
+                                {recommendations.length > 0 && (
+                                    <div className="sa-health-alert-list">
+                                        {recommendations.map(rec => (
+                                            <div key={rec.id} className={`sa-health-alert-item ${rec.severity === 'critical' ? 'critical' : rec.severity === 'warning' ? 'warning' : 'info'}`}>
+                                                <FiInfo />
+                                                <div style={{ flex: 1 }}>
+                                                    <strong>{rec.title}</strong>
+                                                    <p>{rec.detail}</p>
+                                                </div>
+                                                {rec.targetTab && onNavigate && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-secondary"
+                                                        onClick={() => onNavigate(rec.targetTab)}
+                                                    >
+                                                        {rec.actionLabel} <FiArrowRight />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Query & Index Performance Health */}
+                    {performance && (
+                        <div className="card">
+                            <div className="card-header sa-card-header-wrap">
+                                <h3><FiCpu /> สุขภาพประสิทธิภาพ Query & Index</h3>
+                                <div className="sa-health-meta">
+                                    <span className={`sa-health-badge ${Number(performance.slow_queries_count || 0) > 0 ? 'warning' : 'ok'}`}>
+                                        Query ช้า (&gt;5 วิ): {Number(performance.slow_queries_count || 0)}
+                                    </span>
+                                    <span className={`sa-health-badge ${Number(performance.waiting_locks_count || 0) > 0 ? 'critical' : 'ok'}`}>
+                                        รอ Lock: {Number(performance.waiting_locks_count || 0)}
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="card-body" style={{ padding: seqScanTables.length > 0 ? 0 : undefined }}>
+                                {seqScanTables.length === 0 ? (
+                                    <div className="sa-all-clear">
+                                        <FiCheckCircle />
+                                        <span>ไม่พบตารางใหญ่ที่ถูก Full Table Scan ผิดปกติ — Index ทำงานได้ดี</span>
+                                    </div>
+                                ) : (
+                                    <div className="data-table-container sa-table-flat sa-table-region sa-table-scroll-mobile" tabIndex={0} role="region" aria-label="ตารางที่ถูก Full Table Scan บ่อย">
+                                        <table className="data-table sa-scroll-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>ชื่อตาราง</th>
+                                                    <th>จำนวนแถว</th>
+                                                    <th>Seq Scan</th>
+                                                    <th>Index Scan</th>
+                                                    <th>สัดส่วน Seq Scan</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {seqScanTables.map(t => (
+                                                    <tr key={t.table_name}>
+                                                        <td><strong>{t.table_name}</strong></td>
+                                                        <td>{Number(t.live_rows || 0).toLocaleString('th-TH')}</td>
+                                                        <td style={{ color: 'var(--color-warning, #f59e0b)' }}>{Number(t.seq_scan || 0).toLocaleString('th-TH')}</td>
+                                                        <td>{Number(t.idx_scan || 0).toLocaleString('th-TH')}</td>
+                                                        <td><strong>{t.seq_pct}%</strong></td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
 
                     {/* Top Tables by Size */}
                     <div className="card">
