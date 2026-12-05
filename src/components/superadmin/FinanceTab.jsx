@@ -588,7 +588,7 @@ export default function FinanceTab({
                                                                         <small className="text-muted">
                                                                             เดิม ฿{formatBaht(trans.initialFee)}
                                                                         </small>
-                                                                        <small style={{ color: trans.feeDiff < 0 ? 'var(--color-success, #38ef7d)' : '#f59e0b' }}>
+                                                                        <small style={{ color: trans.feeDiff < 0 ? 'var(--color-danger, #f5576c)' : 'var(--color-success, #38ef7d)' }}>
                                                                             {trans.feeDiff < 0
                                                                                 ? `คืน ฿${formatBaht(trans.feeDiff)}`
                                                                                 : `หักเพิ่ม ฿${formatBaht(trans.feeDiff)}`}
