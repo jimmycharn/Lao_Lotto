@@ -362,37 +362,22 @@ export default function DealersTab({
                                             )}
                                         </td>
 
-                                        <td data-label="สถานะ / หมดอายุ">
-                                            <div className="sa-stack-cell">
-                                                <div>
-                                                    <span className={`status-badge ${dealer.is_active === false ? 'badge-danger' : 'badge-success'}`}>
-                                                        {dealer.is_active === false ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
-                                                    </span>
-                                                </div>
-                                                <div>
-                                                    <small
-                                                        style={{
-                                                            display: 'inline-block',
-                                                            fontSize: '0.72rem',
-                                                            padding: '2px 7px',
-                                                            borderRadius: '999px',
-                                                            background: dealer.allow_permanent_round_delete
-                                                                ? 'rgba(245, 158, 11, 0.14)'
-                                                                : 'rgba(16, 185, 129, 0.14)',
-                                                            color: dealer.allow_permanent_round_delete ? '#f59e0b' : '#10b981',
-                                                            border: dealer.allow_permanent_round_delete
-                                                                ? '1px solid rgba(245, 158, 11, 0.35)'
-                                                                : '1px solid rgba(16, 185, 129, 0.35)'
-                                                        }}
-                                                        title={dealer.allow_permanent_round_delete
-                                                            ? 'เจ้ามือรายนี้สามารถลบงวดหวยถาวรได้ทันที'
-                                                            : 'หากเจ้ามือลบงวด ระบบจะซ่อนไว้ให้ Super Admin ตรวจสอบก่อน'}
-                                                    >
-                                                        {dealer.allow_permanent_round_delete ? 'ลบงวดถาวรได้' : 'ซ่อนงวดรอตรวจ'}
-                                                    </small>
-                                                </div>
+                                        <td data-label="สถานะ / หมดอายุ" className="sa-status-td">
+                                            <div className="sa-status-cell">
+                                                <span className={`sa-status-pill-sm ${dealer.is_active === false ? 'inactive' : 'active'}`}>
+                                                    <span className="sa-status-dot" />
+                                                    {dealer.is_active === false ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
+                                                </span>
+                                                <span
+                                                    className={`sa-policy-tag ${dealer.allow_permanent_round_delete ? 'warn' : 'safe'}`}
+                                                    title={dealer.allow_permanent_round_delete
+                                                        ? 'เจ้ามือรายนี้สามารถลบงวดหวยถาวรได้ทันที'
+                                                        : 'หากเจ้ามือลบงวด ระบบจะซ่อนไว้ให้ Super Admin ตรวจสอบก่อน'}
+                                                >
+                                                    {dealer.allow_permanent_round_delete ? 'ลบงวดถาวรได้' : 'ซ่อนงวดรอตรวจ'}
+                                                </span>
                                                 <small
-                                                    className={
+                                                    className={`sa-expiry-text ${
                                                         !subscription?.expires_at
                                                             ? 'text-muted'
                                                             : new Date(subscription.expires_at) < nowDate
@@ -400,9 +385,9 @@ export default function DealersTab({
                                                                 : new Date(subscription.expires_at) < sevenDaysLater
                                                                     ? 'text-warning'
                                                                     : 'text-muted'
-                                                    }
+                                                    }`}
                                                 >
-                                                    {subscription?.expires_at ? `หมดอายุ ${formatDate(subscription.expires_at)}` : 'ไม่กำหนดวันหมดอายุ'}
+                                                    {subscription?.expires_at ? `หมดอายุ ${formatDate(subscription.expires_at)}` : 'ไม่กำหนดหมดอายุ'}
                                                 </small>
                                             </div>
                                         </td>

@@ -3437,8 +3437,79 @@ html.theme-light .sa-fn-chip {
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    min-width: 175px;
+    min-width: 140px;
     font-variant-numeric: tabular-nums;
+}
+
+.sa-status-td {
+    white-space: nowrap;
+}
+
+.sa-status-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.28rem;
+}
+
+.sa-status-pill-sm {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+.sa-status-pill-sm.active {
+    background: rgba(56, 239, 125, 0.12);
+    color: #38ef7d;
+    border: 1px solid rgba(56, 239, 125, 0.28);
+}
+
+.sa-status-pill-sm.inactive {
+    background: rgba(245, 87, 108, 0.14);
+    color: #f5576c;
+    border: 1px solid rgba(245, 87, 108, 0.32);
+}
+
+.sa-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+}
+
+.sa-policy-tag {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.7rem;
+    font-weight: 500;
+    line-height: 1.25;
+    padding: 0.1rem 0.45rem;
+    border-radius: 6px;
+    white-space: nowrap;
+}
+
+.sa-policy-tag.safe {
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.68);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.sa-policy-tag.warn {
+    background: rgba(245, 158, 11, 0.12);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.sa-expiry-text {
+    font-size: 0.71rem;
+    white-space: nowrap;
 }
 
 .sa-revenue-main {
@@ -3744,6 +3815,34 @@ html.theme-light .sa-rank-badge.sa-rank-3 {
     background: rgba(251, 146, 60, 0.2) !important;
 }
 
+[data-theme="light"] .sa-status-pill-sm.active,
+html.theme-light .sa-status-pill-sm.active {
+    color: #047857 !important;
+    background: rgba(16, 185, 129, 0.12) !important;
+    border-color: rgba(16, 185, 129, 0.28) !important;
+}
+
+[data-theme="light"] .sa-status-pill-sm.inactive,
+html.theme-light .sa-status-pill-sm.inactive {
+    color: #be123c !important;
+    background: rgba(244, 63, 94, 0.12) !important;
+    border-color: rgba(244, 63, 94, 0.28) !important;
+}
+
+[data-theme="light"] .sa-policy-tag.safe,
+html.theme-light .sa-policy-tag.safe {
+    background: rgba(0, 0, 0, 0.04) !important;
+    color: rgba(0, 0, 0, 0.65) !important;
+    border-color: rgba(0, 0, 0, 0.1) !important;
+}
+
+[data-theme="light"] .sa-policy-tag.warn,
+html.theme-light .sa-policy-tag.warn {
+    color: #b45309 !important;
+    background: rgba(245, 158, 11, 0.14) !important;
+    border-color: rgba(245, 158, 11, 0.3) !important;
+}
+
 @media (max-width: 768px) {
     .sa-dealers-controls {
         flex-direction: column;
@@ -3801,6 +3900,10 @@ html.theme-light .sa-rank-badge.sa-rank-3 {
 
     .sa-responsive-table .sa-revenue-toggle-btn {
         align-self: flex-end;
+    }
+
+    .sa-responsive-table .sa-status-cell {
+        align-items: flex-end;
     }
 
     .sa-responsive-table tr.sa-revenue-detail-row {
