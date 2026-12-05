@@ -3051,5 +3051,213 @@ html.theme-light .sa-service-pill.critical {
     color: #be123c !important;
 }
 
+/* === MINIMAL & MOBILE POLISH FOR SYSTEM HEALTH === */
+.sa-health-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.sa-health-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.sa-health-card {
+    border-radius: 14px;
+    font-variant-numeric: tabular-nums;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-left: 3px solid var(--color-success, #38ef7d);
+    min-width: 0;
+}
+
+.sa-health-bar {
+    height: 6px;
+}
+
+.sa-fn-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.15rem;
+}
+
+.sa-fn-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    font-size: 0.7rem;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.sa-fn-chip em {
+    font-style: normal;
+    opacity: 0.65;
+}
+
+[data-theme="light"] .sa-health-card,
+html.theme-light .sa-health-card {
+    background: #ffffff !important;
+    border-color: rgba(0, 0, 0, 0.08) !important;
+    border-left-width: 3px !important;
+}
+
+[data-theme="light"] .sa-fn-chip,
+html.theme-light .sa-fn-chip {
+    background: rgba(0, 0, 0, 0.04) !important;
+    border-color: rgba(0, 0, 0, 0.1) !important;
+    color: rgba(0, 0, 0, 0.72) !important;
+}
+
+@media (max-width: 768px) {
+    .sa-health-topbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.6rem;
+    }
+
+    .sa-health-meta {
+        justify-content: space-between;
+        font-size: 0.78rem;
+    }
+
+    .sa-health-topbar-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+    }
+
+    .sa-health-topbar-actions .btn {
+        justify-content: center;
+    }
+
+    .sa-health-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .sa-health-card {
+        padding: 0.8rem 0.85rem;
+        gap: 0.3rem;
+        border-radius: 12px;
+    }
+
+    .sa-health-card-title {
+        font-size: 0.76rem;
+        gap: 0.3rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .sa-health-badge {
+        font-size: 0.68rem;
+        padding: 0.1rem 0.42rem;
+        flex-shrink: 0;
+    }
+
+    .sa-health-card-value {
+        font-size: 1.15rem;
+    }
+
+    .sa-health-card-value small {
+        font-size: 0.78rem;
+    }
+
+    .sa-health-card-sub {
+        font-size: 0.72rem;
+        line-height: 1.35;
+    }
+
+    .sa-health-card-foot {
+        font-size: 0.69rem;
+        line-height: 1.35;
+    }
+
+    .sa-health-charts-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.85rem;
+    }
+
+    .sa-reclaim-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.6rem;
+    }
+
+    .sa-reclaim-box {
+        padding: 0.75rem 0.85rem;
+    }
+
+    .sa-reclaim-value {
+        font-size: 1.05rem;
+    }
+
+    .sa-services-strip {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 0.25rem;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+
+    .sa-services-strip::-webkit-scrollbar {
+        display: none;
+    }
+
+    .sa-service-pill,
+    .sa-services-strip .sa-health-quota-pill {
+        flex-shrink: 0;
+    }
+
+    .sa-quota-form {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
+    }
+
+    .sa-quota-field {
+        min-width: 0;
+    }
+
+    .sa-quota-actions {
+        padding-bottom: 0;
+    }
+
+    .sa-quota-actions .btn {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .sa-health-alert-item {
+        flex-direction: column;
+        gap: 0.45rem;
+        padding: 0.7rem 0.8rem;
+    }
+
+    .sa-forecast-strip {
+        flex-direction: column;
+        gap: 0.4rem;
+    }
+
+    .sa-forecast-pill {
+        justify-content: space-between;
+        width: 100%;
+    }
+}
+
+@media (max-width: 360px) {
+    .sa-health-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 
 

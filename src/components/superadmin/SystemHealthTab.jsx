@@ -145,28 +145,28 @@ export default function SystemHealthTab({
     return (
         <div className="sa-section-stack">
             {/* Top Toolbar */}
-            <div className="sa-toolbar-wrap">
+            <div className="sa-health-topbar">
                 <div className="sa-health-meta">
-                    <span>
-                        อัปเดตล่าสุด:{' '}
+                    <span className="sa-health-updated">
+                        อัปเดต{' '}
                         <strong>
                             {healthData?.checked_at
-                                ? new Date(healthData.checked_at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'medium' })
+                                ? new Date(healthData.checked_at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })
                                 : '-'}
                         </strong>
                     </span>
                     <span className="sa-health-quota-pill">
-                        โควตาปัจจุบัน: DB {formatBytes(limits.dbLimitMb * MB_IN_BYTES)} • Storage {formatBytes(limits.storageLimitMb * MB_IN_BYTES)}
+                        DB {formatBytes(limits.dbLimitMb * MB_IN_BYTES)} • Storage {formatBytes(limits.storageLimitMb * MB_IN_BYTES)}
                     </span>
                 </div>
 
-                <div className="sa-toolbar-right">
+                <div className="sa-health-topbar-actions">
                     <button
                         type="button"
                         className={`btn btn-sm ${showQuotaEditor ? 'btn-primary' : 'btn-secondary'}`}
                         onClick={() => setShowQuotaEditor(prev => !prev)}
                     >
-                        <FiSliders /> ตั้งค่าโควตา
+                        <FiSliders /> โควตา
                     </button>
                     <button
                         type="button"
@@ -174,7 +174,7 @@ export default function SystemHealthTab({
                         onClick={onRefresh}
                         disabled={loading || loadingPlatform}
                     >
-                        <FiRefreshCw className={loading || loadingPlatform ? 'spin' : ''} /> {loading || loadingPlatform ? 'กำลังโหลด...' : 'ตรวจสอบใหม่'}
+                        <FiRefreshCw className={loading || loadingPlatform ? 'spin' : ''} /> {loading || loadingPlatform ? 'โหลด...' : 'รีเฟรช'}
                     </button>
                 </div>
             </div>
@@ -905,26 +905,26 @@ export default function SystemHealthTab({
                                         return (
                                             <div className={`card sa-health-card level-${egressLvl}`}>
                                                 <div className="sa-health-card-head">
-                                                    <span className="sa-health-card-title"><FiGlobe /> Egress (รอบบิลนี้)</span>
+                                                    <span className="sa-health-card-title"><FiGlobe /> Egress</span>
                                                     <span className={`sa-health-badge ${egressLvl}`}>
-                                                        {hasEgress ? `${egressPct}%` : 'ดูที่ Billing'}
+                                                        {hasEgress ? `${egressPct}%` : 'Billing'}
                                                     </span>
                                                 </div>
                                                 <div className="sa-health-card-value">
-                                                    {hasEgress ? `${Number(egressVal).toFixed(2)} GB` : '-'}
+                                                    {hasEgress ? `${Number(egressVal).toFixed(2)} GB` : '—'}
                                                 </div>
                                                 <div className="sa-health-card-sub">
                                                     {hasEgress
                                                         ? `โควตา ${egressLim} GB • เหลือ ${Math.max(0, egressLim - Number(egressVal)).toFixed(2)} GB`
-                                                        : `โควตาตั้งไว้ ${egressLim} GB/เดือน`}
+                                                        : `โควตา ${egressLim} GB/เดือน`}
                                                 </div>
                                                 <div className="sa-health-bar">
                                                     <div className={`sa-health-fill ${egressLvl}`} style={{ width: `${Math.min(100, egressPct)}%` }} />
                                                 </div>
                                                 <div className="sa-health-card-foot">
                                                     {hasEgress
-                                                        ? 'ข้อมูลจาก Supabase Billing Usage API'
-                                                        : 'API ไม่ส่งยอด Egress ใน Token นี้ — กด "เปิดหน้า Billing จริง" ด้านบน'}
+                                                        ? 'ข้อมูลจาก Billing API'
+                                                        : 'เช็คยอดจริงที่ปุ่ม Billing'}
                                                 </div>
                                             </div>
                                         )
@@ -977,17 +977,23 @@ export default function SystemHealthTab({
                                                 <div className="sa-health-card-sub">
                                                     {hasInv
                                                         ? `โควตา ${invLim.toLocaleString('th-TH')} ครั้ง/เดือน`
-                                                        : fnList.map(f => f.slug).join(', ') || 'ยังไม่มีข้อมูลฟังก์ชัน'}
+                                                        : fnList.length > 0
+                                                            ? `${fnList.filter(f => f.status === 'ACTIVE').length || fnList.length} พร้อมใช้งาน`
+                                                            : 'ยังไม่มีข้อมูลฟังก์ชัน'}
                                                 </div>
                                                 {hasInv && (
                                                     <div className="sa-health-bar">
                                                         <div className={`sa-health-fill ${invLvl}`} style={{ width: `${Math.min(100, invPct)}%` }} />
                                                     </div>
                                                 )}
-                                                <div className="sa-health-card-foot">
+                                                <div className="sa-health-card-foot sa-fn-chips">
                                                     {fnList.length > 0
-                                                        ? fnList.map(f => `${f.slug} (v${f.version}${f.verify_jwt ? '' : ', no-jwt'})`).join(' • ')
-                                                        : 'ตั้ง MGMT_API_TOKEN เพื่อดูรายการ Edge Functions'}
+                                                        ? fnList.map(f => (
+                                                            <span key={f.slug} className="sa-fn-chip">
+                                                                {f.slug} <em>v{f.version}</em>
+                                                            </span>
+                                                        ))
+                                                        : 'ตั้ง MGMT_API_TOKEN เพื่อดูรายการ'}
                                                 </div>
                                             </div>
                                         )
