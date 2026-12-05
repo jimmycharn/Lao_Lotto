@@ -8,7 +8,7 @@ const corsHeaders = {
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || ''
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
-const SUPABASE_ACCESS_TOKEN = Deno.env.get('SUPABASE_ACCESS_TOKEN') || ''
+const MGMT_API_TOKEN = Deno.env.get('MGMT_API_TOKEN') || Deno.env.get('SUPABASE_ACCESS_TOKEN') || ''
 const MGMT_API_BASE = 'https://api.supabase.com/v1'
 
 function extractProjectRef(url: string): string {
@@ -195,14 +195,14 @@ serve(async (req) => {
     const projectRef = extractProjectRef(SUPABASE_URL)
     const authMau = await computeAuthMau(adminClient)
 
-    if (!SUPABASE_ACCESS_TOKEN) {
+    if (!MGMT_API_TOKEN) {
       return new Response(
         JSON.stringify({
           checked_at: new Date().toISOString(),
           configured: false,
           project_ref: projectRef,
           mau: authMau,
-          message: 'ยังไม่ได้ตั้งค่า SUPABASE_ACCESS_TOKEN ใน Edge Function Secrets',
+          message: 'ยังไม่ได้ตั้งค่า MGMT_API_TOKEN ใน Edge Function Secrets',
         }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
@@ -210,23 +210,23 @@ serve(async (req) => {
 
     // Fetch platform metrics from Supabase Management API in parallel
     const [projectRes, healthRes, functionsRes, apiCountsRes] = await Promise.all([
-      fetchMgmtJson(`/projects/${projectRef}`, SUPABASE_ACCESS_TOKEN),
-      fetchMgmtJson(`/projects/${projectRef}/health?services=auth,db,pooler,realtime,rest,storage`, SUPABASE_ACCESS_TOKEN),
-      fetchMgmtJson(`/projects/${projectRef}/functions`, SUPABASE_ACCESS_TOKEN),
-      fetchMgmtJson(`/projects/${projectRef}/analytics/endpoints/usage.api-counts?interval=7day`, SUPABASE_ACCESS_TOKEN),
+      fetchMgmtJson(`/projects/${projectRef}`, MGMT_API_TOKEN),
+      fetchMgmtJson(`/projects/${projectRef}/health?services=auth,db,pooler,realtime,rest,storage`, MGMT_API_TOKEN),
+      fetchMgmtJson(`/projects/${projectRef}/functions`, MGMT_API_TOKEN),
+      fetchMgmtJson(`/projects/${projectRef}/analytics/endpoints/usage.api-counts?interval=7day`, MGMT_API_TOKEN),
     ])
 
     // Probe billing usage if organization_id is available
     let billingMetrics = null
     const orgId = (projectRes.data as { organization_id?: string } | null)?.organization_id
     if (orgId) {
-      const orgUsageRes = await fetchMgmtJson(`/organizations/${orgId}/billing/usage`, SUPABASE_ACCESS_TOKEN)
+      const orgUsageRes = await fetchMgmtJson(`/organizations/${orgId}/billing/usage`, MGMT_API_TOKEN)
       if (orgUsageRes.ok) {
         billingMetrics = extractBillingMetrics(orgUsageRes.data)
       }
     }
     if (!billingMetrics) {
-      const projUsageRes = await fetchMgmtJson(`/projects/${projectRef}/billing/usage`, SUPABASE_ACCESS_TOKEN)
+      const projUsageRes = await fetchMgmtJson(`/projects/${projectRef}/billing/usage`, MGMT_API_TOKEN)
       if (projUsageRes.ok) {
         billingMetrics = extractBillingMetrics(projUsageRes.data)
       }

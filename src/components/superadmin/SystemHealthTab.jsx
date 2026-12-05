@@ -816,7 +816,7 @@ export default function SystemHealthTab({
                                         <strong>ยังไม่ได้ Deploy Edge Function เฟส 2 (`superadmin-platform-usage`)</strong>
                                         <p>
                                             รัน <code>npm.cmd run deploy:platform-usage</code> และตั้ง Secret{' '}
-                                            <code>npx.cmd supabase secrets set SUPABASE_ACCESS_TOKEN=sbp_...</code> ใน Terminal แล้วกดตรวจสอบใหม่
+                                            <code>npx.cmd supabase secrets set MGMT_API_TOKEN=sbp_...</code> ใน Terminal แล้วกดตรวจสอบใหม่
                                         </p>
                                     </div>
                                 </div>
@@ -826,10 +826,10 @@ export default function SystemHealthTab({
                                 <div className="sa-health-alert-item warning">
                                     <FiAlertTriangle />
                                     <div>
-                                        <strong>ยังไม่ได้ตั้งค่า SUPABASE_ACCESS_TOKEN</strong>
+                                        <strong>ยังไม่ได้ตั้งค่า MGMT_API_TOKEN</strong>
                                         <p>
                                             สร้าง Personal Access Token (<code>sbp_...</code>) จาก Supabase Account → Access Tokens แล้วรัน{' '}
-                                            <code>npx.cmd supabase secrets set SUPABASE_ACCESS_TOKEN=sbp_...</code> เพื่อเปิดใช้งานข้อมูล API, Egress และสถานะ Service
+                                            <code>npx.cmd supabase secrets set MGMT_API_TOKEN=sbp_...</code> เพื่อเปิดใช้งานข้อมูล API, Egress และสถานะ Service
                                         </p>
                                     </div>
                                 </div>
@@ -839,8 +839,8 @@ export default function SystemHealthTab({
                                 <div className="sa-health-alert-item critical">
                                     <FiAlertTriangle />
                                     <div>
-                                        <strong>SUPABASE_ACCESS_TOKEN ไม่ถูกต้องหรือหมดอายุ</strong>
-                                        <p>กรุณาสร้าง Token ใหม่และอัปเดต Secret <code>SUPABASE_ACCESS_TOKEN</code> บน Supabase</p>
+                                        <strong>MGMT_API_TOKEN ไม่ถูกต้องหรือหมดอายุ</strong>
+                                        <p>กรุณาสร้าง Token ใหม่และอัปเดต Secret <code>MGMT_API_TOKEN</code> บน Supabase</p>
                                     </div>
                                 </div>
                             )}
@@ -987,7 +987,7 @@ export default function SystemHealthTab({
                                                 <div className="sa-health-card-foot">
                                                     {fnList.length > 0
                                                         ? fnList.map(f => `${f.slug} (v${f.version}${f.verify_jwt ? '' : ', no-jwt'})`).join(' • ')
-                                                        : 'ตั้ง SUPABASE_ACCESS_TOKEN เพื่อดูรายการ Edge Functions'}
+                                                        : 'ตั้ง MGMT_API_TOKEN เพื่อดูรายการ Edge Functions'}
                                                 </div>
                                             </div>
                                         )
