@@ -478,8 +478,11 @@ export default function FinanceTab({
                     {/* Ledger View 1: Credit Transactions (Unified) */}
                     {ledgerView === 'transactions' && (
                         <>
-                            <div className="data-table-container sa-table-region" tabIndex={0} role="region" aria-label="ประวัติรายการเครดิต">
-                                <table className="data-table sa-responsive-table">
+                            <div className="sa-mobile-scroll-hint" aria-hidden="true">
+                                ← เลื่อนซ้าย-ขวาเพื่อดูคอลัมน์ทั้งหมด →
+                            </div>
+                            <div className="data-table-container sa-table-region sa-table-scroll-mobile" tabIndex={0} role="region" aria-label="ประวัติรายการเครดิต">
+                                <table className="data-table sa-scroll-table">
                                     <thead>
                                         <tr>
                                             {txSelectMode && (
@@ -628,8 +631,11 @@ export default function FinanceTab({
                     {/* Ledger View 2: Processed Topup Requests */}
                     {ledgerView === 'topups' && (
                         <>
-                            <div className="data-table-container sa-table-region" tabIndex={0} role="region" aria-label="ประวัติคำขอเติมเครดิต">
-                                <table className="data-table sa-responsive-table">
+                            <div className="sa-mobile-scroll-hint" aria-hidden="true">
+                                ← เลื่อนซ้าย-ขวาเพื่อดูคอลัมน์ทั้งหมด →
+                            </div>
+                            <div className="data-table-container sa-table-region sa-table-scroll-mobile" tabIndex={0} role="region" aria-label="ประวัติคำขอเติมเครดิต">
+                                <table className="data-table sa-scroll-table">
                                     <thead>
                                         <tr>
                                             {topupSelectMode && (
@@ -738,8 +744,11 @@ export default function FinanceTab({
                     {/* Ledger View 3: Billing Records */}
                     {ledgerView === 'billing' && (
                         <>
-                            <div className="data-table-container sa-table-region" tabIndex={0} role="region" aria-label="บิลค่าธรรมเนียมรายงวด">
-                                <table className="data-table sa-responsive-table">
+                            <div className="sa-mobile-scroll-hint" aria-hidden="true">
+                                ← เลื่อนซ้าย-ขวาเพื่อดูคอลัมน์ทั้งหมด →
+                            </div>
+                            <div className="data-table-container sa-table-region sa-table-scroll-mobile" tabIndex={0} role="region" aria-label="บิลค่าธรรมเนียมรายงวด">
+                                <table className="data-table sa-scroll-table">
                                     <thead>
                                         <tr>
                                             <th>เจ้ามือ</th>
