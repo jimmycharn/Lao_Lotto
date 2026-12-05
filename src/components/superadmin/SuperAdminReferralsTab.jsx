@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { supabase } from '../../lib/supabase'
+import { supabase, fetchAllRows } from '../../lib/supabase'
 import { useToast } from '../../contexts/ToastContext'
 import {
     FiShare2,
@@ -40,6 +40,7 @@ export default function SuperAdminReferralsTab() {
     // Settings states
     const [defaultRate, setDefaultRate] = useState(10)
     const [referralEnabled, setReferralEnabled] = useState(true)
+    const [commissionEnabled, setCommissionEnabled] = useState(true)
     const [savingSettings, setSavingSettings] = useState(false)
 
     // Modals
@@ -76,13 +77,19 @@ export default function SuperAdminReferralsTab() {
             const { data: settingsData } = await supabase
                 .from('system_settings')
                 .select('key, value')
-                .in('key', ['default_dealer_referral_rate', 'dealer_referral_enabled'])
+                .in('key', ['default_dealer_referral_rate', 'dealer_referral_enabled', 'dealer_referral_commission_enabled'])
 
             if (settingsData) {
                 const rateItem = settingsData.find(s => s.key === 'default_dealer_referral_rate')
                 const enabledItem = settingsData.find(s => s.key === 'dealer_referral_enabled')
+                const commEnabledItem = settingsData.find(s => s.key === 'dealer_referral_commission_enabled')
                 if (rateItem?.value) setDefaultRate(parseFloat(rateItem.value))
-                if (enabledItem?.value) setReferralEnabled(enabledItem.value === 'true')
+                if (enabledItem?.value !== undefined) setReferralEnabled(enabledItem.value !== 'false')
+                if (commEnabledItem?.value !== undefined) {
+                    setCommissionEnabled(commEnabledItem.value !== 'false')
+                } else if (enabledItem?.value !== undefined) {
+                    setCommissionEnabled(enabledItem.value !== 'false')
+                }
             }
 
             // 2. Fetch referrals network
@@ -116,31 +123,34 @@ export default function SuperAdminReferralsTab() {
 
             if (refErr) console.error('Error fetching referrals:', refErr)
 
-            // 3. Fetch commissions history
-            const { data: commData, error: commErr } = await supabase
-                .from('dealer_referral_commissions')
-                .select(`
-                    id,
-                    round_id,
-                    lottery_type,
-                    system_revenue,
-                    commission_rate,
-                    commission_amount,
-                    status,
-                    created_at,
-                    referrer:referrer_id (
-                        full_name,
-                        member_code
-                    ),
-                    referred_dealer:referred_dealer_id (
-                        full_name,
-                        member_code
-                    ),
-                    round:round_id (
-                        round_date
-                    )
-                `)
-                .order('created_at', { ascending: false })
+            // 3. Fetch commissions history (paginated to avoid 1,000-row cap)
+            const { data: commData, error: commErr } = await fetchAllRows((from, to) =>
+                supabase
+                    .from('dealer_referral_commissions')
+                    .select(`
+                        id,
+                        round_id,
+                        lottery_type,
+                        system_revenue,
+                        commission_rate,
+                        commission_amount,
+                        status,
+                        created_at,
+                        referrer:referrer_id (
+                            full_name,
+                            member_code
+                        ),
+                        referred_dealer:referred_dealer_id (
+                            full_name,
+                            member_code
+                        ),
+                        round:round_id (
+                            round_date
+                        )
+                    `)
+                    .order('created_at', { ascending: false })
+                    .range(from, to)
+            )
 
             if (commErr) console.error('Error fetching commissions:', commErr)
 
@@ -216,7 +226,7 @@ export default function SuperAdminReferralsTab() {
         e.preventDefault()
         setSavingSettings(true)
         try {
-            await supabase
+            const { error } = await supabase
                 .from('system_settings')
                 .upsert([
                     {
@@ -227,14 +237,20 @@ export default function SuperAdminReferralsTab() {
                     {
                         key: 'dealer_referral_enabled',
                         value: referralEnabled ? 'true' : 'false',
-                        description: 'เปิดใช้งานระบบแนะนำเจ้ามือ (true/false)'
+                        description: 'เปิดรับการแนะนำเจ้ามือใหม่ (true/false)'
+                    },
+                    {
+                        key: 'dealer_referral_commission_enabled',
+                        value: commissionEnabled ? 'true' : 'false',
+                        description: 'เปิดแบ่งรายได้ค่าคอมมิชชั่นแนะนำเจ้ามือ (true/false)'
                     }
                 ], { onConflict: 'key' })
 
+            if (error) throw error
             toast?.success?.('บันทึกการตั้งค่าระบบแนะนำเรียบร้อยแล้ว')
         } catch (err) {
             console.error('Error saving settings:', err)
-            toast?.error?.('เกิดข้อผิดพลาดในการบันทึกการตั้งค่า')
+            toast?.error?.('เกิดข้อผิดพลาดในการบันทึกการตั้งค่า: ' + (err?.message || ''))
         } finally {
             setSavingSettings(false)
         }
@@ -351,7 +367,7 @@ export default function SuperAdminReferralsTab() {
                 .eq('id', ref.id)
 
             if (error) throw error
-            toast?.success?.(`เปลี่ยนสถานะเป็น ${newStatus === 'active' ? 'กำลังใช้งาน' : 'ระงับชั่วคราว'} แล้ว`)
+            toast?.success?.(`เปลี่ยนสถานะรายได้คู่สายนี้เป็น "${newStatus === 'active' ? 'แบ่งรายได้ปกติ' : 'ปิดรายได้รายบุคคล'}" แล้ว`)
             fetchAllData(true)
         } catch (err) {
             console.error('Error toggling status:', err)
@@ -787,7 +803,7 @@ export default function SuperAdminReferralsTab() {
                                                 </td>
                                                 <td className="text-center">
                                                     <span className={`status-pill ${ref.status}`}>
-                                                        {ref.status === 'active' ? 'กำลังใช้งาน' : 'ระงับชั่วคราว'}
+                                                        {ref.status === 'active' ? 'แบ่งรายได้ปกติ' : 'ปิดรายได้รายบุคคล'}
                                                     </span>
                                                 </td>
                                                 <td className="text-center">
@@ -806,7 +822,7 @@ export default function SuperAdminReferralsTab() {
                                                             className={`btn ${ref.status === 'active' ? 'btn-outline-danger' : 'btn-outline-success'} btn-xs`}
                                                             onClick={() => handleToggleReferralStatus(ref)}
                                                         >
-                                                            {ref.status === 'active' ? 'ระงับ' : 'เปิดใช้งาน'}
+                                                            {ref.status === 'active' ? 'ปิดรายได้' : 'เปิดรายได้'}
                                                         </button>
                                                     </div>
                                                 </td>
@@ -898,17 +914,34 @@ export default function SuperAdminReferralsTab() {
                     <form onSubmit={handleSaveSettings} className="admin-settings-form">
                         <div className="form-row-card">
                             <div className="form-row-info">
-                                <h4>เปิดใช้งานระบบแนะนำเจ้ามือ</h4>
-                                <p>หากปิด ระบบจะไม่แบ่งค่าคอมมิชชั่นเมื่อมีการตัดเครดิตในแต่ละงวดหวย</p>
+                                <h4>1. เปิดรับการแนะนำเจ้ามือใหม่</h4>
+                                <p>หากปิด สมาชิกและเจ้ามือจะไม่สามารถแนะนำเจ้ามือเพิ่มได้ และหน้าสมัครจากลิงก์/รหัสแนะนำจะแจ้งว่าขณะนี้ปิดระบบแนะนำชั่วคราว</p>
                             </div>
                             <div className="form-row-control">
-                                <label className="switch">
+                                <label className="ref-switch">
                                     <input
                                         type="checkbox"
                                         checked={referralEnabled}
                                         onChange={(e) => setReferralEnabled(e.target.checked)}
                                     />
-                                    <span className="slider round"></span>
+                                    <span className="ref-slider"></span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div className="form-row-card">
+                            <div className="form-row-info">
+                                <h4>2. เปิดแบ่งรายได้ค่าแนะนำ (ทั้งระบบ)</h4>
+                                <p>หากปิด ระบบจะไม่แบ่งค่าคอมมิชชั่นให้ผู้แนะนำทุกคน (หากต้องการปิดเฉพาะรายบุคคล ให้กดปุ่ม "ปิดรายได้" ในแท็บจัดการคู่สายแนะนำ)</p>
+                            </div>
+                            <div className="form-row-control">
+                                <label className="ref-switch">
+                                    <input
+                                        type="checkbox"
+                                        checked={commissionEnabled}
+                                        onChange={(e) => setCommissionEnabled(e.target.checked)}
+                                    />
+                                    <span className="ref-slider"></span>
                                 </label>
                             </div>
                         </div>

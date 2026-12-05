@@ -29,6 +29,8 @@ export default function ReferralAffiliateTab({ user, profile, isDealer = false }
     const [withdrawals, setWithdrawals] = useState([])
     const [walletBalance, setWalletBalance] = useState(0)
     const [defaultRate, setDefaultRate] = useState(10)
+    const [referralEnabled, setReferralEnabled] = useState(true)
+    const [commissionEnabled, setCommissionEnabled] = useState(true)
     const [copiedLink, setCopiedLink] = useState(false)
     const [copiedCode, setCopiedCode] = useState(false)
 
@@ -68,15 +70,32 @@ export default function ReferralAffiliateTab({ user, profile, isDealer = false }
                 setWalletBalance(parseFloat(profData.referral_wallet_balance || 0))
             }
 
-            // 2. Fetch default referral rate from system_settings
-            const { data: sysRate } = await supabase
-                .from('system_settings')
-                .select('value')
-                .eq('key', 'default_dealer_referral_rate')
-                .maybeSingle()
+            // 2. Fetch referral system status & default rate
+            const { data: statusData, error: statusErr } = await supabase.rpc('get_dealer_referral_status')
+            if (!statusErr && statusData) {
+                if (typeof statusData.referral_enabled === 'boolean') setReferralEnabled(statusData.referral_enabled)
+                if (typeof statusData.commission_enabled === 'boolean') setCommissionEnabled(statusData.commission_enabled)
+                if (statusData.default_rate !== undefined && statusData.default_rate !== null) {
+                    setDefaultRate(parseFloat(statusData.default_rate))
+                }
+            } else {
+                const { data: sysSettings } = await supabase
+                    .from('system_settings')
+                    .select('key, value')
+                    .in('key', ['default_dealer_referral_rate', 'dealer_referral_enabled', 'dealer_referral_commission_enabled'])
 
-            if (sysRate?.value) {
-                setDefaultRate(parseFloat(sysRate.value))
+                if (sysSettings) {
+                    const rateRow = sysSettings.find(s => s.key === 'default_dealer_referral_rate')
+                    const refRow = sysSettings.find(s => s.key === 'dealer_referral_enabled')
+                    const commRow = sysSettings.find(s => s.key === 'dealer_referral_commission_enabled')
+                    if (rateRow?.value) setDefaultRate(parseFloat(rateRow.value))
+                    if (refRow?.value !== undefined) setReferralEnabled(refRow.value !== 'false')
+                    if (commRow?.value !== undefined) {
+                        setCommissionEnabled(commRow.value !== 'false')
+                    } else if (refRow?.value !== undefined) {
+                        setCommissionEnabled(refRow.value !== 'false')
+                    }
+                }
             }
 
             // 3. Fetch referrals list with dealer details
@@ -355,6 +374,30 @@ export default function ReferralAffiliateTab({ user, profile, isDealer = false }
                 </button>
             </div>
 
+            {/* System Status Notices */}
+            {!commissionEnabled && (
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    padding: '12px 16px',
+                    borderRadius: 10,
+                    marginBottom: 16,
+                    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                    border: '1px solid rgba(239, 68, 68, 0.32)',
+                    color: '#fca5a5',
+                    fontSize: '0.88rem'
+                }}>
+                    <FiAlertCircle style={{ flexShrink: 0, marginTop: 2, fontSize: '1.1rem' }} />
+                    <div>
+                        <strong>ขณะนี้ระบบปิดการแบ่งรายได้ค่าแนะนำชั่วคราว</strong>
+                        <div style={{ opacity: 0.9, marginTop: 2 }}>
+                            ระบบจะยังไม่คำนวณค่าคอมมิชชั่นเพิ่มเติมจนกว่าแอดมินจะเปิดใช้งานอีกครั้ง (ยอดเงินคงเหลือในกระเป๋าของคุณยังสามารถขอถอนได้ตามปกติ)
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Wallet Overview & Earnings Cards */}
             <div className="referral-stats-grid">
                 <div className="referral-stat-card primary-card">
@@ -438,9 +481,29 @@ export default function ReferralAffiliateTab({ user, profile, isDealer = false }
             <div className="referral-share-card">
                 <div className="share-card-header">
                     <h3>📢 ลิงก์และรหัสสำหรับแนะนำเจ้ามือใหม่</h3>
-                    <p>ส่งลิงก์นี้ให้เพื่อนที่ต้องการเปิดร้านรับแทงหวย เมื่อเพื่อนสมัครและมียอดแทง คุณจะได้รับค่าคอมมิชชั่นทันทีทุกงวด</p>
+                    {referralEnabled ? (
+                        <p>ส่งลิงก์นี้ให้เพื่อนที่ต้องการเปิดร้านรับแทงหวย เมื่อเพื่อนสมัครและมียอดแทง คุณจะได้รับค่าคอมมิชชั่นทันทีทุกงวด</p>
+                    ) : (
+                        <p style={{ color: '#fbbf24' }}>ขณะนี้ระบบปิดรับการแนะนำเจ้ามือใหม่ชั่วคราว ไม่สามารถส่งลิงก์หรือรหัสเพื่อผูกผู้แนะนำใหม่ได้ในขณะนี้</p>
+                    )}
                 </div>
 
+                {!referralEnabled ? (
+                    <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '12px 14px',
+                        borderRadius: 8,
+                        backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                        border: '1px solid rgba(245, 158, 11, 0.3)',
+                        color: '#fbbf24',
+                        fontSize: '0.86rem'
+                    }}>
+                        <FiAlertCircle style={{ flexShrink: 0, fontSize: '1.1rem' }} />
+                        <span>ระบบปิดการแนะนำเจ้ามือใหม่ชั่วคราว — หากมีผู้นำลิงก์หรือรหัสเก่าไปสมัคร ระบบจะแจ้งว่าปิดระบบแนะนำและจะไม่ผูกผู้แนะนำ</span>
+                    </div>
+                ) : (
                 <div className="share-controls-row">
                     <div className="share-code-box">
                         <span className="code-label">รหัสผู้แนะนำของคุณ:</span>
@@ -479,6 +542,7 @@ export default function ReferralAffiliateTab({ user, profile, isDealer = false }
                         </div>
                     </div>
                 </div>
+                )}
             </div>
 
             {/* Breakdown: Referred Dealers Table */}
@@ -535,7 +599,7 @@ export default function ReferralAffiliateTab({ user, profile, isDealer = false }
                                             </td>
                                             <td className="text-center">
                                                 <span className={`status-pill ${ref.status}`}>
-                                                    {ref.status === 'active' ? 'กำลังใช้งาน' : 'ระงับชั่วคราว'}
+                                                    {ref.status === 'active' ? 'แบ่งรายได้ปกติ' : 'ปิดรายได้รายบุคคล'}
                                                 </span>
                                             </td>
                                         </tr>

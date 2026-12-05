@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams, Navigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
-import { FiMail, FiLock, FiUser, FiEye, FiEyeOff, FiGift, FiUsers, FiShare2, FiCheckCircle, FiLogOut } from 'react-icons/fi'
+import { FiMail, FiLock, FiUser, FiEye, FiEyeOff, FiGift, FiUsers, FiShare2, FiCheckCircle, FiLogOut, FiAlertTriangle } from 'react-icons/fi'
 import './Auth.css'
 
 export default function Register() {
@@ -24,15 +24,45 @@ export default function Register() {
     const [referralCode, setReferralCode] = useState(dealerId || '')
     const [referrerInfo, setReferrerInfo] = useState(null)
     const [checkingReferrer, setCheckingReferrer] = useState(false)
+    const [referralSystemEnabled, setReferralSystemEnabled] = useState(true)
+
+    // Fetch dealer referral system status for dealer registration
+    useEffect(() => {
+        if (!isDealerRegistration) return
+        let cancelled = false
+        async function checkReferralStatus() {
+            try {
+                const { data, error } = await supabase.rpc('get_dealer_referral_status')
+                if (!cancelled && !error && data && typeof data.referral_enabled === 'boolean') {
+                    setReferralSystemEnabled(data.referral_enabled)
+                    return
+                }
+                const { data: settingRow } = await supabase
+                    .from('system_settings')
+                    .select('value')
+                    .eq('key', 'dealer_referral_enabled')
+                    .maybeSingle()
+                if (!cancelled && settingRow?.value !== undefined) {
+                    setReferralSystemEnabled(settingRow.value !== 'false')
+                }
+            } catch {
+                // Keep default true if status cannot be checked
+            }
+        }
+        checkReferralStatus()
+        return () => { cancelled = true }
+    }, [isDealerRegistration])
 
     // Fetch dealer info if ref exists (for member registration)
     useEffect(() => {
         if (dealerId && !isDealerRegistration) {
             fetchDealerInfo()
-        } else if (dealerId && isDealerRegistration) {
+        } else if (dealerId && isDealerRegistration && referralSystemEnabled) {
             fetchReferrerInfo(dealerId)
+        } else if (isDealerRegistration && !referralSystemEnabled) {
+            setReferrerInfo(null)
         }
-    }, [dealerId, isDealerRegistration])
+    }, [dealerId, isDealerRegistration, referralSystemEnabled])
 
     async function fetchDealerInfo() {
         const cleanId = dealerId?.trim()
@@ -59,7 +89,7 @@ export default function Register() {
         setCheckingReferrer(true)
         try {
             const cleanCode = code.trim()
-            const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanCode)
+            const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanCode)
             let query = supabase.from('profiles').select('id, full_name, member_code, role')
             if (isUuid) {
                 query = query.eq('id', cleanCode)
@@ -88,7 +118,24 @@ export default function Register() {
                             <p style={{ marginTop: '0.5rem' }}>
                                 ขณะนี้คุณเข้าสู่ระบบในชื่อ <strong>{profile?.full_name || user.email}</strong>
                             </p>
-                            {referrerInfo && (
+                            {!referralSystemEnabled && dealerId ? (
+                                <div style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: 8,
+                                    marginTop: '1rem',
+                                    padding: '10px 12px',
+                                    borderRadius: 8,
+                                    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+                                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                                    color: '#fbbf24',
+                                    fontSize: '0.85rem'
+                                }}>
+                                    <FiAlertTriangle style={{ flexShrink: 0 }} />
+                                    <span>ขณะนี้ระบบปิดรับการแนะนำเจ้ามือชั่วคราว (ลิงก์แนะนำนี้จะไม่ผูกผู้แนะนำ)</span>
+                                </div>
+                            ) : referrerInfo && (
                                 <div className="referral-info dealer" style={{ marginTop: '1rem', justifyContent: 'center' }}>
                                     <FiCheckCircle style={{ color: '#10b981' }} />
                                     <span>ผู้แนะนำของคุณ: <strong>{referrerInfo.full_name} ({referrerInfo.member_code})</strong></span>
@@ -181,8 +228,8 @@ export default function Register() {
                     }
                 }
 
-                // If dealer registration with referral code, bind referral
-                if (isDealerRegistration && data.user && referralCode.trim()) {
+                // If dealer registration with referral code and referral system is enabled, bind referral
+                if (isDealerRegistration && referralSystemEnabled && data.user && referralCode.trim()) {
                     try {
                         await supabase.rpc('bind_dealer_referral', {
                             p_referred_dealer_id: data.user.id,
@@ -324,7 +371,33 @@ export default function Register() {
                         </div>
                     </div>
 
-                    {isDealerRegistration && (
+                    {isDealerRegistration && !referralSystemEnabled && (
+                        <div style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: 8,
+                            padding: '10px 12px',
+                            borderRadius: 8,
+                            backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                            border: '1px solid rgba(245, 158, 11, 0.35)',
+                            color: '#fbbf24',
+                            fontSize: '0.84rem',
+                            lineHeight: 1.45,
+                            marginBottom: '0.5rem'
+                        }}>
+                            <FiAlertTriangle style={{ flexShrink: 0, marginTop: 2 }} />
+                            <div>
+                                <strong>ขณะนี้ระบบปิดรับการแนะนำเจ้ามือชั่วคราว</strong>
+                                <div style={{ opacity: 0.9, marginTop: 2 }}>
+                                    {dealerId
+                                        ? 'ลิงก์/รหัสแนะนำนี้จะไม่ถูกผูกผู้แนะนำ แต่คุณยังสามารถสมัครเปิดบัญชีเจ้ามือได้ตามปกติ'
+                                        : 'คุณยังสามารถสมัครเปิดบัญชีเจ้ามือได้ตามปกติ (ระบบยังไม่เปิดรับรหัสผู้แนะนำในขณะนี้)'}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {isDealerRegistration && referralSystemEnabled && (
                         <div className="form-group">
                             <label className="form-label">
                                 รหัสผู้แนะนำ (ถ้ามี)
