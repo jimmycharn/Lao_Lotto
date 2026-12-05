@@ -21,9 +21,9 @@ export function GrowthLineChart({
         return <div className="empty-state">ยังไม่มีข้อมูล Snapshot รายวัน</div>
     }
 
-    const width = 620
-    const height = 180
-    const pad = { top: 18, right: 16, bottom: 28, left: 56 }
+    const width = 440
+    const height = 175
+    const pad = { top: 16, right: 10, bottom: 26, left: 52 }
     const plotW = width - pad.left - pad.right
     const plotH = height - pad.top - pad.bottom
 
@@ -172,9 +172,9 @@ export function DailySubmissionsBarChart({ dailySubmissions = [] }) {
         return <div className="empty-state">ยังไม่มีข้อมูลโพยใน 14 วันที่ผ่านมา</div>
     }
 
-    const width = 620
-    const height = 170
-    const pad = { top: 18, right: 12, bottom: 30, left: 48 }
+    const width = 440
+    const height = 165
+    const pad = { top: 16, right: 8, bottom: 26, left: 42 }
     const plotW = width - pad.left - pad.right
     const plotH = height - pad.top - pad.bottom
 

@@ -143,7 +143,7 @@ export default function SystemHealthTab({
     )
 
     return (
-        <div className="sa-section-stack">
+        <div className="sa-section-stack sa-health-root">
             {/* Top Toolbar */}
             <div className="sa-health-topbar">
                 <div className="sa-health-meta">

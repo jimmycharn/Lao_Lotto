@@ -1176,7 +1176,7 @@ html.theme-light .bulk-select-floating-bar .bulk-select-count {
     }
 
     .content-body {
-        padding: 1rem;
+        padding: 0.65rem;
     }
 
     .stats-grid {
@@ -2895,8 +2895,8 @@ html.theme-light .alert.alert-danger {
 }
 
 .sa-chart-axis-text {
-    fill: rgba(255, 255, 255, 0.55);
-    font-size: 10px;
+    fill: rgba(255, 255, 255, 0.62);
+    font-size: 11px;
 }
 
 .sa-chart-dot {
@@ -3052,6 +3052,14 @@ html.theme-light .sa-service-pill.critical {
 }
 
 /* === MINIMAL & MOBILE POLISH FOR SYSTEM HEALTH === */
+.sa-health-root .card {
+    padding: 0;
+}
+
+.sa-health-root .card.sa-health-card {
+    padding: 1.05rem 1.15rem;
+}
+
 .sa-health-topbar {
     display: flex;
     align-items: center;
@@ -3118,10 +3126,43 @@ html.theme-light .sa-fn-chip {
 }
 
 @media (max-width: 768px) {
+    .sa-health-root,
+    .sa-health-root .sa-section-stack {
+        gap: 0.75rem;
+    }
+
+    .sa-health-root .card {
+        border-radius: 12px;
+    }
+
+    .sa-health-root .card-header {
+        padding: 0.65rem 0.8rem;
+        gap: 0.5rem;
+    }
+
+    .sa-health-root .card-header h3 {
+        font-size: 0.88rem;
+    }
+
+    .sa-health-root .card-body {
+        padding: 0.7rem 0.8rem;
+    }
+
+    .sa-health-root .filter-buttons {
+        flex-wrap: nowrap;
+        gap: 0.35rem;
+    }
+
+    .sa-health-root .filter-btn {
+        padding: 0.32rem 0.6rem;
+        font-size: 0.76rem;
+        white-space: nowrap;
+    }
+
     .sa-health-topbar {
         flex-direction: column;
         align-items: stretch;
-        gap: 0.6rem;
+        gap: 0.55rem;
     }
 
     .sa-health-meta {
@@ -3144,9 +3185,10 @@ html.theme-light .sa-fn-chip {
         gap: 0.65rem;
     }
 
+    .sa-health-root .card.sa-health-card,
     .sa-health-card {
-        padding: 0.8rem 0.85rem;
-        gap: 0.3rem;
+        padding: 0.75rem 0.8rem;
+        gap: 0.28rem;
         border-radius: 12px;
     }
 
