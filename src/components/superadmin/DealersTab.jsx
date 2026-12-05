@@ -15,8 +15,7 @@ import {
 } from 'react-icons/fi'
 import {
     buildDealerRevenueMap,
-    sortDealers,
-    formatCompactBaht
+    sortDealers
 } from '../../utils/dealerRevenueHelper'
 
 const PERIOD_OPTIONS = [
@@ -317,29 +316,15 @@ export default function DealersTab({
                                                 </div>
 
                                                 {hasBreakdown ? (
-                                                    <>
-                                                        <div className="sa-revenue-chips">
-                                                            {revInfo.byType.slice(0, 3).map(t => (
-                                                                <span key={t.type} className="sa-revenue-chip">
-                                                                    {t.shortLabel} {formatCompactBaht(t.revenue)}
-                                                                </span>
-                                                            ))}
-                                                            {revInfo.byType.length > 3 && (
-                                                                <span className="sa-revenue-chip sa-revenue-chip-more">
-                                                                    +{revInfo.byType.length - 3}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <button
-                                                            type="button"
-                                                            className={`sa-revenue-toggle-btn ${isExpanded ? 'open' : ''}`}
-                                                            onClick={() => setExpandedDealerId(isExpanded ? null : dealer.id)}
-                                                            aria-expanded={isExpanded}
-                                                        >
-                                                            <span>{isExpanded ? 'ซ่อนรายละเอียด' : 'ดูแยกประเภท'}</span>
-                                                            {isExpanded ? <FiChevronUp size={13} /> : <FiChevronDown size={13} />}
-                                                        </button>
-                                                    </>
+                                                    <button
+                                                        type="button"
+                                                        className={`sa-revenue-toggle-btn ${isExpanded ? 'open' : ''}`}
+                                                        onClick={() => setExpandedDealerId(isExpanded ? null : dealer.id)}
+                                                        aria-expanded={isExpanded}
+                                                    >
+                                                        <span>{isExpanded ? 'ซ่อนรายละเอียด' : 'ดูแยกประเภท'}</span>
+                                                        {isExpanded ? <FiChevronUp size={13} /> : <FiChevronDown size={13} />}
+                                                    </button>
                                                 ) : (
                                                     <small className="text-muted">ยังไม่มีรายได้ในช่วงนี้</small>
                                                 )}
