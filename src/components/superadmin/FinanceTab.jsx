@@ -580,7 +580,7 @@ export default function FinanceTab({
                                                     <td data-label="ค่าธรรมเนียมหัก">
                                                         {trans.isRoundGroup ? (
                                                             <div className="sa-stack-cell">
-                                                                <strong style={{ color: trans.netFee > 0 ? 'var(--color-danger, #f5576c)' : 'var(--text-muted, #94a3b8)' }}>
+                                                                <strong style={{ color: trans.netFee > 0 ? 'var(--color-success, #38ef7d)' : 'var(--text-muted, #94a3b8)' }}>
                                                                     ฿{formatBaht(trans.netFee)}
                                                                 </strong>
                                                                 {trans.isFeeAdjusted && (
