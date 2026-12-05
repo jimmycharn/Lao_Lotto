@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { groupCreditTransactions, calculateNetCreditRevenue } from './creditTransactionDisplay'
+import {
+    groupCreditTransactions,
+    calculateNetCreditRevenue,
+    getTransactionLotteryType,
+    getAvailableLotteryFilterTypes
+} from './creditTransactionDisplay'
 
 describe('groupCreditTransactions', () => {
     it('groups initial deduction and post-result refund for the same round into one row', () => {
@@ -229,5 +234,36 @@ describe('groupCreditTransactions', () => {
         const grouped = groupCreditTransactions(txs)
         expect(grouped).toHaveLength(1)
         expect(grouped[0].round?.lottery_type).toBe('lao')
+    })
+})
+
+describe('getAvailableLotteryFilterTypes', () => {
+    it('returns only lottery types that actually exist in deduction rows, ordered properly', () => {
+        const rows = [
+            { id: '1', isRoundGroup: true, transaction_type: 'deduction', round: { lottery_type: 'lao' } },
+            { id: '2', isRoundGroup: true, transaction_type: 'deduction', round: { lottery_type: 'thai' } },
+            { id: '3', isRoundGroup: true, transaction_type: 'deduction', round: { lottery_type: 'lao' } },
+            { id: '4', isRoundGroup: false, transaction_type: 'topup', round: null },
+            { id: '5', isRoundGroup: false, transaction_type: 'deduction', round: null, metadata: { lottery_type: 'yeekee' } }
+        ]
+
+        const options = getAvailableLotteryFilterTypes(rows)
+        expect(options).toEqual([
+            { type: 'thai', label: 'หวยไทย', count: 1 },
+            { type: 'lao', label: 'หวยลาว', count: 2 },
+            { type: 'yeekee', label: 'จับยี่กี่', count: 1 }
+        ])
+    })
+
+    it('resolves lottery_type from fallback deductionMap when round is absent on row', () => {
+        const rows = [
+            { id: 'tx-1', isRoundGroup: false, transaction_type: 'deduction', round: null }
+        ]
+        const dedMap = new Map([['tx-1', { id: 'tx-1', round: { lottery_type: 'hanoi' } }]])
+
+        expect(getTransactionLotteryType(rows[0], dedMap)).toBe('hanoi')
+        expect(getAvailableLotteryFilterTypes(rows, dedMap)).toEqual([
+            { type: 'hanoi', label: 'หวยฮานอย', count: 1 }
+        ])
     })
 })

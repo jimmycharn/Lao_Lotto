@@ -2037,6 +2037,13 @@ html.theme-light .model-item-row:hover {
     flex-wrap: wrap;
 }
 
+.sa-ledger-filters {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
 .sa-search-flex {
     flex: 1;
     min-width: 220px;

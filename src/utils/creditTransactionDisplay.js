@@ -194,3 +194,53 @@ export function calculateNetCreditRevenue(transactions = [], now = new Date()) {
         thisMonth: round2(thisMonth)
     }
 }
+
+const LOTTERY_TYPE_ORDER = ['thai', 'lao', 'hanoi', 'stock', 'yeekee', 'other']
+const LOTTERY_FILTER_LABELS = {
+    thai: 'หวยไทย',
+    lao: 'หวยลาว',
+    hanoi: 'หวยฮานอย',
+    stock: 'หวยหุ้น',
+    yeekee: 'จับยี่กี่',
+    other: 'หวยอื่นๆ'
+}
+
+/**
+ * Resolve lottery_type from a grouped/ungrouped credit transaction row.
+ */
+export function getTransactionLotteryType(row, deductionMap = null) {
+    if (!row) return null
+    const fallbackDed = !row.isRoundGroup && deductionMap ? deductionMap.get(row.id) : null
+    return row.round?.lottery_type || fallbackDed?.round?.lottery_type || row.metadata?.lottery_type || null
+}
+
+/**
+ * Build ordered lottery filter options strictly from existing deduction rows
+ * so unused lottery types never clutter the dropdown.
+ */
+export function getAvailableLotteryFilterTypes(rows = [], deductionMap = null) {
+    const counts = new Map()
+    for (const row of rows) {
+        const isDeductionRow = row.isRoundGroup || row.transaction_type === 'deduction'
+        if (!isDeductionRow) continue
+        const lt = getTransactionLotteryType(row, deductionMap)
+        if (!lt) continue
+        counts.set(lt, (counts.get(lt) || 0) + 1)
+    }
+
+    return [...counts.entries()]
+        .sort(([a], [b]) => {
+            const idxA = LOTTERY_TYPE_ORDER.indexOf(a)
+            const idxB = LOTTERY_TYPE_ORDER.indexOf(b)
+            if (idxA !== -1 && idxB !== -1) return idxA - idxB
+            if (idxA !== -1) return -1
+            if (idxB !== -1) return 1
+            return a.localeCompare(b)
+        })
+        .map(([type, count]) => ({
+            type,
+            label: LOTTERY_FILTER_LABELS[type] || type,
+            count
+        }))
+}
+

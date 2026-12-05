@@ -11,9 +11,15 @@ import {
     FiImage,
     FiPlus,
     FiTrash2,
-    FiCheckCircle
+    FiCheckCircle,
+    FiFilter
 } from 'react-icons/fi'
-import { groupCreditTransactions, calculateNetCreditRevenue } from '../../utils/creditTransactionDisplay'
+import {
+    groupCreditTransactions,
+    calculateNetCreditRevenue,
+    getTransactionLotteryType,
+    getAvailableLotteryFilterTypes
+} from '../../utils/creditTransactionDisplay'
 
 export default function FinanceTab({
     financeSubTab,
@@ -73,6 +79,7 @@ export default function FinanceTab({
 }) {
     const [ledgerView, setLedgerView] = useState('transactions') // 'transactions' | 'topups' | 'billing'
     const [txTypeFilter, setTxTypeFilter] = useState('all') // 'all' | 'topup' | 'deduction' | 'debt_recovery'
+    const [lotteryTypeFilter, setLotteryTypeFilter] = useState('all')
     const [visibleLimit, setVisibleLimit] = useState(25)
 
     const searchLower = dealerSearch.toLowerCase().trim()
@@ -97,12 +104,24 @@ export default function FinanceTab({
     const deductionMap = new Map(creditDeductions.map(d => [d.id, d]))
 
     const groupedTransactions = groupCreditTransactions(creditTransactions)
+    const dealerGroupedTransactions = groupedTransactions.filter(tx => matchDealer(tx.dealer))
+    const availableLotteryTypes = getAvailableLotteryFilterTypes(dealerGroupedTransactions, deductionMap)
+    const effectiveLotteryTypeFilter = availableLotteryTypes.some(t => t.type === lotteryTypeFilter)
+        ? lotteryTypeFilter
+        : 'all'
 
-    const filteredTransactions = groupedTransactions.filter(tx => {
-        if (!matchDealer(tx.dealer)) return false
+    const filteredTransactions = dealerGroupedTransactions.filter(tx => {
         if (txTypeFilter === 'topup') return !tx.isRoundGroup && tx.transaction_type === 'topup'
-        if (txTypeFilter === 'deduction') return tx.isRoundGroup || tx.transaction_type === 'deduction'
-        if (txTypeFilter === 'debt_recovery') return !tx.isRoundGroup && tx.transaction_type === 'debt_recovery'
+        if (txTypeFilter === 'deduction') {
+            if (!tx.isRoundGroup && tx.transaction_type !== 'deduction') return false
+        } else if (txTypeFilter === 'debt_recovery') {
+            return !tx.isRoundGroup && tx.transaction_type === 'debt_recovery'
+        }
+        if (effectiveLotteryTypeFilter !== 'all') {
+            const isDeduct = tx.isRoundGroup || tx.transaction_type === 'deduction'
+            if (!isDeduct) return false
+            return getTransactionLotteryType(tx, deductionMap) === effectiveLotteryTypeFilter
+        }
         return true
     })
 
@@ -455,22 +474,51 @@ export default function FinanceTab({
                         </div>
 
                         {ledgerView === 'transactions' && (
-                            <div className="filter-buttons">
-                                {[
-                                    { value: 'all', label: 'ทุกประเภท' },
-                                    { value: 'topup', label: 'เติมเครดิต' },
-                                    { value: 'deduction', label: 'หัก/ค่าธรรมเนียม' },
-                                    { value: 'debt_recovery', label: 'หักหนี้ค้าง' }
-                                ].map(t => (
-                                    <button
-                                        key={t.value}
-                                        type="button"
-                                        className={`filter-btn ${txTypeFilter === t.value ? 'active' : ''}`}
-                                        onClick={() => { setTxTypeFilter(t.value); setVisibleLimit(25) }}
-                                    >
-                                        {t.label}
-                                    </button>
-                                ))}
+                            <div className="sa-ledger-filters">
+                                <div className="filter-buttons">
+                                    {[
+                                        { value: 'all', label: 'ทุกประเภท' },
+                                        { value: 'topup', label: 'เติมเครดิต' },
+                                        { value: 'deduction', label: 'หัก/ค่าธรรมเนียม' },
+                                        { value: 'debt_recovery', label: 'หักหนี้ค้าง' }
+                                    ].map(t => (
+                                        <button
+                                            key={t.value}
+                                            type="button"
+                                            className={`filter-btn ${txTypeFilter === t.value ? 'active' : ''}`}
+                                            onClick={() => {
+                                                setTxTypeFilter(t.value)
+                                                if (t.value === 'topup' || t.value === 'debt_recovery') {
+                                                    setLotteryTypeFilter('all')
+                                                }
+                                                setVisibleLimit(25)
+                                            }}
+                                        >
+                                            {t.label}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                {availableLotteryTypes.length > 0 && (txTypeFilter === 'all' || txTypeFilter === 'deduction') && (
+                                    <div className="sa-select-wrap">
+                                        <FiFilter />
+                                        <select
+                                            value={effectiveLotteryTypeFilter}
+                                            onChange={(e) => {
+                                                setLotteryTypeFilter(e.target.value)
+                                                setVisibleLimit(25)
+                                            }}
+                                            aria-label="กรองตามประเภทหวย"
+                                        >
+                                            <option value="all">ทุกประเภทหวย</option>
+                                            {availableLotteryTypes.map(item => (
+                                                <option key={item.type} value={item.type}>
+                                                    {item.label} ({item.count})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -505,8 +553,7 @@ export default function FinanceTab({
                                     <tbody>
                                         {filteredTransactions.slice(0, visibleLimit).map(trans => {
                                             const fallbackDed = !trans.isRoundGroup ? deductionMap.get(trans.id) : null
-                                            const roundObj = trans.round || fallbackDed?.round || null
-                                            const roundTypeKey = roundObj?.lottery_type || trans.metadata?.lottery_type || null
+                                            const roundTypeKey = getTransactionLotteryType(trans, deductionMap)
                                             const roundType = roundTypeKey ? getLotteryTypeLabel(roundTypeKey) : null
                                             const isDeduct = trans.isRoundGroup || trans.transaction_type === 'deduction'
                                             const descText = isDeduct
