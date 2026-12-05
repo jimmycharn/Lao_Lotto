@@ -3004,5 +3004,52 @@ html.theme-light .sa-reclaim-label {
     color: rgba(0, 0, 0, 0.6) !important;
 }
 
+.sa-services-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.sa-service-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.sa-service-pill.ok {
+    background: rgba(56, 239, 125, 0.14);
+    border: 1px solid rgba(56, 239, 125, 0.3);
+    color: var(--color-success, #38ef7d);
+}
+
+.sa-service-pill.critical {
+    background: rgba(245, 87, 108, 0.18);
+    border: 1px solid rgba(245, 87, 108, 0.4);
+    color: var(--color-danger, #f5576c);
+}
+
+.sa-service-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+[data-theme="light"] .sa-service-pill.ok,
+html.theme-light .sa-service-pill.ok {
+    color: #047857 !important;
+}
+
+[data-theme="light"] .sa-service-pill.critical,
+html.theme-light .sa-service-pill.critical {
+    color: #be123c !important;
+}
+
 
 

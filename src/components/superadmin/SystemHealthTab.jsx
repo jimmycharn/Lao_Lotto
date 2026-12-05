@@ -14,7 +14,12 @@ import {
     FiTrash2,
     FiBarChart2,
     FiArrowRight,
-    FiCpu
+    FiCpu,
+    FiCloud,
+    FiUsers,
+    FiGlobe,
+    FiServer,
+    FiExternalLink
 } from 'react-icons/fi'
 import {
     SUPABASE_TIER_PRESETS,
@@ -25,6 +30,7 @@ import {
     getHealthLevel,
     getCacheHealthLevel,
     evaluateSystemHealthAlerts,
+    evaluatePlatformUsageAlerts,
     calculateGrowthForecast,
     estimateReclaimableDbBytes,
     buildActionableRecommendations
@@ -37,6 +43,9 @@ export default function SystemHealthTab({
     healthData,
     loading,
     error,
+    platformData,
+    loadingPlatform,
+    platformError,
     onRefresh,
     settings,
     onSaveQuotas,
@@ -46,28 +55,41 @@ export default function SystemHealthTab({
     const [showQuotaEditor, setShowQuotaEditor] = useState(false)
     const [dbLimitInput, setDbLimitInput] = useState(String(limits.dbLimitMb))
     const [storageLimitInput, setStorageLimitInput] = useState(String(limits.storageLimitMb))
+    const [egressLimitInput, setEgressLimitInput] = useState(String(limits.egressLimitGb))
+    const [funcLimitInput, setFuncLimitInput] = useState(String(limits.funcInvocationsLimit))
+    const [mauLimitInput, setMauLimitInput] = useState(String(limits.mauLimit))
     const [savingQuotas, setSavingQuotas] = useState(false)
     const [trendMetric, setTrendMetric] = useState('db_size_bytes') // 'db_size_bytes' | 'storage_size_bytes' | 'submissions_count'
 
     useEffect(() => {
         setDbLimitInput(String(limits.dbLimitMb))
         setStorageLimitInput(String(limits.storageLimitMb))
-    }, [limits.dbLimitMb, limits.storageLimitMb])
+        setEgressLimitInput(String(limits.egressLimitGb))
+        setFuncLimitInput(String(limits.funcInvocationsLimit))
+        setMauLimitInput(String(limits.mauLimit))
+    }, [limits.dbLimitMb, limits.storageLimitMb, limits.egressLimitGb, limits.funcInvocationsLimit, limits.mauLimit])
 
     const handleSaveQuotaSubmit = async (e) => {
         e.preventDefault()
-        const nextDb = Math.max(10, Math.round(Number(dbLimitInput) || limits.dbLimitMb))
-        const nextStorage = Math.max(10, Math.round(Number(storageLimitInput) || limits.storageLimitMb))
         setSavingQuotas(true)
         try {
-            await onSaveQuotas(nextDb, nextStorage)
+            await onSaveQuotas({
+                dbLimitMb: Math.max(10, Math.round(Number(dbLimitInput) || limits.dbLimitMb)),
+                storageLimitMb: Math.max(10, Math.round(Number(storageLimitInput) || limits.storageLimitMb)),
+                egressLimitGb: Math.max(1, Math.round(Number(egressLimitInput) || limits.egressLimitGb)),
+                funcInvocationsLimit: Math.max(1000, Math.round(Number(funcLimitInput) || limits.funcInvocationsLimit)),
+                mauLimit: Math.max(100, Math.round(Number(mauLimitInput) || limits.mauLimit))
+            })
             setShowQuotaEditor(false)
         } finally {
             setSavingQuotas(false)
         }
     }
 
-    const alerts = evaluateSystemHealthAlerts(healthData, limits)
+    const alerts = [
+        ...evaluateSystemHealthAlerts(healthData, limits),
+        ...evaluatePlatformUsageAlerts(platformData, limits)
+    ]
     const criticalAlerts = alerts.filter(a => a.severity === 'critical')
     const recommendations = buildActionableRecommendations(healthData, limits)
 
@@ -150,9 +172,9 @@ export default function SystemHealthTab({
                         type="button"
                         className="btn btn-sm btn-primary"
                         onClick={onRefresh}
-                        disabled={loading}
+                        disabled={loading || loadingPlatform}
                     >
-                        <FiRefreshCw className={loading ? 'spin' : ''} /> {loading ? 'กำลังโหลด...' : 'ตรวจสอบใหม่'}
+                        <FiRefreshCw className={loading || loadingPlatform ? 'spin' : ''} /> {loading || loadingPlatform ? 'กำลังโหลด...' : 'ตรวจสอบใหม่'}
                     </button>
                 </div>
             </div>
@@ -173,6 +195,9 @@ export default function SystemHealthTab({
                                     onClick={() => {
                                         setDbLimitInput(String(preset.dbLimitMb))
                                         setStorageLimitInput(String(preset.storageLimitMb))
+                                        setEgressLimitInput(String(preset.egressLimitGb))
+                                        setFuncLimitInput(String(preset.funcInvocationsLimit))
+                                        setMauLimitInput(String(preset.mauLimit))
                                     }}
                                 >
                                     {preset.label}
@@ -203,6 +228,42 @@ export default function SystemHealthTab({
                                     onChange={(e) => setStorageLimitInput(e.target.value)}
                                 />
                                 <small className="text-muted">= {formatBytes((Number(storageLimitInput) || 0) * MB_IN_BYTES)}</small>
+                            </div>
+                            <div className="sa-quota-field">
+                                <label htmlFor="sa-egress-limit">โควตา Egress (GB/เดือน)</label>
+                                <input
+                                    id="sa-egress-limit"
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    value={egressLimitInput}
+                                    onChange={(e) => setEgressLimitInput(e.target.value)}
+                                />
+                                <small className="text-muted">Free: 5 GB • Pro: 250 GB</small>
+                            </div>
+                            <div className="sa-quota-field">
+                                <label htmlFor="sa-func-limit">Edge Function (ครั้ง/เดือน)</label>
+                                <input
+                                    id="sa-func-limit"
+                                    type="number"
+                                    min="1000"
+                                    step="1000"
+                                    value={funcLimitInput}
+                                    onChange={(e) => setFuncLimitInput(e.target.value)}
+                                />
+                                <small className="text-muted">Free: 500,000 • Pro: 2,000,000</small>
+                            </div>
+                            <div className="sa-quota-field">
+                                <label htmlFor="sa-mau-limit">โควตา MAU (คน/เดือน)</label>
+                                <input
+                                    id="sa-mau-limit"
+                                    type="number"
+                                    min="100"
+                                    step="100"
+                                    value={mauLimitInput}
+                                    onChange={(e) => setMauLimitInput(e.target.value)}
+                                />
+                                <small className="text-muted">Free: 50,000 • Pro: 100,000</small>
                             </div>
                             <div className="sa-quota-actions">
                                 <button type="submit" className="btn btn-sm btn-primary" disabled={savingQuotas}>
@@ -726,12 +787,214 @@ export default function SystemHealthTab({
                         </div>
                     )}
 
-                    {/* Phase 2 Note */}
-                    <div className="sa-health-phase2-note">
-                        <FiInfo />
-                        <span>
-                            เฟส 1 แสดงข้อมูลจากฐานข้อมูล Postgres และ Storage โดยตรง — ค่า Egress, MAU และจำนวนเรียก Edge Function จะรองรับในเฟส 2 (ผ่าน Supabase Management API)
-                        </span>
+                    {/* Phase 2: Supabase Platform & Management API Usage */}
+                    <div className="card">
+                        <div className="card-header sa-card-header-wrap">
+                            <h3><FiCloud /> สถานะแพลตฟอร์ม & โควตา Supabase (เฟส 2)</h3>
+                            {platformData?.dashboard_usage_url && (
+                                <a
+                                    href={platformData.dashboard_usage_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="btn btn-sm btn-secondary"
+                                >
+                                    เปิดหน้า Billing จริง <FiExternalLink />
+                                </a>
+                            )}
+                        </div>
+                        <div className="card-body sa-section-stack">
+                            {loadingPlatform && !platformData && (
+                                <div className="text-muted" style={{ fontSize: '0.85rem' }}>
+                                    กำลังดึงข้อมูลจาก Supabase Management API...
+                                </div>
+                            )}
+
+                            {platformError && (
+                                <div className="sa-health-alert-item info">
+                                    <FiInfo />
+                                    <div>
+                                        <strong>ยังไม่ได้ Deploy Edge Function เฟส 2 (`superadmin-platform-usage`)</strong>
+                                        <p>
+                                            รัน <code>npm.cmd run deploy:platform-usage</code> และตั้ง Secret{' '}
+                                            <code>npx.cmd supabase secrets set SUPABASE_ACCESS_TOKEN=sbp_...</code> ใน Terminal แล้วกดตรวจสอบใหม่
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {platformData && !platformData.configured && (
+                                <div className="sa-health-alert-item warning">
+                                    <FiAlertTriangle />
+                                    <div>
+                                        <strong>ยังไม่ได้ตั้งค่า SUPABASE_ACCESS_TOKEN</strong>
+                                        <p>
+                                            สร้าง Personal Access Token (<code>sbp_...</code>) จาก Supabase Account → Access Tokens แล้วรัน{' '}
+                                            <code>npx.cmd supabase secrets set SUPABASE_ACCESS_TOKEN=sbp_...</code> เพื่อเปิดใช้งานข้อมูล API, Egress และสถานะ Service
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {platformData?.configured && platformData?.token_valid === false && (
+                                <div className="sa-health-alert-item critical">
+                                    <FiAlertTriangle />
+                                    <div>
+                                        <strong>SUPABASE_ACCESS_TOKEN ไม่ถูกต้องหรือหมดอายุ</strong>
+                                        <p>กรุณาสร้าง Token ใหม่และอัปเดต Secret <code>SUPABASE_ACCESS_TOKEN</code> บน Supabase</p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Live Service Status Strip */}
+                            {Array.isArray(platformData?.services) && platformData.services.length > 0 && (
+                                <div className="sa-services-strip">
+                                    {platformData.services.map(svc => (
+                                        <span
+                                            key={svc.name}
+                                            className={`sa-service-pill ${svc.healthy ? 'ok' : 'critical'}`}
+                                            title={svc.status}
+                                        >
+                                            <span className="sa-service-dot" />
+                                            {svc.name.toUpperCase()}
+                                        </span>
+                                    ))}
+                                    {platformData.project?.region && (
+                                        <span className="sa-health-quota-pill">
+                                            Region: {platformData.project.region}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Platform Metric Cards */}
+                            {platformData && (
+                                <div className="sa-health-grid">
+                                    {/* MAU */}
+                                    {(() => {
+                                        const mauVal = Number(platformData.billing?.mau_billing ?? platformData.mau?.mau_this_month ?? 0)
+                                        const mauLim = Number(platformData.billing?.mau_limit || limits.mauLimit)
+                                        const mauPct = mauLim > 0 ? Math.round((mauVal / mauLim) * 1000) / 10 : 0
+                                        const mauLvl = getHealthLevel(mauPct)
+                                        return (
+                                            <div className={`card sa-health-card level-${mauLvl}`}>
+                                                <div className="sa-health-card-head">
+                                                    <span className="sa-health-card-title"><FiUsers /> MAU (เดือนนี้)</span>
+                                                    <span className={`sa-health-badge ${mauLvl}`}>{mauPct}%</span>
+                                                </div>
+                                                <div className="sa-health-card-value">{mauVal.toLocaleString('th-TH')}</div>
+                                                <div className="sa-health-card-sub">
+                                                    โควตา {mauLim.toLocaleString('th-TH')} คน • ผู้ใช้ทั้งหมด {(platformData.mau?.total_users || 0).toLocaleString('th-TH')}
+                                                </div>
+                                                <div className="sa-health-bar">
+                                                    <div className={`sa-health-fill ${mauLvl}`} style={{ width: `${Math.min(100, mauPct)}%` }} />
+                                                </div>
+                                                <div className="sa-health-card-foot">
+                                                    Active 30 วันล่าสุด {(platformData.mau?.active_last_30d || 0).toLocaleString('th-TH')} คน
+                                                </div>
+                                            </div>
+                                        )
+                                    })()}
+
+                                    {/* Egress */}
+                                    {(() => {
+                                        const egressVal = platformData.billing?.egress_gb
+                                        const egressLim = Number(platformData.billing?.egress_limit_gb || limits.egressLimitGb)
+                                        const hasEgress = egressVal !== undefined && egressVal !== null
+                                        const egressPct = hasEgress && egressLim > 0 ? Math.round((Number(egressVal) / egressLim) * 1000) / 10 : 0
+                                        const egressLvl = hasEgress ? getHealthLevel(egressPct) : 'ok'
+                                        return (
+                                            <div className={`card sa-health-card level-${egressLvl}`}>
+                                                <div className="sa-health-card-head">
+                                                    <span className="sa-health-card-title"><FiGlobe /> Egress (รอบบิลนี้)</span>
+                                                    <span className={`sa-health-badge ${egressLvl}`}>
+                                                        {hasEgress ? `${egressPct}%` : 'ดูที่ Billing'}
+                                                    </span>
+                                                </div>
+                                                <div className="sa-health-card-value">
+                                                    {hasEgress ? `${Number(egressVal).toFixed(2)} GB` : '-'}
+                                                </div>
+                                                <div className="sa-health-card-sub">
+                                                    {hasEgress
+                                                        ? `โควตา ${egressLim} GB • เหลือ ${Math.max(0, egressLim - Number(egressVal)).toFixed(2)} GB`
+                                                        : `โควตาตั้งไว้ ${egressLim} GB/เดือน`}
+                                                </div>
+                                                <div className="sa-health-bar">
+                                                    <div className={`sa-health-fill ${egressLvl}`} style={{ width: `${Math.min(100, egressPct)}%` }} />
+                                                </div>
+                                                <div className="sa-health-card-foot">
+                                                    {hasEgress
+                                                        ? 'ข้อมูลจาก Supabase Billing Usage API'
+                                                        : 'API ไม่ส่งยอด Egress ใน Token นี้ — กด "เปิดหน้า Billing จริง" ด้านบน'}
+                                                </div>
+                                            </div>
+                                        )
+                                    })()}
+
+                                    {/* API Requests (7d) */}
+                                    {platformData.api_counts_7d && (
+                                        <div className="card sa-health-card level-ok">
+                                            <div className="sa-health-card-head">
+                                                <span className="sa-health-card-title"><FiServer /> API Requests (7 วัน)</span>
+                                                <span className="sa-health-badge ok">
+                                                    {platformData.api_counts_7d.available ? 'ออนไลน์' : 'N/A'}
+                                                </span>
+                                            </div>
+                                            <div className="sa-health-card-value">
+                                                {platformData.api_counts_7d.available
+                                                    ? Number(platformData.api_counts_7d.total_requests || 0).toLocaleString('th-TH')
+                                                    : '-'}
+                                            </div>
+                                            <div className="sa-health-card-sub">
+                                                REST {Number(platformData.api_counts_7d.rest_requests || 0).toLocaleString('th-TH')}
+                                                {' • '}Auth {Number(platformData.api_counts_7d.auth_requests || 0).toLocaleString('th-TH')}
+                                            </div>
+                                            <div className="sa-health-card-foot">
+                                                Realtime {Number(platformData.api_counts_7d.realtime_requests || 0).toLocaleString('th-TH')}
+                                                {' • '}Storage {Number(platformData.api_counts_7d.storage_requests || 0).toLocaleString('th-TH')}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Edge Functions */}
+                                    {(() => {
+                                        const fnList = Array.isArray(platformData.edge_functions) ? platformData.edge_functions : []
+                                        const invVal = platformData.billing?.func_invocations
+                                        const invLim = Number(platformData.billing?.func_invocations_limit || limits.funcInvocationsLimit)
+                                        const hasInv = invVal !== undefined && invVal !== null
+                                        const invPct = hasInv && invLim > 0 ? Math.round((Number(invVal) / invLim) * 1000) / 10 : 0
+                                        const invLvl = hasInv ? getHealthLevel(invPct) : 'ok'
+                                        return (
+                                            <div className={`card sa-health-card level-${invLvl}`}>
+                                                <div className="sa-health-card-head">
+                                                    <span className="sa-health-card-title"><FiCpu /> Edge Functions</span>
+                                                    <span className={`sa-health-badge ${invLvl}`}>
+                                                        {hasInv ? `${invPct}%` : `${fnList.length} ฟังก์ชัน`}
+                                                    </span>
+                                                </div>
+                                                <div className="sa-health-card-value">
+                                                    {hasInv ? Number(invVal).toLocaleString('th-TH') : `${fnList.length} ตัว`}
+                                                </div>
+                                                <div className="sa-health-card-sub">
+                                                    {hasInv
+                                                        ? `โควตา ${invLim.toLocaleString('th-TH')} ครั้ง/เดือน`
+                                                        : fnList.map(f => f.slug).join(', ') || 'ยังไม่มีข้อมูลฟังก์ชัน'}
+                                                </div>
+                                                {hasInv && (
+                                                    <div className="sa-health-bar">
+                                                        <div className={`sa-health-fill ${invLvl}`} style={{ width: `${Math.min(100, invPct)}%` }} />
+                                                    </div>
+                                                )}
+                                                <div className="sa-health-card-foot">
+                                                    {fnList.length > 0
+                                                        ? fnList.map(f => `${f.slug} (v${f.version}${f.verify_jwt ? '' : ', no-jwt'})`).join(' • ')
+                                                        : 'ตั้ง SUPABASE_ACCESS_TOKEN เพื่อดูรายการ Edge Functions'}
+                                                </div>
+                                            </div>
+                                        )
+                                    })()}
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </>
             )}

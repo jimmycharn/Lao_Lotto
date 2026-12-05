@@ -19,7 +19,7 @@ import {
 } from 'react-icons/fi'
 import { LOTTERY_TYPES } from '../constants/lotteryTypes'
 import { confirmDialog } from '../utils/confirmDialog'
-import { parseSupabaseLimits, evaluateSystemHealthAlerts } from '../utils/systemHealthHelper'
+import { parseSupabaseLimits, evaluateSystemHealthAlerts, evaluatePlatformUsageAlerts } from '../utils/systemHealthHelper'
 import OverviewTab from '../components/superadmin/OverviewTab'
 import DealersTab from '../components/superadmin/DealersTab'
 import MembersTab from '../components/superadmin/MembersTab'
@@ -65,7 +65,10 @@ const APP_SETTINGS_KEYS = [
     'openrouter_api_key',
     'openrouter_model',
     'supabase_db_limit_mb',
-    'supabase_storage_limit_mb'
+    'supabase_storage_limit_mb',
+    'supabase_egress_limit_gb',
+    'supabase_func_invocations_limit',
+    'supabase_mau_limit'
 ]
 
 export default function SuperAdmin() {
@@ -127,6 +130,9 @@ export default function SuperAdmin() {
     const [systemHealth, setSystemHealth] = useState(null)
     const [loadingSystemHealth, setLoadingSystemHealth] = useState(false)
     const [systemHealthError, setSystemHealthError] = useState(null)
+    const [platformUsage, setPlatformUsage] = useState(null)
+    const [loadingPlatformUsage, setLoadingPlatformUsage] = useState(false)
+    const [platformUsageError, setPlatformUsageError] = useState(null)
 
     // AI Crawler / Manual Result UI States
     const [testingCrawler, setTestingCrawler] = useState(false)
@@ -307,6 +313,7 @@ export default function SuperAdmin() {
                 fetchBillingRecords(),
                 fetchAICrawlerData(),
                 fetchSystemHealth(),
+                fetchPlatformUsage(),
                 ...(usersFetchedOnce ? [fetchAllUsers()] : [])
             ])
         } catch (error) {
@@ -334,12 +341,48 @@ export default function SuperAdmin() {
         }
     }
 
-    const handleSaveSupabaseQuotas = async (dbLimitMb, storageLimitMb) => {
+    const fetchPlatformUsage = async () => {
+        setLoadingPlatformUsage(true)
+        try {
+            const { data, error } = await supabase.functions.invoke('superadmin-platform-usage', {
+                method: 'POST'
+            })
+            if (error) {
+                setPlatformUsageError(error.message || 'ไม่สามารถเชื่อมต่อ Edge Function superadmin-platform-usage ได้')
+                return
+            }
+            if (data?.error) {
+                setPlatformUsageError(data.error)
+                return
+            }
+            setPlatformUsage(data)
+            setPlatformUsageError(null)
+        } catch (err) {
+            setPlatformUsageError(err?.message || 'ไม่สามารถดึงข้อมูลแพลตฟอร์มได้')
+        } finally {
+            setLoadingPlatformUsage(false)
+        }
+    }
+
+    const handleRefreshAllHealth = async () => {
+        await Promise.all([fetchSystemHealth(), fetchPlatformUsage()])
+    }
+
+    const handleSaveSupabaseQuotas = async ({
+        dbLimitMb,
+        storageLimitMb,
+        egressLimitGb,
+        funcInvocationsLimit,
+        mauLimit
+    }) => {
         try {
             const { error } = await supabase.from('app_settings').upsert(
                 [
                     { key: 'supabase_db_limit_mb', value: String(dbLimitMb) },
-                    { key: 'supabase_storage_limit_mb', value: String(storageLimitMb) }
+                    { key: 'supabase_storage_limit_mb', value: String(storageLimitMb) },
+                    { key: 'supabase_egress_limit_gb', value: String(egressLimitGb) },
+                    { key: 'supabase_func_invocations_limit', value: String(funcInvocationsLimit) },
+                    { key: 'supabase_mau_limit', value: String(mauLimit) }
                 ],
                 { onConflict: 'key' }
             )
@@ -1911,7 +1954,11 @@ export default function SuperAdmin() {
     }
 
     const pendingTopupCount = topupRequests.filter(r => r.status === 'pending').length
-    const systemHealthAlerts = evaluateSystemHealthAlerts(systemHealth, parseSupabaseLimits(settings))
+    const parsedSupabaseLimits = parseSupabaseLimits(settings)
+    const systemHealthAlerts = [
+        ...evaluateSystemHealthAlerts(systemHealth, parsedSupabaseLimits),
+        ...evaluatePlatformUsageAlerts(platformUsage, parsedSupabaseLimits)
+    ]
     const criticalHealthAlerts = systemHealthAlerts.filter(a => a.severity === 'critical')
     const navItems = [
         { id: 'overview', label: 'ภาพรวม', title: 'ภาพรวมระบบ', icon: <FiHome /> },
@@ -2207,7 +2254,10 @@ export default function SuperAdmin() {
                                     healthData={systemHealth}
                                     loading={loadingSystemHealth}
                                     error={systemHealthError}
-                                    onRefresh={fetchSystemHealth}
+                                    platformData={platformUsage}
+                                    loadingPlatform={loadingPlatformUsage}
+                                    platformError={platformUsageError}
+                                    onRefresh={handleRefreshAllHealth}
                                     settings={settings}
                                     onSaveQuotas={handleSaveSupabaseQuotas}
                                     onNavigate={handleNavigate}

@@ -1,11 +1,30 @@
 export const DEFAULT_SUPABASE_LIMITS = {
     dbLimitMb: 500,
-    storageLimitMb: 1024
+    storageLimitMb: 1024,
+    egressLimitGb: 5,
+    funcInvocationsLimit: 500000,
+    mauLimit: 50000
 }
 
 export const SUPABASE_TIER_PRESETS = [
-    { id: 'free', label: 'Free (DB 500 MB / Storage 1 GB)', dbLimitMb: 500, storageLimitMb: 1024 },
-    { id: 'pro', label: 'Pro (DB 8 GB / Storage 100 GB)', dbLimitMb: 8192, storageLimitMb: 102400 }
+    {
+        id: 'free',
+        label: 'Free (DB 500 MB / Storage 1 GB / Egress 5 GB)',
+        dbLimitMb: 500,
+        storageLimitMb: 1024,
+        egressLimitGb: 5,
+        funcInvocationsLimit: 500000,
+        mauLimit: 50000
+    },
+    {
+        id: 'pro',
+        label: 'Pro (DB 8 GB / Storage 100 GB / Egress 250 GB)',
+        dbLimitMb: 8192,
+        storageLimitMb: 102400,
+        egressLimitGb: 250,
+        funcInvocationsLimit: 2000000,
+        mauLimit: 100000
+    }
 ]
 
 const MB_IN_BYTES = 1024 * 1024
@@ -13,9 +32,15 @@ const MB_IN_BYTES = 1024 * 1024
 export function parseSupabaseLimits(settings = {}) {
     const dbRaw = Number(settings?.supabase_db_limit_mb)
     const storageRaw = Number(settings?.supabase_storage_limit_mb)
+    const egressRaw = Number(settings?.supabase_egress_limit_gb)
+    const funcRaw = Number(settings?.supabase_func_invocations_limit)
+    const mauRaw = Number(settings?.supabase_mau_limit)
     return {
         dbLimitMb: Number.isFinite(dbRaw) && dbRaw > 0 ? dbRaw : DEFAULT_SUPABASE_LIMITS.dbLimitMb,
-        storageLimitMb: Number.isFinite(storageRaw) && storageRaw > 0 ? storageRaw : DEFAULT_SUPABASE_LIMITS.storageLimitMb
+        storageLimitMb: Number.isFinite(storageRaw) && storageRaw > 0 ? storageRaw : DEFAULT_SUPABASE_LIMITS.storageLimitMb,
+        egressLimitGb: Number.isFinite(egressRaw) && egressRaw > 0 ? egressRaw : DEFAULT_SUPABASE_LIMITS.egressLimitGb,
+        funcInvocationsLimit: Number.isFinite(funcRaw) && funcRaw > 0 ? funcRaw : DEFAULT_SUPABASE_LIMITS.funcInvocationsLimit,
+        mauLimit: Number.isFinite(mauRaw) && mauRaw > 0 ? mauRaw : DEFAULT_SUPABASE_LIMITS.mauLimit
     }
 }
 
@@ -274,5 +299,69 @@ export function buildActionableRecommendations(healthData, limits = DEFAULT_SUPA
     }
 
     return recs
+}
+
+export function evaluatePlatformUsageAlerts(platformData, limits = DEFAULT_SUPABASE_LIMITS) {
+    if (!platformData) return []
+    const alerts = []
+
+    const unhealthyServices = Array.isArray(platformData.services)
+        ? platformData.services.filter(s => s && s.healthy === false)
+        : []
+    if (unhealthyServices.length > 0) {
+        alerts.push({
+            id: 'platform_services',
+            severity: 'critical',
+            title: `บริการ Supabase ผิดปกติ (${unhealthyServices.length} รายการ)`,
+            detail: `Service ที่ไม่ปกติ: ${unhealthyServices.map(s => `${s.name} (${s.status})`).join(', ')}`
+        })
+    }
+
+    const mauCount = Number(platformData.billing?.mau_billing ?? platformData.mau?.mau_this_month ?? 0)
+    const mauLimit = Number(platformData.billing?.mau_limit || limits.mauLimit || DEFAULT_SUPABASE_LIMITS.mauLimit)
+    if (mauLimit > 0 && mauCount > 0) {
+        const mauPct = Math.round((mauCount / mauLimit) * 1000) / 10
+        const mauLevel = getHealthLevel(mauPct)
+        if (mauLevel !== 'ok') {
+            alerts.push({
+                id: 'platform_mau',
+                severity: mauLevel,
+                title: mauLevel === 'critical' ? 'MAU ใกล้เต็มโควตาวิกฤติ' : 'MAU สูงกว่า 70%',
+                detail: `ผู้ใช้งานรายเดือน ${mauCount.toLocaleString('th-TH')} / ${mauLimit.toLocaleString('th-TH')} (${mauPct}%)`
+            })
+        }
+    }
+
+    const egressGb = platformData.billing?.egress_gb
+    const egressLimitGb = Number(platformData.billing?.egress_limit_gb || limits.egressLimitGb || DEFAULT_SUPABASE_LIMITS.egressLimitGb)
+    if (egressGb !== undefined && egressGb !== null && egressLimitGb > 0) {
+        const egressPct = Math.round((Number(egressGb) / egressLimitGb) * 1000) / 10
+        const egressLevel = getHealthLevel(egressPct)
+        if (egressLevel !== 'ok') {
+            alerts.push({
+                id: 'platform_egress',
+                severity: egressLevel,
+                title: egressLevel === 'critical' ? 'Egress ใกล้เต็มโควตาวิกฤติ' : 'Egress สูงกว่า 70%',
+                detail: `ส่งข้อมูลออก ${Number(egressGb).toFixed(2)} GB / ${egressLimitGb} GB (${egressPct}%)`
+            })
+        }
+    }
+
+    const funcInv = platformData.billing?.func_invocations
+    const funcLimit = Number(platformData.billing?.func_invocations_limit || limits.funcInvocationsLimit || DEFAULT_SUPABASE_LIMITS.funcInvocationsLimit)
+    if (funcInv !== undefined && funcInv !== null && funcLimit > 0) {
+        const funcPct = Math.round((Number(funcInv) / funcLimit) * 1000) / 10
+        const funcLevel = getHealthLevel(funcPct)
+        if (funcLevel !== 'ok') {
+            alerts.push({
+                id: 'platform_func_invocations',
+                severity: funcLevel,
+                title: funcLevel === 'critical' ? 'Edge Function Invocations ใกล้เต็มวิกฤติ' : 'Edge Function Invocations สูงกว่า 70%',
+                detail: `เรียกใช้งานแล้ว ${Number(funcInv).toLocaleString('th-TH')} / ${funcLimit.toLocaleString('th-TH')} ครั้ง (${funcPct}%)`
+            })
+        }
+    }
+
+    return alerts
 }
 

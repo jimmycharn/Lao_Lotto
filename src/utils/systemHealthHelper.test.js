@@ -9,7 +9,8 @@ import {
     evaluateSystemHealthAlerts,
     calculateGrowthForecast,
     estimateReclaimableDbBytes,
-    buildActionableRecommendations
+    buildActionableRecommendations,
+    evaluatePlatformUsageAlerts
 } from './systemHealthHelper'
 
 describe('systemHealthHelper', () => {
@@ -37,10 +38,25 @@ describe('systemHealthHelper', () => {
     })
 
     it('falls back to default Free tier limits when settings are invalid or empty', () => {
-        expect(parseSupabaseLimits({})).toEqual({ dbLimitMb: 500, storageLimitMb: 1024 })
-        expect(parseSupabaseLimits({ supabase_db_limit_mb: '8192', supabase_storage_limit_mb: '102400' })).toEqual({
+        expect(parseSupabaseLimits({})).toEqual({
+            dbLimitMb: 500,
+            storageLimitMb: 1024,
+            egressLimitGb: 5,
+            funcInvocationsLimit: 500000,
+            mauLimit: 50000
+        })
+        expect(parseSupabaseLimits({
+            supabase_db_limit_mb: '8192',
+            supabase_storage_limit_mb: '102400',
+            supabase_egress_limit_gb: '250',
+            supabase_func_invocations_limit: '2000000',
+            supabase_mau_limit: '100000'
+        })).toEqual({
             dbLimitMb: 8192,
-            storageLimitMb: 102400
+            storageLimitMb: 102400,
+            egressLimitGb: 250,
+            funcInvocationsLimit: 2000000,
+            mauLimit: 100000
         })
     })
 
@@ -146,6 +162,31 @@ describe('systemHealthHelper', () => {
             'cleanup_old_storage',
             'db_forecast_upgrade',
             'seq_scan_index'
+        ])
+    })
+
+    it('evaluates Phase 2 platform alerts for unhealthy services, egress, invocations, and MAU', () => {
+        const platform = {
+            services: [
+                { name: 'db', status: 'ACTIVE_HEALTHY', healthy: true },
+                { name: 'realtime', status: 'UNHEALTHY', healthy: false }
+            ],
+            mau: { mau_this_month: 38000 },
+            billing: {
+                egress_gb: 4.5,
+                func_invocations: 440000
+            }
+        }
+        const alerts = evaluatePlatformUsageAlerts(platform, {
+            egressLimitGb: 5,
+            funcInvocationsLimit: 500000,
+            mauLimit: 50000
+        })
+        expect(alerts.map(a => `${a.id}:${a.severity}`)).toEqual([
+            'platform_services:critical',
+            'platform_mau:warning',
+            'platform_egress:critical',
+            'platform_func_invocations:critical'
         ])
     })
 })

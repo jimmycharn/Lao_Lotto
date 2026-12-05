@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "deploy:line-bot": "supabase functions deploy line-bot --no-verify-jwt"
+    "deploy:line-bot": "supabase functions deploy line-bot --no-verify-jwt",
+    "deploy:platform-usage": "supabase functions deploy superadmin-platform-usage --no-verify-jwt"
   },
   "dependencies": {
     "@fontsource/sarabun": "^5.2.8",
