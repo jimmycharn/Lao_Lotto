@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest'
-import { checkBetWin } from './scenarioCalculator.js'
 import { checkBetWin, buildBetItems, runScenarioAnalysis } from './scenarioCalculator.js'
 
 describe('checkBetWin - 3_tod and 3_tod_single', () => {
@@ -78,6 +77,7 @@ describe('scenarioCalculator - layoff budget and row filtering', () => {
         })
 
         expect(res.recommendations.length).toBeGreaterThan(0)
+        expect(res.recommendations[0].reason).toMatch(/^ลดความเสี่ยง \d+ กรณี • ลดจ่ายสูงสุด ฿[\d,]+$/)
         expect(res.post_transfer.scenarios_over_budget).toBe(0)
         expect(res.post_transfer.worst_case_net).toBeGreaterThanOrEqual(-budget)
     })

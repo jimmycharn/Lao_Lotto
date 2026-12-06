@@ -996,28 +996,45 @@ export function greedyRecommendations(scenarios, betItems, budget, setPrice = 12
         totalTransferredOut += transferAmount
 
         // Merge into recommendations
+        const entriesForKey = payoutIndex[bestKey] || []
+        const overBudgetCount = entriesForKey.filter(e => payouts[e.si] > payoutThreshold).length
+        let maxPPU = bestPPU
+        for (const e of entriesForKey) {
+            if (e.ppu > maxPPU) maxPPU = e.ppu
+        }
+
         if (recMap[bestKey]) {
             recMap[bestKey].transfer_amount += transferAmount
             recMap[bestKey].keep_amount = remaining[bestKey]
+            recMap[bestKey]._overBudgetCount = Math.max(recMap[bestKey]._overBudgetCount, overBudgetCount)
+            recMap[bestKey]._maxPPU = Math.max(recMap[bestKey]._maxPPU, maxPPU)
         } else {
-            // Count how many over-budget scenarios this bet appears in
-            const entries = payoutIndex[bestKey] || []
-            const overBudgetCount = entries.filter(e => payouts[e.si] > payoutThreshold).length
-
             recMap[bestKey] = {
                 bet_type: betItem?.bet_type || bestKey.split('|')[0],
                 numbers: betItem?.numbers || bestKey.split('|')[1],
                 current_amount: betItem?.net_amount || currentRem,
                 transfer_amount: transferAmount,
                 keep_amount: remaining[bestKey],
-                reason: `ลด ${overBudgetCount} scenarios (${Math.round(bestScore).toLocaleString()}/หน่วย)`,
+                _overBudgetCount: overBudgetCount,
+                _maxPPU: maxPPU,
+                _is4set: is4set,
+                reason: '',
                 set_price: betItem?.set_price,
                 num_sets: betItem?.num_sets
             }
         }
     }
 
-    const recommendations = Object.values(recMap)
+    const recommendations = Object.values(recMap).map(rec => {
+        const units = rec._is4set ? Math.floor(rec.transfer_amount / setPrice) : rec.transfer_amount
+        const maxPayoutSaved = Math.round(units * rec._maxPPU)
+        const count = rec._overBudgetCount
+        const { _overBudgetCount, _maxPPU, _is4set, ...cleanRec } = rec
+        return {
+            ...cleanRec,
+            reason: `ลดความเสี่ยง ${count.toLocaleString()} กรณี • ลดจ่ายสูงสุด ฿${maxPayoutSaved.toLocaleString()}`
+        }
+    })
 
     // Final summary — use final dynamic threshold after all recommended transfers
     const originalIncome = betItems.reduce((s, b) => s + b.net_amount, 0)
