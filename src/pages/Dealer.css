@@ -7077,15 +7077,14 @@ html.theme-light .icon-btn-sm:hover {
         display: none;
     }
 
-    /* Prevent sticky layoff bar from overlapping the last rows of the table on mobile */
-    .inline-table-wrap:has(+ .dealer-sticky-layoff-bar) {
-        padding-bottom: 6.5rem;
-    }
-
+    /* On mobile, table already scrolls inside .inline-table-wrap (max-height: 480px),
+       so placing the action bar directly below it avoids both row overlap and empty bottom gaps. */
     .dealer-sticky-layoff-bar {
-        bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+        position: static;
+        margin-top: 0.55rem;
         padding: 0.55rem 0.75rem;
         gap: 0.45rem;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
     }
 
     .dealer-sticky-layoff-info {
