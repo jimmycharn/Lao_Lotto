@@ -32,7 +32,7 @@ export function get3DigitPermutations(numbers) {
     }
     const chars = numbers.split('')
     const permutations = new Set()
-    
+
     // Generate permutations
     for (let i = 0; i < 3; i++) {
         for (let j = 0; j < 3; j++) {
@@ -247,10 +247,42 @@ export function calculateTransferDeduction(transfers, targetBetType, targetNumbe
  * @returns {object} { transferAmount, retainAmount, keptAmount, hasRetain, retainMode, retainPercent, maxCap, hasCap, availableAfterRetain }
  */
 export function calculateRemainingItemTransfer(item, retainVal, maxCapVal, retainMode = 'amount') {
-    const mode = retainMode === 'percent' ? 'percent' : 'amount'
-    const hasRetain = retainVal !== undefined && retainVal !== null && retainVal !== '' && !isNaN(Number(retainVal)) && Number(retainVal) >= 0
     const remaining = Number(item?.remainingAmount || 0)
+    const hasRetain = retainVal !== undefined && retainVal !== null && retainVal !== '' && !isNaN(Number(retainVal)) && Number(retainVal) >= 0
+    const hasCap = maxCapVal !== undefined && maxCapVal !== null && maxCapVal !== '' && !isNaN(Number(maxCapVal)) && Number(maxCapVal) > 0
 
+    // Set-based bets (e.g. Lao/Hanoi 4_set / 4_top): retain & cap are strictly in whole sets (ชุด), never Baht or %.
+    if (item?.isSetBased) {
+        const setPrice = Number(item.setPrice) || 120
+        const remainingSets = Math.floor(remaining / setPrice)
+        const retainSets = hasRetain ? Math.floor(Number(retainVal)) : 0
+        const availableSetsAfterRetain = hasRetain ? Math.max(0, remainingSets - retainSets) : remainingSets
+        const capSets = hasCap ? Math.floor(Number(maxCapVal)) : null
+        const transferSets = hasCap ? Math.min(availableSetsAfterRetain, capSets) : availableSetsAfterRetain
+        const keptSets = Math.max(0, remainingSets - transferSets)
+
+        const transferAmount = transferSets * setPrice
+        const keptAmount = Math.max(0, remaining - transferAmount)
+
+        return {
+            transferAmount,
+            transferSets,
+            transferUnits: transferSets,
+            retainAmount: retainSets,
+            keptAmount,
+            keptSets,
+            remainingSets,
+            hasRetain,
+            retainMode: 'set',
+            retainPercent: null,
+            maxCap: capSets,
+            hasCap,
+            availableAfterRetain: availableSetsAfterRetain * setPrice,
+            isSetBased: true
+        }
+    }
+
+    const mode = retainMode === 'percent' ? 'percent' : 'amount'
     let retain = 0
     let retainPercent = null
     if (hasRetain) {
@@ -264,21 +296,25 @@ export function calculateRemainingItemTransfer(item, retainVal, maxCapVal, retai
 
     const availableAfterRetain = hasRetain ? Math.max(0, remaining - retain) : remaining
 
-    const hasCap = maxCapVal !== undefined && maxCapVal !== null && maxCapVal !== '' && !isNaN(Number(maxCapVal)) && Number(maxCapVal) > 0
     const cap = hasCap ? Number(maxCapVal) : null
     const transferAmount = hasCap ? Math.min(availableAfterRetain, cap) : availableAfterRetain
     const keptAmount = Math.max(0, remaining - transferAmount)
 
     return {
         transferAmount,
+        transferSets: 0,
+        transferUnits: transferAmount,
         retainAmount: retain,
         keptAmount,
+        keptSets: 0,
+        remainingSets: 0,
         hasRetain,
         retainMode: mode,
         retainPercent,
         maxCap: cap,
         hasCap,
-        availableAfterRetain
+        availableAfterRetain,
+        isSetBased: false
     }
 }
 

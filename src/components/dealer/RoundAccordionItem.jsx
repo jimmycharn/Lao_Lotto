@@ -1852,21 +1852,21 @@ export default function RoundAccordionItem({
             item.transferredAmount = calculateTransferDeduction(inlineTransfers || [], item.bet_type, item.numbers)
         })
 
+        const isSetBasedLottery = ['lao', 'hanoi'].includes(round?.lottery_type)
         const setPrice = round?.set_prices?.['4_top'] || 120
         return Object.values(remainingByKey)
             .map(item => {
                 const total = Number(item.totalAmount) || 0
                 const trans = Number(item.transferredAmount) || 0
                 const rem = Math.max(0, total - trans)
+                const isSetBased = isSetBasedLottery && (item.bet_type === '4_set' || item.bet_type === '4_top')
                 return {
                     ...item,
                     totalAmount: total,
                     transferredAmount: trans,
                     remainingAmount: rem,
-                    excess: rem,
-                    // remainingAmount & excess here are already in currency (Baht), NOT set counts.
-                    // Setting isSetBased: true would cause downstream transfer logic to multiply by setPrice again (e.g. 120 * 120 = 14,400).
-                    isSetBased: false,
+                    excess: isSetBased ? Math.floor(rem / setPrice) : rem,
+                    isSetBased,
                     setPrice
                 }
             })
@@ -1951,11 +1951,11 @@ export default function RoundAccordionItem({
         const itemsWithExcess = rawSelected.map(item => {
             const retainVal = remainingRetainByType[item.bet_type]
             const capVal = remainingMaxCapByType[item.bet_type]
-            const { transferAmount, retainAmount, maxCap, availableAfterRetain } = calculateRemainingItemTransfer(item, retainVal, capVal)
+            const { transferUnits, retainAmount, maxCap, availableAfterRetain } = calculateRemainingItemTransfer(item, retainVal, capVal)
 
             return {
                 ...item,
-                excess: transferAmount,
+                excess: transferUnits,
                 originalRemaining: item.remainingAmount,
                 retainAmount,
                 maxCap,
@@ -2062,6 +2062,7 @@ export default function RoundAccordionItem({
             item.transferredAmount = calculateTransferDeduction(inlineTransfers || [], item.bet_type, item.numbers)
         })
 
+        const isSetBasedLottery = ['lao', 'hanoi'].includes(round?.lottery_type)
         const setPrice = round?.set_prices?.['4_top'] || 120
 
         return Object.values(byKey)
@@ -2069,14 +2070,14 @@ export default function RoundAccordionItem({
                 const total = Number(item.totalAmount) || 0
                 const trans = Number(item.transferredAmount) || 0
                 const rem = deductExistingTransfersInTotal ? Math.max(0, total - trans) : total
+                const isSetBased = isSetBasedLottery && (item.bet_type === '4_set' || item.bet_type === '4_top')
                 return {
                     ...item,
                     totalAmount: total,
                     transferredAmount: trans,
                     remainingAmount: rem,
-                    excess: rem,
-                    // remainingAmount & excess here are already in currency (Baht), NOT set counts.
-                    isSetBased: false,
+                    excess: isSetBased ? Math.floor(rem / setPrice) : rem,
+                    isSetBased,
                     setPrice
                 }
             })
@@ -2143,11 +2144,11 @@ export default function RoundAccordionItem({
             const retainVal = totalRetainByType[item.bet_type]
             const retainMode = totalRetainModeByType[item.bet_type] === 'percent' ? 'percent' : 'amount'
             const capVal = totalMaxCapByType[item.bet_type]
-            const { transferAmount, retainAmount, maxCap, availableAfterRetain } = calculateRemainingItemTransfer(item, retainVal, capVal, retainMode)
+            const { transferUnits, retainAmount, maxCap, availableAfterRetain } = calculateRemainingItemTransfer(item, retainVal, capVal, retainMode)
 
             return {
                 ...item,
-                excess: transferAmount,
+                excess: transferUnits,
                 originalRemaining: item.remainingAmount,
                 retainAmount,
                 maxCap,
@@ -7492,7 +7493,10 @@ export default function RoundAccordionItem({
                                                                                     </span>
                                                                                 )}
                                                                                 <span style={{ color: 'var(--color-warning)', fontWeight: 600 }}>
-                                                                                    ตีออก {round?.currency_symbol || '฿'}{(Number(item.excess) || 0).toLocaleString()}
+                                                                                    {item.isSetBased
+                                                                                        ? `ตีออก ${(Number(item.excess) || 0).toLocaleString()} ชุด (${round?.currency_symbol || '฿'}${((Number(item.excess) || 0) * (item.setPrice || round?.set_prices?.['4_top'] || 120)).toLocaleString()})`
+                                                                                        : `ตีออก ${round?.currency_symbol || '฿'}${(Number(item.excess) || 0).toLocaleString()}`
+                                                                                    }
                                                                                 </span>
                                                                             </div>
                                                                         </div>

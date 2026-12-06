@@ -102,6 +102,30 @@ describe('Layoff Split Cap Logic (แบ่งตีออกไม่เกิ�
             expect(result.transferAmount).toBe(10)
             expect(result.keptAmount + result.transferAmount).toBe(15)
         })
+
+        it('Set-based (4_set): 120 baht (1 set), no retain, no cap -> transfer 1 set (120 baht), NOT 14400', () => {
+            const item = { bet_type: '4_set', numbers: '1234', remainingAmount: 120, isSetBased: true, setPrice: 120 }
+            const result = calculateRemainingItemTransfer(item, '', '', 'percent')
+
+            expect(result.isSetBased).toBe(true)
+            expect(result.remainingSets).toBe(1)
+            expect(result.transferSets).toBe(1)
+            expect(result.transferUnits).toBe(1)
+            expect(result.transferAmount).toBe(120)
+            expect(result.keptSets).toBe(0)
+            expect(result.keptAmount).toBe(0)
+        })
+
+        it('Set-based (4_set): 600 baht (5 sets), retain 1 set, cap 2 sets -> transfer 2 sets (240 baht), kept 3 sets (360 baht)', () => {
+            const item = { bet_type: '4_set', numbers: '1234', remainingAmount: 600, isSetBased: true, setPrice: 120 }
+            const result = calculateRemainingItemTransfer(item, 1, 2, 'amount')
+
+            expect(result.remainingSets).toBe(5)
+            expect(result.transferSets).toBe(2)
+            expect(result.transferAmount).toBe(240)
+            expect(result.keptSets).toBe(3)
+            expect(result.keptAmount).toBe(360)
+        })
     })
 
     describe('Excess Tab (แท็บ ยอดเกิน)', () => {
