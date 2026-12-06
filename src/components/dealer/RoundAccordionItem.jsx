@@ -1852,7 +1852,6 @@ export default function RoundAccordionItem({
             item.transferredAmount = calculateTransferDeduction(inlineTransfers || [], item.bet_type, item.numbers)
         })
 
-        const isSetBasedLottery = ['lao', 'hanoi'].includes(round?.lottery_type)
         const setPrice = round?.set_prices?.['4_top'] || 120
         return Object.values(remainingByKey)
             .map(item => {
@@ -1865,7 +1864,9 @@ export default function RoundAccordionItem({
                     transferredAmount: trans,
                     remainingAmount: rem,
                     excess: rem,
-                    isSetBased: isSetBasedLottery && (item.bet_type === '4_set' || item.bet_type === '4_top'),
+                    // remainingAmount & excess here are already in currency (Baht), NOT set counts.
+                    // Setting isSetBased: true would cause downstream transfer logic to multiply by setPrice again (e.g. 120 * 120 = 14,400).
+                    isSetBased: false,
                     setPrice
                 }
             })
@@ -2061,7 +2062,6 @@ export default function RoundAccordionItem({
             item.transferredAmount = calculateTransferDeduction(inlineTransfers || [], item.bet_type, item.numbers)
         })
 
-        const isSetBasedLottery = ['lao', 'hanoi'].includes(round?.lottery_type)
         const setPrice = round?.set_prices?.['4_top'] || 120
 
         return Object.values(byKey)
@@ -2075,7 +2075,8 @@ export default function RoundAccordionItem({
                     transferredAmount: trans,
                     remainingAmount: rem,
                     excess: rem,
-                    isSetBased: isSetBasedLottery && (item.bet_type === '4_set' || item.bet_type === '4_top'),
+                    // remainingAmount & excess here are already in currency (Baht), NOT set counts.
+                    isSetBased: false,
                     setPrice
                 }
             })
