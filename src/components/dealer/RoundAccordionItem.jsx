@@ -329,7 +329,7 @@ export default function RoundAccordionItem({
 
     // Inline total-tab layoff states (supports member filter + amount/% retain + split cap + tod conversion)
     const [isTotalLayoffMode, setIsTotalLayoffMode] = useState(false)
-    const [deductExistingTransfersInTotal, setDeductExistingTransfersInTotal] = useState(false)
+    const [deductExistingTransfersInTotal, setDeductExistingTransfersInTotal] = useState(true)
     const [selectedTotalLayoffItems, setSelectedTotalLayoffItems] = useState({})
     const [isConvertTodToTopTotalActive, setIsConvertTodToTopTotalActive] = useState(false)
     const [totalRetainByType, setTotalRetainByType] = useState({}) // { [bet_type]: number | '' }

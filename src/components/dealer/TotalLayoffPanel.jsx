@@ -25,7 +25,7 @@ export default function TotalLayoffPanel({
     round,
     items = [],
     isAuditLocked = false,
-    deductExistingTransfers = false,
+    deductExistingTransfers = true,
     onToggleDeductExistingTransfers,
     selectedItems = {},
     onSelectedItemsChange,
