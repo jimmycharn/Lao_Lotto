@@ -298,16 +298,18 @@ function getSettingsKey(betType, lotteryKey) {
  * @returns {Array} betItems
  */
 export function buildBetItems(submissions, transfers, userSettingsMap, lotteryType, setPrice = 120) {
-    // Build transferred amounts map
+    // Build transferred amounts map (skip returned transfers)
     const transferredMap = {}
     ;(transfers || []).forEach(t => {
+        if (!t || t.status === 'returned') return
         const key = `${t.bet_type}|${t.numbers}`
         transferredMap[key] = (transferredMap[key] || 0) + (t.amount || 0)
     })
 
-    // Group submissions by bet_type + numbers
+    // Group submissions by bet_type + numbers (skip cancelled/deleted submissions)
     const groups = {} // key -> { details: [{user_id, amount}], total_amount }
     ;(submissions || []).forEach(s => {
+        if (!s || s.is_deleted) return
         const key = `${s.bet_type}|${s.numbers}`
         if (!groups[key]) {
             groups[key] = {
@@ -848,17 +850,20 @@ export function greedyRecommendations(scenarios, betItems, budget, setPrice = 12
     })
 
     // Budget means max net LOSS the dealer can absorb.
-    // net = baseProfit - payout, so max acceptable payout = baseProfit + budget
-    // (baseProfit absorbs some payout before it becomes a loss)
+    // After transferring out `totalTransferredOut`, remaining base profit is `baseProfit - totalTransferredOut`,
+    // so max acceptable payout is `(baseProfit - totalTransferredOut) + budget`.
     const baseProfit = betItems.reduce((s, b) => s + b.net_amount, 0)
         - betItems.reduce((s, b) => s + b.net_commission, 0)
-    const payoutThreshold = baseProfit + budget
 
     const recMap = {} // betKey → { ...recommendation }  (for merging)
     const maxIterations = 1000
     let iterCount = 0
+    let totalTransferredOut = 0
 
     while (iterCount++ < maxIterations) {
+        // Dynamic payout threshold accounting for cash already spent transferring out
+        const payoutThreshold = (baseProfit - totalTransferredOut) + budget
+
         // Fast recalc all scenario payouts
         const payouts = fastRecalcPayouts(scenarios, payoutIndex, remaining, setPrice)
 
@@ -889,6 +894,12 @@ export function greedyRecommendations(scenarios, betItems, budget, setPrice = 12
             const entries = payoutIndex[key]
             if (!entries) continue
 
+            const worstEntry = entries.find(e => e.si === worstIdx)
+            const entryPPU = worstEntry ? worstEntry.ppu : entries[0]?.ppu || 0
+            const unitCost = ab.bet_type === '4_set' ? setPrice : 1
+            // Skip bets whose payout per unit doesn't exceed transfer cost (transferring increases loss)
+            if (entryPPU <= unitCost) continue
+
             // Weighted marginal reduction: ppu × excess for each over-budget scenario
             // This ensures a bet that reduces a 575k-over scenario by 550/unit scores
             // far higher than a bet that reduces 200 scenarios by 3/unit each
@@ -905,9 +916,7 @@ export function greedyRecommendations(scenarios, betItems, budget, setPrice = 12
             if (score > bestScore) {
                 bestScore = score
                 bestKey = key
-                // PPU in worst scenario specifically
-                const worstEntry = entries.find(e => e.si === worstIdx)
-                bestPPU = worstEntry ? worstEntry.ppu : entries[0]?.ppu || 1
+                bestPPU = entryPPU
             }
         }
 
@@ -917,15 +926,17 @@ export function greedyRecommendations(scenarios, betItems, budget, setPrice = 12
         const betItem = betItemMap[bestKey]
         const is4set = betItem?.bet_type === '4_set'
 
-        // Calculate minimum transfer to bring worst scenario within budget
+        // Calculate minimum transfer to bring worst scenario within budget,
+        // accounting for the transfer cost itself reducing baseProfit:
+        // net_risk_reduction = (bestPPU - unitCost) * units
         let minTransfer
         if (is4set) {
-            // Each set removed reduces payout by bestPPU
-            const setsNeeded = Math.ceil(excess / bestPPU)
+            const netReductionPerSet = Math.max(1, bestPPU - setPrice)
+            const setsNeeded = Math.ceil(excess / netReductionPerSet)
             minTransfer = setsNeeded * setPrice
         } else {
-            // payout_reduction = bestPPU × transfer_amount → need ≥ excess
-            minTransfer = Math.ceil(excess / bestPPU)
+            const netReductionPerBaht = Math.max(1, bestPPU - 1)
+            minTransfer = Math.ceil(excess / netReductionPerBaht)
         }
 
         // Clamp to available amount
@@ -945,6 +956,7 @@ export function greedyRecommendations(scenarios, betItems, budget, setPrice = 12
 
         // Apply transfer
         remaining[bestKey] = Math.max(0, currentRem - transferAmount)
+        totalTransferredOut += transferAmount
 
         // Merge into recommendations
         if (recMap[bestKey]) {
@@ -970,10 +982,11 @@ export function greedyRecommendations(scenarios, betItems, budget, setPrice = 12
 
     const recommendations = Object.values(recMap)
 
-    // Final summary — pass original totals because income & commission don't change when we transfer
+    // Final summary — use final dynamic threshold after all recommended transfers
     const originalIncome = betItems.reduce((s, b) => s + b.net_amount, 0)
     const originalCommission = betItems.reduce((s, b) => s + b.net_commission, 0)
-    const summary = buildPostSummary(scenarios, payoutIndex, betItems, remaining, payoutThreshold, setPrice, originalIncome, originalCommission)
+    const finalThreshold = (baseProfit - totalTransferredOut) + budget
+    const summary = buildPostSummary(scenarios, payoutIndex, betItems, remaining, finalThreshold, setPrice, originalIncome, originalCommission)
 
     return { recommendations, summary }
 }
