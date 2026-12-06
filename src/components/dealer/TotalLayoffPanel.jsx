@@ -405,7 +405,7 @@ export default function TotalLayoffPanel({
                                     🛡️ ตั้งค่ายอดเก็บ ({currency} / %) & 📤 แบ่งตีออกไม่เกินตัวละ (แยกตามประเภทเลข):
                                 </span>
                                 <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
-                                    (เก็บ = สำรองไว้ไม่ตีแบบจำนวนเงินหรือ % | ตีไม่เกิน = เพดานตีออกต่อตัว)
+                                    (เก็บ = สำรองไว้ไม่ตีแบบจำนวนเงินหรือ % | ตีไม่เกิน = เพดานตีออก/ครั้ง)
                                 </span>
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>

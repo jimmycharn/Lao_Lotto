@@ -6376,7 +6376,7 @@ export default function RoundAccordionItem({
                                                                                 🛡️ ตั้งค่ายอดเก็บ & 📤 แบ่งตีออกไม่เกินตัวละ (แยกตามประเภทเลข):
                                                                             </span>
                                                                             <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
-                                                                                (เก็บ = สำรองไว้ไม่ตี | ตีไม่เกิน = เพดานตีออกต่อตัวในแต่ละรอบ)
+                                                                                (เก็บ = สำรองไว้ไม่ตี | ตีไม่เกิน = เพดานตีออก/ครั้ง)
                                                                             </span>
                                                                         </div>
                                                                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
