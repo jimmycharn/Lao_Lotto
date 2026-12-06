@@ -1,0 +1,652 @@
+import React, { useState } from 'react'
+import {
+    FiBarChart2,
+    FiCheck,
+    FiCheckSquare,
+    FiChevronDown,
+    FiChevronUp,
+    FiCopy,
+    FiRotateCcw,
+    FiSend
+} from 'react-icons/fi'
+import { BET_TYPES, BET_TYPES_BY_LOTTERY } from '../../constants/lotteryTypes'
+import { calculateExcessItemTransfer } from '../../utils/layoffTodConverter'
+
+const is3DigitBetType = (bt) =>
+    ['3_top', '3_straight', '3_tod', '3_tod_single', '3_front', '3_bottom', '3_set'].includes(bt)
+
+const is2DigitBetType = (bt) =>
+    ['2_top', '2_bottom', '2_front', '2_center', '2_spread', '2_run', '2_teng', '2_tang', '2_have'].includes(bt)
+
+const isRunBetType = (bt) =>
+    ['run_top', 'run_bottom', '1_top', '1_bottom', 'pak_top', 'pak_bottom', 'front_top_1', 'middle_top_1', 'back_top_1'].includes(bt)
+
+export default function ExcessLayoffPanel({
+    round,
+    items = [],
+    hasAnyActiveExcess = false,
+    hasAny3Tod = false,
+    isAuditLocked = false,
+    selectedItems = {},
+    onSelectedItemsChange,
+    maxCapByType = {},
+    onMaxCapByTypeChange,
+    isConvertTodToTop = false,
+    onToggleConvertTodToTop,
+    calculatedTransferItems = [],
+    sortBy = 'number',
+    sortOrder = 'asc',
+    onToggleSort,
+    onCopyItems,
+    onOpenGraphLayoff,
+    onOpenTransferModal
+}) {
+    const [isCapOpen, setIsCapOpen] = useState(true)
+    const currency = round?.currency_symbol || '฿'
+    const setPrice = round?.set_prices?.['4_top'] || 120
+
+    const filteredSelectedCount = items.filter(item => selectedItems[`${item.bet_type}|${item.numbers}`]).length
+    const filteredSelectedAmount = items
+        .filter(item => selectedItems[`${item.bet_type}|${item.numbers}`])
+        .reduce((sum, item) => {
+            const capVal = maxCapByType[item.bet_type]
+            const { transferAmount } = calculateExcessItemTransfer(item, capVal)
+            return sum + (item.isSetBased ? transferAmount * setPrice : transferAmount)
+        }, 0)
+
+    const betTypeStats = {}
+    items.forEach(item => {
+        const bt = item.bet_type
+        if (!betTypeStats[bt]) {
+            betTypeStats[bt] = {
+                bet_type: bt,
+                label: BET_TYPES_BY_LOTTERY[round.lottery_type]?.[bt]?.label || BET_TYPES[bt] || bt,
+                count: 0,
+                amount: 0,
+                selectedCount: 0,
+                isSetBased: item.isSetBased,
+                excessSets: 0
+            }
+        }
+        const excessAmt = item.isSetBased ? item.excess * setPrice : item.excess
+        betTypeStats[bt].count += 1
+        betTypeStats[bt].amount += excessAmt
+        if (item.isSetBased) betTypeStats[bt].excessSets += item.excess
+        if (selectedItems[`${item.bet_type}|${item.numbers}`]) {
+            betTypeStats[bt].selectedCount += 1
+        }
+    })
+    const betTypeList = Object.values(betTypeStats)
+
+    const items3Digit = items.filter(item => is3DigitBetType(item.bet_type))
+    const items2Digit = items.filter(item => is2DigitBetType(item.bet_type))
+    const itemsRun = items.filter(item => isRunBetType(item.bet_type))
+
+    const all3Selected = items3Digit.length > 0 && items3Digit.every(item => selectedItems[`${item.bet_type}|${item.numbers}`])
+    const all2Selected = items2Digit.length > 0 && items2Digit.every(item => selectedItems[`${item.bet_type}|${item.numbers}`])
+    const allRunSelected = itemsRun.length > 0 && itemsRun.every(item => selectedItems[`${item.bet_type}|${item.numbers}`])
+    const allSelected = items.length > 0 && items.every(item => selectedItems[`${item.bet_type}|${item.numbers}`])
+
+    const toggleItem = (item) => {
+        const key = `${item.bet_type}|${item.numbers}`
+        onSelectedItemsChange(prev => ({ ...prev, [key]: !prev[key] }))
+    }
+
+    const toggleGroup = (groupItems, isAllSelected) => {
+        const next = { ...selectedItems }
+        if (isAllSelected) {
+            groupItems.forEach(item => {
+                delete next[`${item.bet_type}|${item.numbers}`]
+            })
+        } else {
+            groupItems.forEach(item => {
+                next[`${item.bet_type}|${item.numbers}`] = true
+            })
+        }
+        onSelectedItemsChange(next)
+    }
+
+    const toggleSingleType = (bt, isAllSelected) => {
+        const typeItems = items.filter(item => item.bet_type === bt)
+        toggleGroup(typeItems, isAllSelected)
+    }
+
+    return (
+        <div className="inline-tab-content">
+            {items.length === 0 ? (
+                <div className="empty-state" style={{ padding: '2rem', textAlign: 'center' }}>
+                    <FiCheck style={{ fontSize: '2rem', color: 'var(--color-success)', marginBottom: '0.5rem' }} />
+                    <p style={{ color: 'var(--color-text-muted)' }}>
+                        {!hasAnyActiveExcess ? 'ไม่มียอดเกิน' : 'ไม่พบรายการที่ค้นหา'}
+                    </p>
+                </div>
+            ) : (
+                <>
+                    <div className="inline-summary" style={{ marginBottom: '1rem' }}>
+                        <div className="summary-item">
+                            <span className="label">ยอดเกินรวม</span>
+                            <span className="value text-warning">
+                                {items.some(i => i.isSetBased)
+                                    ? `${items.reduce((sum, i) => sum + (i.isSetBased ? i.excess : 0), 0)} ชุด`
+                                    : `${currency}${items.reduce((sum, i) => sum + (i.excess || 0), 0).toLocaleString()}`}
+                            </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+                            <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => onCopyItems(items)}
+                                title="คัดลอกยอดเกิน"
+                                style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
+                            >
+                                <FiCopy size={12} /> คัดลอก ({items.length})
+                            </button>
+                            {(hasAny3Tod || isConvertTodToTop) && (
+                                <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    onClick={onToggleConvertTodToTop}
+                                    title={`สลับโหมดแปลง 3 ตัวโต๊ดเป็น 3 ตัว${round?.lottery_type === 'thai' ? 'บน' : 'ตรง'}`}
+                                    style={{
+                                        padding: '0.2rem 0.55rem',
+                                        fontSize: '0.75rem',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '0.35rem',
+                                        background: isConvertTodToTop ? 'rgba(245, 158, 11, 0.22)' : 'var(--color-surface-light, rgba(255,255,255,0.06))',
+                                        border: `1px solid ${isConvertTodToTop ? 'var(--color-warning, #f59e0b)' : 'var(--color-border)'}`,
+                                        color: isConvertTodToTop ? '#fbbf24' : 'var(--color-text-main)',
+                                        borderRadius: '6px',
+                                        cursor: 'pointer',
+                                        fontWeight: isConvertTodToTop ? 600 : 400
+                                    }}
+                                >
+                                    <FiRotateCcw size={12} style={{ transform: isConvertTodToTop ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+                                    <span>แปลงโต๊ดเป็น{round?.lottery_type === 'thai' ? 'บน' : 'ตรง'}: {isConvertTodToTop ? 'เปิด (ON)' : 'ปิด (OFF)'}</span>
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Quick Bet Type Selection + Split Cap Settings */}
+                    {betTypeList.length > 0 && (
+                        <div style={{
+                            background: 'var(--color-surface, #1e293b)',
+                            border: '1px solid var(--color-border, #334155)',
+                            borderRadius: '10px',
+                            padding: '0.75rem 0.9rem',
+                            marginBottom: '0.85rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.55rem'
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.45rem' }}>
+                                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--color-text-main)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                    <FiCheckSquare style={{ color: 'var(--color-warning, #f59e0b)' }} /> เลือกตีออกตามประเภทเลข:
+                                </span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                                    {items3Digit.length > 0 && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            onClick={() => toggleGroup(items3Digit, all3Selected)}
+                                            style={{
+                                                padding: '0.2rem 0.5rem',
+                                                fontSize: '0.74rem',
+                                                background: all3Selected ? 'rgba(245, 158, 11, 0.22)' : 'var(--color-surface-light, rgba(255,255,255,0.06))',
+                                                border: `1px solid ${all3Selected ? 'var(--color-warning, #f59e0b)' : 'var(--color-border)'}`,
+                                                color: all3Selected ? '#fbbf24' : 'var(--color-text-main)',
+                                                borderRadius: '6px',
+                                                cursor: 'pointer',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '0.3rem',
+                                                fontWeight: all3Selected ? 600 : 400
+                                            }}
+                                        >
+                                            <span>🎯 3 ตัวทั้งหมด</span>
+                                            <span style={{ opacity: 0.8, fontSize: '0.7rem' }}>({items3Digit.length})</span>
+                                        </button>
+                                    )}
+                                    {items2Digit.length > 0 && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            onClick={() => toggleGroup(items2Digit, all2Selected)}
+                                            style={{
+                                                padding: '0.2rem 0.5rem',
+                                                fontSize: '0.74rem',
+                                                background: all2Selected ? 'rgba(245, 158, 11, 0.22)' : 'var(--color-surface-light, rgba(255,255,255,0.06))',
+                                                border: `1px solid ${all2Selected ? 'var(--color-warning, #f59e0b)' : 'var(--color-border)'}`,
+                                                color: all2Selected ? '#fbbf24' : 'var(--color-text-main)',
+                                                borderRadius: '6px',
+                                                cursor: 'pointer',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '0.3rem',
+                                                fontWeight: all2Selected ? 600 : 400
+                                            }}
+                                        >
+                                            <span>🎯 2 ตัวทั้งหมด</span>
+                                            <span style={{ opacity: 0.8, fontSize: '0.7rem' }}>({items2Digit.length})</span>
+                                        </button>
+                                    )}
+                                    {itemsRun.length > 0 && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            onClick={() => toggleGroup(itemsRun, allRunSelected)}
+                                            style={{
+                                                padding: '0.2rem 0.5rem',
+                                                fontSize: '0.74rem',
+                                                background: allRunSelected ? 'rgba(245, 158, 11, 0.22)' : 'var(--color-surface-light, rgba(255,255,255,0.06))',
+                                                border: `1px solid ${allRunSelected ? 'var(--color-warning, #f59e0b)' : 'var(--color-border)'}`,
+                                                color: allRunSelected ? '#fbbf24' : 'var(--color-text-main)',
+                                                borderRadius: '6px',
+                                                cursor: 'pointer',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '0.3rem',
+                                                fontWeight: allRunSelected ? 600 : 400
+                                            }}
+                                        >
+                                            <span>🎯 เลขวิ่ง</span>
+                                            <span style={{ opacity: 0.8, fontSize: '0.7rem' }}>({itemsRun.length})</span>
+                                        </button>
+                                    )}
+                                    {filteredSelectedCount > 0 && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            onClick={() => onSelectedItemsChange({})}
+                                            style={{
+                                                padding: '0.2rem 0.45rem',
+                                                fontSize: '0.72rem',
+                                                background: 'transparent',
+                                                border: '1px solid var(--color-border)',
+                                                color: 'var(--color-text-muted)',
+                                                borderRadius: '6px',
+                                                cursor: 'pointer'
+                                            }}
+                                        >
+                                            ล้างที่เลือก
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                                {betTypeList.map(bt => {
+                                    const isAll = bt.selectedCount === bt.count && bt.count > 0
+                                    const isPartial = bt.selectedCount > 0 && bt.selectedCount < bt.count
+                                    return (
+                                        <button
+                                            key={bt.bet_type}
+                                            type="button"
+                                            onClick={() => toggleSingleType(bt.bet_type, isAll)}
+                                            style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '0.35rem',
+                                                padding: '0.3rem 0.6rem',
+                                                borderRadius: '20px',
+                                                fontSize: '0.78rem',
+                                                cursor: 'pointer',
+                                                transition: 'all 0.15s ease',
+                                                background: isAll
+                                                    ? 'rgba(245, 158, 11, 0.22)'
+                                                    : isPartial
+                                                        ? 'rgba(245, 158, 11, 0.08)'
+                                                        : 'rgba(255, 255, 255, 0.04)',
+                                                border: isAll
+                                                    ? '1px solid var(--color-warning, #f59e0b)'
+                                                    : isPartial
+                                                        ? '1px dashed var(--color-warning, #f59e0b)'
+                                                        : '1px solid var(--color-border, #334155)',
+                                                color: (isAll || isPartial) ? '#fbbf24' : 'var(--color-text-main)',
+                                                fontWeight: isAll ? 600 : 400
+                                            }}
+                                        >
+                                            <span style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                width: '13px',
+                                                height: '13px',
+                                                borderRadius: '50%',
+                                                background: isAll ? 'var(--color-warning, #f59e0b)' : 'transparent',
+                                                color: isAll ? '#1e293b' : 'inherit',
+                                                fontSize: '0.62rem',
+                                                fontWeight: 'bold',
+                                                border: isAll ? 'none' : '1px solid currentColor'
+                                            }}>
+                                                {isAll ? '✓' : isPartial ? '–' : ''}
+                                            </span>
+                                            <span>{bt.label}</span>
+                                            <span style={{ fontSize: '0.72rem', opacity: 0.85 }}>
+                                                {isPartial ? `(${bt.selectedCount}/${bt.count})` : `(${bt.count})`}
+                                            </span>
+                                        </button>
+                                    )
+                                })}
+                            </div>
+
+                            {/* Split Cap Settings */}
+                            <div style={{
+                                marginTop: '0.45rem',
+                                paddingTop: '0.65rem',
+                                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '0.5rem'
+                            }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                        <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--color-text-main)' }}>
+                                            📤 แบ่งตีออกไม่เกิน (แยกตามประเภทเลข):
+                                        </span>
+                                        <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
+                                            (เว้นว่าง = ตีออกยอดเกินทั้งหมด | ใส่ตัวเลข = เพดานตีออก/ครั้ง)
+                                        </span>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsCapOpen(prev => !prev)}
+                                            style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '0.2rem',
+                                                background: isCapOpen ? 'rgba(255, 255, 255, 0.05)' : 'rgba(56, 189, 248, 0.14)',
+                                                border: `1px solid ${isCapOpen ? 'var(--color-border)' : 'rgba(56, 189, 248, 0.45)'}`,
+                                                color: isCapOpen ? 'var(--color-text-muted)' : '#38bdf8',
+                                                borderRadius: '5px',
+                                                padding: '0.15rem 0.5rem',
+                                                fontSize: '0.72rem',
+                                                fontWeight: 500,
+                                                cursor: 'pointer'
+                                            }}
+                                            aria-expanded={isCapOpen}
+                                        >
+                                            <span>{isCapOpen ? 'พับตั้งค่า' : 'เปิดตั้งค่า'}</span>
+                                            {isCapOpen ? <FiChevronUp size={13} /> : <FiChevronDown size={13} />}
+                                        </button>
+                                        {Object.values(maxCapByType).some(v => v !== '' && v !== undefined && v !== null) && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onMaxCapByTypeChange({})}
+                                                style={{
+                                                    background: 'transparent',
+                                                    border: '1px solid var(--color-border)',
+                                                    color: 'var(--color-text-muted)',
+                                                    borderRadius: '4px',
+                                                    padding: '0.15rem 0.5rem',
+                                                    fontSize: '0.72rem',
+                                                    cursor: 'pointer'
+                                                }}
+                                            >
+                                                ล้างยอดตีไม่เกิน
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {isCapOpen && (
+                                    <div style={{
+                                        display: 'grid',
+                                        gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
+                                        gap: '0.5rem'
+                                    }}>
+                                        {betTypeList.map(bt => {
+                                            const capVal = maxCapByType[bt.bet_type] ?? ''
+                                            const hasCap = capVal !== '' && !isNaN(Number(capVal)) && Number(capVal) > 0
+                                            return (
+                                                <div
+                                                    key={`excess-cap-${bt.bet_type}`}
+                                                    style={{
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'space-between',
+                                                        padding: '0.35rem 0.65rem',
+                                                        background: hasCap ? 'rgba(56, 189, 248, 0.1)' : 'rgba(0, 0, 0, 0.25)',
+                                                        border: `1px solid ${hasCap ? 'rgba(56, 189, 248, 0.4)' : 'var(--color-border, #334155)'}`,
+                                                        borderRadius: '6px',
+                                                        gap: '0.5rem'
+                                                    }}
+                                                >
+                                                    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                                                        <span style={{ fontSize: '0.78rem', fontWeight: 600, color: hasCap ? '#38bdf8' : 'var(--color-text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                            {bt.label}
+                                                        </span>
+                                                        <span style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)' }}>
+                                                            {bt.count} รายการ {hasCap ? `(ไม่เกิน ${bt.isSetBased ? `${Number(capVal).toLocaleString()} ชุด` : `${currency}${Number(capVal).toLocaleString()}`})` : '(ออกหมด)'}
+                                                        </span>
+                                                    </div>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                                                        <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>ตีไม่เกิน:</span>
+                                                        <div style={{ position: 'relative', width: '85px' }}>
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                placeholder="ออกหมด"
+                                                                value={capVal}
+                                                                onChange={(e) => {
+                                                                    const val = e.target.value
+                                                                    onMaxCapByTypeChange(prev => ({
+                                                                        ...prev,
+                                                                        [bt.bet_type]: val
+                                                                    }))
+                                                                }}
+                                                                style={{
+                                                                    width: '100%',
+                                                                    padding: '0.25rem 1.2rem 0.25rem 0.45rem',
+                                                                    fontSize: '0.78rem',
+                                                                    fontWeight: 600,
+                                                                    borderRadius: '4px',
+                                                                    border: '1px solid var(--color-border)',
+                                                                    background: 'var(--color-surface, #0f172a)',
+                                                                    color: hasCap ? '#38bdf8' : 'var(--color-text-main)',
+                                                                    textAlign: 'right'
+                                                                }}
+                                                            />
+                                                            <span style={{
+                                                                position: 'absolute',
+                                                                right: '0.35rem',
+                                                                top: '50%',
+                                                                transform: 'translateY(-50%)',
+                                                                fontSize: '0.7rem',
+                                                                color: 'var(--color-text-muted)',
+                                                                pointerEvents: 'none'
+                                                            }}>
+                                                                {bt.isSetBased ? 'ชุด' : currency}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="bulk-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', padding: '0.75rem', background: 'var(--color-surface)', borderRadius: '8px', flexWrap: 'wrap', gap: '0.5rem' }}>
+                        <label className="checkbox-container" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                            <input
+                                type="checkbox"
+                                checked={allSelected}
+                                onChange={() => toggleGroup(items, allSelected)}
+                                style={{ width: '18px', height: '18px', accentColor: 'var(--color-primary)' }}
+                            />
+                            <span>เลือกทั้งหมด ({items.length})</span>
+                        </label>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                            {filteredSelectedCount > 0 && (
+                                <span style={{ fontSize: '0.82rem', color: 'var(--color-warning)', fontWeight: 600 }}>
+                                    {currency}{filteredSelectedAmount.toLocaleString()}
+                                </span>
+                            )}
+                            <button
+                                type="button"
+                                className="btn btn-outline"
+                                onClick={(e) => {
+                                    e.stopPropagation()
+                                    onOpenGraphLayoff()
+                                }}
+                                title="เปิดดูกราฟและตัดยอดเกิน"
+                                style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.75rem', borderRadius: '6px' }}
+                            >
+                                <FiBarChart2 /> ตัดจากกราฟ
+                            </button>
+                            {!isAuditLocked && (
+                                <button
+                                    type="button"
+                                    className="btn btn-warning"
+                                    onClick={(e) => { e.stopPropagation(); onOpenTransferModal() }}
+                                    disabled={filteredSelectedCount === 0 || calculatedTransferItems.length === 0}
+                                >
+                                    <FiSend /> ตีออก ({calculatedTransferItems.length})
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Excess items table */}
+                    <div className="inline-table-wrap">
+                        <table className="inline-table excess-table">
+                            <thead>
+                                <tr>
+                                    <th style={{ width: '36px', textAlign: 'center' }}></th>
+                                    <th
+                                        onClick={() => onToggleSort('number')}
+                                        style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}
+                                        title="คลิกเพื่อเรียงตามเลข (น้อยไปมาก / มากไปน้อย)"
+                                    >
+                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: sortBy === 'number' ? 'var(--color-warning)' : 'inherit', fontWeight: sortBy === 'number' ? 700 : 600 }}>
+                                            เลข {sortBy === 'number' ? (sortOrder === 'asc' ? '↑' : '↓') : <span style={{ opacity: 0.35 }}>↕</span>}
+                                        </span>
+                                    </th>
+                                    <th style={{ whiteSpace: 'nowrap' }}>ประเภท</th>
+                                    <th
+                                        onClick={() => onToggleSort('excess')}
+                                        style={{ textAlign: 'right', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}
+                                        title="คลิกเพื่อเรียงตามจำนวนเงินเกิน (มากไปน้อย / น้อยไปมาก)"
+                                    >
+                                        <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.25rem', color: sortBy === 'excess' ? 'var(--color-warning)' : 'inherit', fontWeight: sortBy === 'excess' ? 700 : 600 }}>
+                                            จำนวน {sortBy === 'excess' ? (sortOrder === 'asc' ? '↑' : '↓') : <span style={{ opacity: 0.35 }}>↕</span>}
+                                        </span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {items.map((item, idx) => {
+                                    const isSelected = !!selectedItems[`${item.bet_type}|${item.numbers}`]
+                                    const capVal = maxCapByType[item.bet_type]
+                                    const { transferAmount, hasCap } = calculateExcessItemTransfer(item, capVal)
+                                    const transferTotal = item.isSetBased ? transferAmount * setPrice : transferAmount
+                                    const excessTotal = item.isSetBased ? item.excess * setPrice : item.excess
+
+                                    return (
+                                        <tr
+                                            key={`${item.numbers}-${item.bet_type}-${idx}`}
+                                            className={`excess-table-row ${isSelected ? 'selected' : ''}`}
+                                            onClick={() => toggleItem(item)}
+                                            style={{
+                                                cursor: 'pointer',
+                                                background: isSelected ? 'rgba(255, 193, 7, 0.15)' : undefined,
+                                                transition: 'background 0.15s ease'
+                                            }}
+                                        >
+                                            <td style={{ textAlign: 'center', width: '36px' }} onClick={(e) => e.stopPropagation()}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isSelected}
+                                                    onChange={() => toggleItem(item)}
+                                                    style={{ width: '16px', height: '16px', accentColor: 'var(--color-warning)', cursor: 'pointer' }}
+                                                />
+                                            </td>
+                                            <td className="number-cell" style={{ whiteSpace: 'nowrap' }}>
+                                                <div className="number-value" style={{ fontFamily: "'Monaco', 'Menlo', monospace", color: 'var(--color-primary)', fontWeight: 600, letterSpacing: '0.05em' }}>
+                                                    {item.displayNumbers || item.numbers}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <div style={{ fontWeight: 500, fontSize: '0.85rem', color: 'var(--color-text)' }}>
+                                                    {BET_TYPES_BY_LOTTERY[round.lottery_type]?.[item.bet_type]?.label || BET_TYPES[item.bet_type] || item.bet_type}
+                                                </div>
+                                                <div style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)', marginTop: '0.1rem', lineHeight: '1.25' }}>
+                                                    {item.isConvertedFromTod && !item.isMergedWithTod ? (
+                                                        <>ยอดโต๊ดเดิม: {currency}{(item.originalTodExcess || 0).toLocaleString()} • แตก {item.convertedPermutationsCount || 6} ชุด</>
+                                                    ) : item.isAIRecommended && item.limitType === 'ai' ? (
+                                                        <>ยอดปัจจุบัน: {currency}{(item.total || 0).toLocaleString()} → เก็บไว้: {currency}{(item.limit || 0).toLocaleString()}</>
+                                                    ) : (
+                                                        <>ยอด: {currency}{(item.total || 0).toLocaleString()}{item.isSetBased && ` (${item.setCount} ชุด)`} • {item.limitType === 'blocked' ? '🔴 ปิด' : 'อั้น'}: {item.isSetBased ? `${item.limit || 0} ชุด` : `${currency}${(item.limit || 0).toLocaleString()}`}{item.isNumberLimit && item.payoutPercent < 100 ? ` • จ่าย ${item.payoutPercent}%` : ''}</>
+                                                    )}
+                                                </div>
+                                                {item.isMergedWithTod && (
+                                                    <div style={{ fontSize: '0.72rem', color: '#fbbf24', marginTop: '0.15rem', fontWeight: 500 }}>
+                                                        (ตรงเดิม {currency}{(item.originalTopExcess || 0).toLocaleString()} + แปลงจากโต๊ด {currency}{(item.convertedTodExcess || 0).toLocaleString()})
+                                                    </div>
+                                                )}
+                                                {item.isConvertedFromTod && !item.isMergedWithTod && (
+                                                    <div style={{ fontSize: '0.72rem', color: '#38bdf8', marginTop: '0.15rem', fontWeight: 500 }}>
+                                                        💫 แตกจากโต๊ด {item.originalTodNumbers}
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td style={{ textAlign: 'right', fontWeight: 600, color: 'var(--color-warning)', whiteSpace: 'nowrap' }}>
+                                                {item.isAIRecommended && <div style={{ fontSize: '0.65rem', color: 'var(--color-text-muted)', marginBottom: '0.1rem' }}>ตีออก</div>}
+                                                <div style={{ color: hasCap && transferAmount < item.excess ? '#38bdf8' : 'var(--color-warning)' }}>
+                                                    {currency}{(transferTotal || 0).toLocaleString()}
+                                                </div>
+                                                {hasCap && transferAmount < item.excess && (
+                                                    <div style={{ fontSize: '0.68rem', fontWeight: 400, color: 'var(--color-text-muted)' }}>
+                                                        (เกินจริง {currency}{excessTotal.toLocaleString()})
+                                                    </div>
+                                                )}
+                                                {item.isSetBased && <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>({transferAmount} ชุด)</div>}
+                                            </td>
+                                        </tr>
+                                    )
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {/* Sticky Bottom Action Bar for Excess Tab */}
+                    {filteredSelectedCount > 0 && !isAuditLocked && (
+                        <div className="dealer-sticky-layoff-bar">
+                            <div className="dealer-sticky-layoff-info">
+                                <span>เลือก <strong>{filteredSelectedCount}</strong> รายการ</span>
+                                {calculatedTransferItems.length > 0 && (
+                                    <span className="dealer-sticky-layoff-amount">
+                                        ตีออก {calculatedTransferItems.length} รายการ: <strong>{currency}{filteredSelectedAmount.toLocaleString()}</strong>
+                                    </span>
+                                )}
+                            </div>
+                            <div className="dealer-sticky-layoff-actions">
+                                <button
+                                    type="button"
+                                    className="btn btn-outline btn-sm"
+                                    onClick={() => onSelectedItemsChange({})}
+                                >
+                                    ล้าง
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-warning btn-sm"
+                                    onClick={(e) => { e.stopPropagation(); onOpenTransferModal() }}
+                                    disabled={calculatedTransferItems.length === 0}
+                                    style={{ fontWeight: 600 }}
+                                >
+                                    <FiSend /> ตีออก ({calculatedTransferItems.length})
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </>
+            )}
+        </div>
+    )
+}

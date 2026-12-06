@@ -7087,3 +7087,281 @@ html.theme-light .icon-btn-sm:hover {
         font-size: 0.78rem;
     }
 }
+
+/* === C2 MASTER-DETAIL DESKTOP SIDEBAR === */
+.dealer-master-detail-shell {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.9rem;
+    width: 100%;
+}
+
+.dealer-master-detail-shell .dealer-workspace-list {
+    flex: 1;
+    min-width: 0;
+}
+
+.dealer-master-sidebar {
+    width: 260px;
+    flex-shrink: 0;
+    position: sticky;
+    top: 4.1rem;
+    max-height: calc(100vh - 5rem);
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.75rem;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.dealer-master-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.dealer-master-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--color-text, #fff);
+}
+
+.dealer-master-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.dealer-master-create-btn {
+    padding: 0.22rem 0.55rem !important;
+    font-size: 0.72rem !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+}
+
+.dealer-master-collapse-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--color-text-muted, #94a3b8);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.dealer-master-collapse-btn:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.dealer-master-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+    padding: 0.2rem;
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.dealer-master-tab {
+    padding: 0.32rem 0.4rem;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--color-text-muted, #94a3b8);
+    font-size: 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+
+.dealer-master-tab.active {
+    background: var(--color-primary, #f59e0b);
+    color: #000;
+    font-weight: 700;
+}
+
+.dealer-master-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.dealer-master-empty {
+    text-align: center;
+    padding: 1.5rem 0.5rem;
+    font-size: 0.78rem;
+    color: var(--color-text-muted, #94a3b8);
+}
+
+.dealer-master-item {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+    padding: 0.6rem 0.7rem;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.025);
+    color: var(--color-text, #e2e8f0);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.dealer-master-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+.dealer-master-item.active {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.55);
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.2);
+}
+
+.dealer-master-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.dealer-master-item-name {
+    font-size: 0.83rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dealer-master-item.active .dealer-master-item-name {
+    color: #fbbf24;
+}
+
+.dealer-master-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.dealer-master-dot.open {
+    background: #34d399;
+    box-shadow: 0 0 6px rgba(52, 211, 153, 0.65);
+}
+
+.dealer-master-dot.announced {
+    background: #a78bfa;
+}
+
+.dealer-master-dot.closed {
+    background: #94a3b8;
+}
+
+.dealer-master-item-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    font-size: 0.7rem;
+    color: var(--color-text-muted, #94a3b8);
+}
+
+.dealer-master-item-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.dealer-master-item-stats {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 0.25rem;
+    margin-top: 0.1rem;
+    border-top: 1px dashed rgba(255, 255, 255, 0.08);
+    font-size: 0.72rem;
+    color: var(--color-text-muted, #94a3b8);
+    font-variant-numeric: tabular-nums;
+}
+
+.dealer-master-item-stats strong {
+    color: var(--color-success, #38ef7d);
+    font-weight: 700;
+}
+
+/* Light theme overrides for C2 Master Sidebar */
+:root.theme-light .dealer-master-sidebar,
+[data-theme="light"] .dealer-master-sidebar {
+    background: #ffffff;
+    border-color: rgba(0, 0, 0, 0.1);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+}
+
+:root.theme-light .dealer-master-tabs,
+[data-theme="light"] .dealer-master-tabs {
+    background: rgba(0, 0, 0, 0.04);
+    border-color: rgba(0, 0, 0, 0.08);
+}
+
+:root.theme-light .dealer-master-item,
+[data-theme="light"] .dealer-master-item {
+    background: rgba(0, 0, 0, 0.02);
+    border-color: rgba(0, 0, 0, 0.08);
+    color: #1e293b;
+}
+
+:root.theme-light .dealer-master-item:hover,
+[data-theme="light"] .dealer-master-item:hover {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+:root.theme-light .dealer-master-item.active,
+[data-theme="light"] .dealer-master-item.active {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(217, 119, 6, 0.55);
+}
+
+:root.theme-light .dealer-master-item.active .dealer-master-item-name,
+[data-theme="light"] .dealer-master-item.active .dealer-master-item-name {
+    color: #b45309;
+}
+
+:root.theme-light .dealer-master-item-stats,
+[data-theme="light"] .dealer-master-item-stats {
+    border-top-color: rgba(0, 0, 0, 0.08);
+}
+
+:root.theme-light .dealer-master-item-stats strong,
+[data-theme="light"] .dealer-master-item-stats strong {
+    color: #047857;
+}
+
+:root.theme-light .dealer-master-collapse-btn,
+[data-theme="light"] .dealer-master-collapse-btn {
+    border-color: rgba(0, 0, 0, 0.14);
+    background: rgba(0, 0, 0, 0.03);
+    color: #475569;
+}
+
+/* Hide Master Sidebar on screens < 1024px (use compact dropdown switcher instead) */
+@media (max-width: 1023px) {
+    .dealer-master-sidebar,
+    .dealer-workspace-sidebar-toggle {
+        display: none !important;
+    }
+}
+

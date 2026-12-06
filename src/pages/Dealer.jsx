@@ -44,7 +44,8 @@ import {
     FiCreditCard,
     FiImage,
     FiRefreshCw,
-    FiArrowLeft
+    FiArrowLeft,
+    FiSidebar
 } from 'react-icons/fi'
 import CopyButton from '../components/CopyButton'
 import './Dealer.css'
@@ -74,6 +75,7 @@ import SummaryModal from '../components/dealer/SummaryModal'
 import InactiveNoticeModal from '../components/dealer/InactiveNoticeModal'
 import { DEFAULT_INACTIVE_ROUND_MESSAGE } from '../utils/roundInactiveNotice'
 import RoundAccordionItem from '../components/dealer/RoundAccordionItem'
+import RoundMasterSidebar from '../components/dealer/RoundMasterSidebar'
 import ChangePasswordModal from '../components/ChangePasswordModal'
 import DealerLineBotTab from '../components/dealer/DealerLineBotTab'
 import DealerAutomationTab from '../components/dealer/DealerAutomationTab'
@@ -169,7 +171,7 @@ const renderHistoryWinningPills = (history) => {
     if (pills.length === 0) return null
 
     return (
-        <div 
+        <div
             className="history-winning-table"
             style={{
                 display: 'inline-flex',
@@ -186,12 +188,12 @@ const renderHistoryWinningPills = (history) => {
             }}
         >
             {pills.map((p, idx) => (
-                <div 
-                    key={idx} 
-                    style={{ 
-                        display: 'flex', 
-                        flexDirection: 'column', 
-                        alignItems: 'center', 
+                <div
+                    key={idx}
+                    style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
                         textAlign: 'center',
                         minWidth: idx === 0 && (isThai || isLao || isHanoi) ? '46px' : '36px'
                     }}
@@ -258,7 +260,7 @@ export default function Dealer() {
     const { toast } = useToast()
     const { setActiveDashboard, getTheme } = useTheme()
     const [searchParams] = useSearchParams()
-    
+
     // Set active dashboard for theme on mount
     useEffect(() => {
         setActiveDashboard(DASHBOARDS.DEALER)
@@ -319,6 +321,7 @@ export default function Dealer() {
     const [saving, setSaving] = useState(false)
     const [expandedMemberId, setExpandedMemberId] = useState(null)
     const [expandedRoundId, setExpandedRoundId] = useState(null) // Only one round can be expanded at a time
+    const [showMasterSidebar, setShowMasterSidebar] = useState(true) // Desktop Master-Detail sidebar toggle
     const [subscription, setSubscription] = useState(null)
     const [dealerBankAccounts, setDealerBankAccounts] = useState([])
     const [allowedLotteryTypes, setAllowedLotteryTypes] = useState(
@@ -994,8 +997,8 @@ export default function Dealer() {
         setHistoryDetails(prev => {
             let updated = { ...prev }
             inserted.forEach(rec => {
-                const matchingHistory = roundHistory.find(h => 
-                    String(h.id) === String(rec.round_id) || 
+                const matchingHistory = roundHistory.find(h =>
+                    String(h.id) === String(rec.round_id) ||
                     (h.round_id && String(h.round_id) === String(rec.round_id))
                 )
                 const targetKey = matchingHistory ? matchingHistory.id : (
@@ -1053,8 +1056,8 @@ export default function Dealer() {
         setHistoryDetails(prev => {
             let updated = { ...prev }
             inserted.forEach(rec => {
-                const matchingHistory = roundHistory.find(h => 
-                    String(h.id) === String(rec.round_id) || 
+                const matchingHistory = roundHistory.find(h =>
+                    String(h.id) === String(rec.round_id) ||
                     (h.round_id && String(h.round_id) === String(rec.round_id))
                 )
                 const targetKey = matchingHistory ? matchingHistory.id : (
@@ -1149,9 +1152,9 @@ export default function Dealer() {
             hasActivity: false
         }
         const targetRoundId = history.round_id || history.id
-        const histDate = getRoundCloseDate(history) || 
-                         (history.close_time ? String(history.close_time).split('T')[0] : null) ||
-                         (history.round_date ? String(history.round_date).split('T')[0] : null)
+        const histDate = getRoundCloseDate(history) ||
+            (history.close_time ? String(history.close_time).split('T')[0] : null) ||
+            (history.round_date ? String(history.round_date).split('T')[0] : null)
         const details = historyDetails[history.id]
 
         let uHist = []
@@ -1177,7 +1180,7 @@ export default function Dealer() {
             }
             if (uHist.length === 0 && histDate) {
                 uHist = (settlementOverview?.userHistories || []).filter(uh =>
-                    uh.lottery_type === history.lottery_type && 
+                    uh.lottery_type === history.lottery_type &&
                     (getRoundCloseDate(uh) || (uh.round_date ? String(uh.round_date).split('T')[0] : null)) === histDate
                 )
             }
@@ -1198,7 +1201,7 @@ export default function Dealer() {
 
         if (trf.length === 0) {
             trf = (settlementOverview?.transfers || []).filter(t =>
-                (targetRoundId && String(t.round_id) === String(targetRoundId)) || 
+                (targetRoundId && String(t.round_id) === String(targetRoundId)) ||
                 (history.round_id && String(t.round_id) === String(history.round_id)) ||
                 (history.id && String(t.round_id) === String(history.id))
             )
@@ -1232,9 +1235,9 @@ export default function Dealer() {
     const getRoundUserHistoriesAndPayments = useCallback((history) => {
         if (!history) return { userHistories: [], payments: [] }
         const targetRoundId = history.round_id || history.id
-        const histDate = getRoundCloseDate(history) || 
-                         (history.close_time ? String(history.close_time).split('T')[0] : null) ||
-                         (history.round_date ? String(history.round_date).split('T')[0] : null)
+        const histDate = getRoundCloseDate(history) ||
+            (history.close_time ? String(history.close_time).split('T')[0] : null) ||
+            (history.round_date ? String(history.round_date).split('T')[0] : null)
         const details = historyDetails[history.id]
 
         let uHist = []
@@ -1250,7 +1253,7 @@ export default function Dealer() {
             }
             if (uHist.length === 0 && histDate) {
                 uHist = (settlementOverview?.userHistories || []).filter(uh =>
-                    uh.lottery_type === history.lottery_type && 
+                    uh.lottery_type === history.lottery_type &&
                     (getRoundCloseDate(uh) || (uh.round_date ? String(uh.round_date).split('T')[0] : null)) === histDate
                 )
             }
@@ -1294,7 +1297,7 @@ export default function Dealer() {
         }
 
         if (t.upstream_dealer_id || t.connection_id) {
-            const uDealer = upstreamDealers?.find(d => 
+            const uDealer = upstreamDealers?.find(d =>
                 (t.upstream_dealer_id && String(d.upstream_dealer_id) === String(t.upstream_dealer_id)) ||
                 (t.connection_id && String(d.id) === String(t.connection_id))
             )
@@ -1355,8 +1358,8 @@ export default function Dealer() {
 
         const outAmt = Number(history.transferred_amount || 0)
         const isThai = String(history.lottery_type || '').toLowerCase().includes('thai')
-        const outComm = Number(history.upstream_commission || 0) > 0 
-            ? Number(history.upstream_commission) 
+        const outComm = Number(history.upstream_commission || 0) > 0
+            ? Number(history.upstream_commission)
             : Math.round(outAmt * (isThai ? 0.30 : (25 / 120)))
         const outWin = Number(history.upstream_winnings || 0)
 
@@ -1417,9 +1420,9 @@ export default function Dealer() {
             }] : [])
 
         const targetRoundId = history.round_id || history.id
-        const histDate = getRoundCloseDate(history) || 
-                         (history.close_time ? String(history.close_time).split('T')[0] : null) ||
-                         (history.round_date ? String(history.round_date).split('T')[0] : null)
+        const histDate = getRoundCloseDate(history) ||
+            (history.close_time ? String(history.close_time).split('T')[0] : null) ||
+            (history.round_date ? String(history.round_date).split('T')[0] : null)
         const detailsUpstreamPayments = details?.upstreamPayments || []
         const detailsUpstreamIds = new Set(detailsUpstreamPayments.map(p => p.id).filter(Boolean))
 
@@ -1524,11 +1527,11 @@ export default function Dealer() {
 
                 if (historySettlementFilter === 'settled') {
                     const hasSettled = matchingMembers.some(uh => isUhSettled(uh, allPayments)) ||
-                                       matchingTransfers.some(t => isTransferSettled(t, allUpstreamPayments, effectiveTransfers.length))
+                        matchingTransfers.some(t => isTransferSettled(t, allUpstreamPayments, effectiveTransfers.length))
                     if (!hasSettled) return false
                 } else if (historySettlementFilter === 'pending') {
                     const hasPending = matchingMembers.some(uh => !isUhSettled(uh, allPayments)) ||
-                                       matchingTransfers.some(t => !isTransferSettled(t, allUpstreamPayments, effectiveTransfers.length))
+                        matchingTransfers.some(t => !isTransferSettled(t, allUpstreamPayments, effectiveTransfers.length))
                     if (!hasPending) return false
                 }
             } else {
@@ -1756,9 +1759,9 @@ export default function Dealer() {
             const activeEl = document.activeElement
             const tag = activeEl?.tagName?.toLowerCase()
             const isTextEditing = (
-                tag === 'input' || 
-                tag === 'textarea' || 
-                tag === 'select' || 
+                tag === 'input' ||
+                tag === 'textarea' ||
+                tag === 'select' ||
                 activeEl?.isContentEditable
             )
             if (isTextEditing) {
@@ -1858,18 +1861,18 @@ export default function Dealer() {
 
     const [memberTypeFilter, setMemberTypeFilter] = useState('all') // 'all' | 'member' | 'dealer'
     const [memberSearchQuery, setMemberSearchQuery] = useState('')
-    
+
     // Add member modal states
     const [showAddMemberModal, setShowAddMemberModal] = useState(false)
     const [addMemberForm, setAddMemberForm] = useState({ email: '', full_name: '', phone: '' })
     const [addingMember, setAddingMember] = useState(false)
     const [newMemberCredentials, setNewMemberCredentials] = useState(null) // { email, password, url }
-    
+
     // Credit system states
     const [dealerCredit, setDealerCredit] = useState(null)
     const [creditLoading, setCreditLoading] = useState(false)
     const [creditSummary, setCreditSummary] = useState(null)
-    
+
     // Topup Modal states
     const [showTopupModal, setShowTopupModal] = useState(false)
     const [assignedBankAccount, setAssignedBankAccount] = useState(null)
@@ -2206,7 +2209,7 @@ export default function Dealer() {
     useEffect(() => {
         // Wait for profile to be loaded before deciding
         if (!profile?.id) return
-        
+
         if (user?.id && (isDealer || isSuperAdmin)) {
             fetchTemplates()
             fetchData()
@@ -2214,7 +2217,7 @@ export default function Dealer() {
             // User is logged in but not a dealer - stop loading
             setLoading(false)
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.id, profile?.id, isDealer, isSuperAdmin])
 
     async function fetchTemplates() {
@@ -2248,13 +2251,13 @@ export default function Dealer() {
 
     async function fetchData() {
         setLoading(true)
-        
+
         // Set a timeout to prevent infinite loading
         const timeoutId = setTimeout(() => {
             console.warn('Fetch data timeout - forcing loading to false')
             setLoading(false)
         }, 15000)
-        
+
         try {
             // Fetch rounds
             const { data: roundsData, error: roundsError } = await supabase
@@ -2281,7 +2284,7 @@ export default function Dealer() {
                 .is('dealer_deleted_at', null)
                 .order('round_date', { ascending: false })
                 .limit(20)
-            
+
 
             // Merge the submission counts - this ensures rounds with 0 submissions are included
             const mergedRounds = (allRoundsData || []).map(round => {
@@ -2322,7 +2325,7 @@ export default function Dealer() {
                 .eq('dealer_id', user.id)
                 .neq('user_id', user.id) // Exclude self-membership
                 .order('created_at', { ascending: false })
-            
+
             if (membershipsError) {
                 console.error('Error fetching memberships:', membershipsError)
             }
@@ -2419,7 +2422,7 @@ export default function Dealer() {
             } catch (asstCatchErr) {
                 console.warn('Could not fetch member_line_assistants:', asstCatchErr)
             }
-            
+
             // Add dealer members to downstreamDealers (will be merged with connections later)
             const dealerMembersTransformed = dealerMembers.map(m => ({
                 id: m.id,
@@ -2525,7 +2528,7 @@ export default function Dealer() {
             clearTimeout(timeoutId)
             setLoading(false)
         }
-        
+
         // Fetch dealer credit and bank account
         fetchDealerCredit()
         fetchAssignedBankAccount()
@@ -2537,12 +2540,12 @@ export default function Dealer() {
     async function fetchUpstreamDealers() {
         if (!user?.id) return
         setLoadingUpstream(true)
-        
+
         const timeoutId = setTimeout(() => {
             console.warn('Fetch upstream dealers timeout')
             setLoadingUpstream(false)
         }, 10000)
-        
+
         try {
             // Fetch manual upstream connections
             const { data: manualData, error: manualError } = await supabase
@@ -2572,13 +2575,13 @@ export default function Dealer() {
                 .neq('dealer_id', user.id)
 
             clearTimeout(timeoutId)
-            
+
             let allDealers = []
-            
+
             if (!manualError && manualData) {
                 allDealers = [...manualData]
             }
-            
+
             if (!membershipError && membershipData) {
                 const membershipDealers = membershipData
                     .filter(m => m.profiles?.id && m.profiles?.role === 'dealer')
@@ -2593,12 +2596,12 @@ export default function Dealer() {
                         is_from_membership: true,
                         created_at: m.created_at
                     }))
-                
+
                 const existingIds = allDealers.map(d => d.upstream_dealer_id).filter(Boolean)
                 const newDealers = membershipDealers.filter(d => !existingIds.includes(d.upstream_dealer_id))
                 allDealers = [...allDealers, ...newDealers]
             }
-            
+
             setUpstreamDealers(allDealers)
         } catch (error) {
             clearTimeout(timeoutId)
@@ -2981,12 +2984,12 @@ export default function Dealer() {
                 if (!rId) continue
                 const outAmt = Number(h.transferred_amount || 0)
                 const isThaiH = String(h.lottery_type || '').toLowerCase().includes('thai')
-                const histComm = Number(h.upstream_commission || 0) > 0 
-                    ? Number(h.upstream_commission) 
+                const histComm = Number(h.upstream_commission || 0) > 0
+                    ? Number(h.upstream_commission)
                     : (outAmt > 0 ? Math.round(outAmt * (isThaiH ? 0.30 : (25 / 120))) : 0)
                 const histWin = Number(h.upstream_winnings || 0)
                 if (histComm > 0 || histWin > 0) {
-                    const roundTransfers = allTransfersCombined.filter(t => 
+                    const roundTransfers = allTransfersCombined.filter(t =>
                         String(t.round_id) === rId || String(t.id) === rId ||
                         (h.round_id && String(t.round_id) === String(h.round_id)) ||
                         (h.id && String(t.round_id) === String(h.id))
@@ -3038,14 +3041,14 @@ export default function Dealer() {
                 transfers: allTransfersCombined
             })
             return combinedHistory;
-        historyLastFetchedRef.current = Date.now()
+            historyLastFetchedRef.current = Date.now()
         } catch (error) {
             console.error('Error fetching round history:', error)
         } finally {
             if (showSpinner) setHistoryLoading(false)
         }
     }
-    
+
     // Fetch dealer credit balance
     async function fetchDealerCredit() {
         if (!user?.id) return
@@ -3054,16 +3057,16 @@ export default function Dealer() {
             // First, recalculate pending_deduction to ensure it's up-to-date
             console.log('fetchDealerCredit: Recalculating pending_deduction...')
             await updatePendingDeduction(user.id)
-            
+
             // Then fetch the updated credit data
             const { data: creditData, error: creditError } = await supabase
                 .from('dealer_credits')
                 .select('*')
                 .eq('dealer_id', user.id)
                 .maybeSingle()
-            
+
             console.log('fetchDealerCredit - data:', creditData, 'error:', creditError)
-            
+
             if (creditData) {
                 const pendingDeduction = creditData.pending_deduction || 0
                 const outstandingDebt = Number(creditData.outstanding_debt || 0)
@@ -3101,7 +3104,7 @@ export default function Dealer() {
                     is_low_credit: availableCredit <= creditData.warning_threshold
                 })
             }
-            
+
             // Also fetch credit summary with subscription info
             const summary = await getDealerCreditSummary(user.id)
             setCreditSummary(summary)
@@ -3111,7 +3114,7 @@ export default function Dealer() {
             setCreditLoading(false)
         }
     }
-    
+
     // Fetch assigned bank account for topup
     async function fetchAssignedBankAccount() {
         if (!user?.id) return
@@ -3127,7 +3130,7 @@ export default function Dealer() {
                 .eq('dealer_id', user.id)
                 .eq('is_active', true)
                 .maybeSingle()
-            
+
             if (!error && data?.bank_account) {
                 setAssignedBankAccount(data.bank_account)
             } else {
@@ -3139,7 +3142,7 @@ export default function Dealer() {
                     .order('is_default', { ascending: false })
                     .limit(1)
                     .maybeSingle()
-                
+
                 if (defaultBank) {
                     setAssignedBankAccount(defaultBank)
                 }
@@ -3148,7 +3151,7 @@ export default function Dealer() {
             console.log('Bank assignment not available yet:', err)
         }
     }
-    
+
     // Fetch topup history
     async function fetchTopupHistory() {
         if (!user?.id) return
@@ -3159,7 +3162,7 @@ export default function Dealer() {
                 .eq('dealer_id', user.id)
                 .order('created_at', { ascending: false })
                 .limit(10)
-            
+
             if (!error && data) {
                 setTopupHistory(data)
             }
@@ -3167,7 +3170,7 @@ export default function Dealer() {
             console.log('Topup history not available yet:', err)
         }
     }
-    
+
     // Reset and close topup modal
     const handleCloseTopupModal = () => {
         setShowTopupModal(false)
@@ -3316,7 +3319,7 @@ export default function Dealer() {
 
                     await supabase
                         .from('dealer_credits')
-                        .update({ 
+                        .update({
                             balance: newBalance,
                             outstanding_debt: newDebt,
                             is_blocked: shouldUnblock ? false : Boolean(creditData.is_blocked),
@@ -3341,7 +3344,7 @@ export default function Dealer() {
                     transaction_type: 'topup',
                     amount: verifiedAmount,
                     balance_after: finalBalance,
-                    description: debtRecovered > 0 
+                    description: debtRecovered > 0
                         ? `เติมเครดิตจากสลิป (อัตโนมัติ SlipOK) - หักยอดค้าง ฿${debtRecovered.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`
                         : 'เติมเครดิตจากสลิป (อัตโนมัติ SlipOK)'
                 })
@@ -3359,9 +3362,9 @@ export default function Dealer() {
                 // Success feedback and popup alert
                 const formattedAmount = verifiedAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
                 const debtMsg = debtRecovered > 0 ? ` (หักยอดค้าง ฿${debtRecovered.toLocaleString('th-TH', { minimumFractionDigits: 2 })})` : ''
-                
+
                 toast.success(`เติมเครดิตจำนวน ฿${formattedAmount} เรียบร้อยแล้ว!${debtMsg}`, 4000)
-                
+
                 setTopupSuccessData({
                     amount: verifiedAmount,
                     formattedAmount,
@@ -3670,7 +3673,7 @@ export default function Dealer() {
     function copyMemberCredentials(member) {
         const loginUrl = window.location.origin + '/login'
         const text = `🎰 ข้อมูลเข้าสู่ระบบ\n\n📧 อีเมล: ${member.email}\n🔑 รหัสผ่าน: 123456\n🔗 ลิงก์: ${loginUrl}\n\n⚠️ กรุณาเปลี่ยนรหัสผ่านหลังเข้าสู่ระบบ`
-        
+
         // Try modern clipboard API first, fallback to execCommand
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(() => {
@@ -3720,12 +3723,12 @@ export default function Dealer() {
     async function handleDeleteMember(member) {
         console.log('handleDeleteMember called:', member)
         console.log('membership_id:', member.membership_id)
-        
+
         if (!member.membership_id) {
             toast.error('ไม่พบ membership_id')
             return
         }
-        
+
         if (!confirm(`ต้องการลบ "${member.full_name || member.email}" ออกจากรายชื่อสมาชิกหรือไม่?\n\nการลบจะยกเลิกการเป็นสมาชิกของเจ้ามือนี้`)) return
 
         try {
@@ -3738,12 +3741,12 @@ export default function Dealer() {
             console.log('Delete response:', { data, error, count })
 
             if (error) throw error
-            
+
             if (!data || data.length === 0) {
                 toast.error('ไม่สามารถลบได้ - อาจไม่มีสิทธิ์หรือไม่พบข้อมูล')
                 return
             }
-            
+
             toast.success('ลบสมาชิกสำเร็จ')
             fetchData()
         } catch (error) {
@@ -3892,20 +3895,20 @@ export default function Dealer() {
             console.log('Approving dealer:', dealer)
             console.log('Connection ID:', dealer.connection_id)
             console.log('Is from membership:', dealer.is_from_membership)
-            
+
             let data, error
-            
+
             if (dealer.is_from_membership) {
                 // Update in user_dealer_memberships table
                 const result = await supabase
                     .from('user_dealer_memberships')
-                    .update({ 
+                    .update({
                         status: 'active',
                         approved_at: new Date().toISOString()
                     })
                     .eq('id', dealer.connection_id)
                     .select()
-                
+
                 data = result.data
                 error = result.error
                 console.log('Membership update result:', { data, error })
@@ -3913,33 +3916,33 @@ export default function Dealer() {
                 // Update in dealer_upstream_connections table
                 const result = await supabase
                     .from('dealer_upstream_connections')
-                    .update({ 
+                    .update({
                         status: 'active',
                         updated_at: new Date().toISOString()
                     })
                     .eq('id', dealer.connection_id)
                     .select()
-                
+
                 data = result.data
                 error = result.error
                 console.log('Connection update result:', { data, error })
             }
 
             if (error) throw error
-            
+
             if (!data || data.length === 0) {
                 console.error('No rows updated - RLS policy may be blocking update')
                 toast.error('ไม่สามารถอัพเดทได้ - อาจมีปัญหา RLS policy')
                 return
             }
-            
+
             // Update local state
-            setDownstreamDealers(prev => prev.map(d => 
-                d.connection_id === dealer.connection_id 
-                    ? { ...d, membership_status: 'active' } 
+            setDownstreamDealers(prev => prev.map(d =>
+                d.connection_id === dealer.connection_id
+                    ? { ...d, membership_status: 'active' }
                     : d
             ))
-            
+
             toast.success(`ยืนยัน "${dealer.full_name || dealer.email}" เป็นเจ้ามือตีเข้าสำเร็จ`)
         } catch (error) {
             console.error('Error approving downstream dealer:', error)
@@ -3955,19 +3958,19 @@ export default function Dealer() {
             console.log('Rejecting dealer:', dealer)
             console.log('Connection ID:', dealer.connection_id)
             console.log('Is from membership:', dealer.is_from_membership)
-            
+
             let data, error
-            
+
             if (dealer.is_from_membership) {
                 // Update in user_dealer_memberships table
                 const result = await supabase
                     .from('user_dealer_memberships')
-                    .update({ 
+                    .update({
                         status: 'rejected'
                     })
                     .eq('id', dealer.connection_id)
                     .select()
-                
+
                 data = result.data
                 error = result.error
                 console.log('Membership reject result:', { data, error })
@@ -3975,33 +3978,33 @@ export default function Dealer() {
                 // Update in dealer_upstream_connections table
                 const result = await supabase
                     .from('dealer_upstream_connections')
-                    .update({ 
+                    .update({
                         status: 'rejected',
                         updated_at: new Date().toISOString()
                     })
                     .eq('id', dealer.connection_id)
                     .select()
-                
+
                 data = result.data
                 error = result.error
                 console.log('Connection reject result:', { data, error })
             }
 
             if (error) throw error
-            
+
             if (!data || data.length === 0) {
                 console.error('No rows updated - RLS policy may be blocking update')
                 toast.error('ไม่สามารถอัพเดทได้ - อาจมีปัญหา RLS policy')
                 return
             }
-            
+
             // Update local state
-            setDownstreamDealers(prev => prev.map(d => 
-                d.connection_id === dealer.connection_id 
-                    ? { ...d, membership_status: 'rejected' } 
+            setDownstreamDealers(prev => prev.map(d =>
+                d.connection_id === dealer.connection_id
+                    ? { ...d, membership_status: 'rejected' }
                     : d
             ))
-            
+
             toast.success('ปฏิเสธคำขอสำเร็จ')
         } catch (error) {
             console.error('Error rejecting downstream dealer:', error)
@@ -4017,7 +4020,7 @@ export default function Dealer() {
         try {
             const { error } = await supabase
                 .from('dealer_upstream_connections')
-                .update({ 
+                .update({
                     status: newBlockedState ? 'blocked' : 'active',
                     is_blocked: newBlockedState,
                     updated_at: new Date().toISOString()
@@ -4025,14 +4028,14 @@ export default function Dealer() {
                 .eq('id', dealer.connection_id)
 
             if (error) throw error
-            
+
             // Update local state
-            setDownstreamDealers(prev => prev.map(d => 
-                d.connection_id === dealer.connection_id 
-                    ? { ...d, membership_status: newBlockedState ? 'blocked' : 'active' } 
+            setDownstreamDealers(prev => prev.map(d =>
+                d.connection_id === dealer.connection_id
+                    ? { ...d, membership_status: newBlockedState ? 'blocked' : 'active' }
                     : d
             ))
-            
+
             toast.success(newBlockedState ? 'บล็อคเจ้ามือสำเร็จ' : 'ปลดบล็อคเจ้ามือสำเร็จ')
         } catch (error) {
             console.error('Error blocking downstream dealer:', error)
@@ -4051,7 +4054,7 @@ export default function Dealer() {
                 .eq('id', dealer.connection_id)
 
             if (error) throw error
-            
+
             setDownstreamDealers(prev => prev.filter(d => d.connection_id !== dealer.connection_id))
             toast.success('ยกเลิกการเชื่อมต่อสำเร็จ')
         } catch (error) {
@@ -4081,7 +4084,7 @@ export default function Dealer() {
             // Combine date and time - store as ISO string with timezone
             const openDateTime = new Date(`${roundForm.open_date}T${roundForm.open_time}:00`)
             const closeDateTime = new Date(`${roundForm.close_date}T${roundForm.close_time}:00`)
-            
+
             // Format as ISO string preserving local time intent
             const formatLocalDateTime = (date) => {
                 const year = date.getFullYear()
@@ -4224,18 +4227,18 @@ export default function Dealer() {
             (async () => {
                 try {
                     const { data: immediateBillingResult, error: immediateBillingError } = await supabase
-                        .rpc('create_immediate_billing_record', { 
+                        .rpc('create_immediate_billing_record', {
                             p_round_id: roundId,
                             p_dealer_id: user.id
                         })
-                    
+
                     if (!immediateBillingError && immediateBillingResult?.success && immediateBillingResult?.amount_deducted > 0) {
                         console.log('Immediate billing success:', immediateBillingResult)
                         toast.info(`ตัดเครดิต ฿${immediateBillingResult.amount_deducted.toLocaleString()} สำเร็จ`)
                     } else {
                         const { data: result, error: creditError } = await supabase
                             .rpc('finalize_round_credit', { p_round_id: roundId })
-                        
+
                         if (!creditError && result?.total_deducted > 0) {
                             console.log('Regular finalization success:', result)
                             toast.info(`ตัดเครดิต ฿${result.total_deducted.toLocaleString()} สำเร็จ`)
@@ -4275,17 +4278,17 @@ export default function Dealer() {
             if (roundStatus === 'open') {
                 try {
                     const { data: immediateBillingResult, error: immediateBillingError } = await supabase
-                        .rpc('create_immediate_billing_record', { 
+                        .rpc('create_immediate_billing_record', {
                             p_round_id: roundId,
                             p_dealer_id: user?.id
                         })
-                    
+
                     if (!immediateBillingError && immediateBillingResult?.success && immediateBillingResult?.amount_deducted > 0) {
                         toast.info(`หักค่าธรรมเนียม ฿${immediateBillingResult.amount_deducted.toLocaleString()} ก่อนลบงวด`)
                     } else {
                         const { data: creditResult, error: creditError } = await supabase
                             .rpc('finalize_round_credit', { p_round_id: roundId })
-                        
+
                         if (!creditError && creditResult?.total_deducted > 0) {
                             toast.info(`หักค่าธรรมเนียม ฿${creditResult.total_deducted.toLocaleString()} ก่อนลบงวด`)
                         }
@@ -4298,7 +4301,7 @@ export default function Dealer() {
             // Call secure atomic RPC to delete round and cascade child records
             console.log('[handleDeleteRound] Calling dealer_delete_round:', { roundId, dealerId: user?.id })
             const { data: deleteResult, error: deleteError } = await supabase
-                .rpc('dealer_delete_round', { 
+                .rpc('dealer_delete_round', {
                     p_round_id: roundId,
                     p_dealer_id: user?.id || null
                 })
@@ -4360,7 +4363,7 @@ export default function Dealer() {
                 p_round_id: roundId,
                 p_dealer_id: user?.id || null
             })
-            const networkTimeout = new Promise((_, reject) => 
+            const networkTimeout = new Promise((_, reject) =>
                 setTimeout(() => reject(new Error('การเชื่อมต่อหมดเวลา กรุณาลองใหม่')), 10000)
             )
             const minSpinTime = new Promise(resolve => setTimeout(resolve, 800))
@@ -4372,7 +4375,7 @@ export default function Dealer() {
 
             const { data, error } = rpcRes || {}
             if (loadingToastId && toast?.dismiss) {
-                try { toast.dismiss(loadingToastId) } catch (e) {}
+                try { toast.dismiss(loadingToastId) } catch (e) { }
             }
 
             if (error || !data?.success) {
@@ -4403,7 +4406,7 @@ export default function Dealer() {
             // If an expanded round card is currently open, refresh its details immediately
             const activeTargetId = historyId || expandedHistoryId
             const list = Array.isArray(updatedHistoryList) && updatedHistoryList.length > 0 ? updatedHistoryList : roundHistory
-            const targetHist = list.find(h => 
+            const targetHist = list.find(h =>
                 (activeTargetId && (h.id === activeTargetId || h.round_id === activeTargetId)) ||
                 (roundId && (h.round_id === roundId || h.id === roundId))
             )
@@ -4414,7 +4417,7 @@ export default function Dealer() {
             if (!isSilent) toast.success('ซิงค์ยอดเข้าแท็บประวัติเรียบร้อยแล้ว')
         } catch (err) {
             if (loadingToastId && toast?.dismiss) {
-                try { toast.dismiss(loadingToastId) } catch (e) {}
+                try { toast.dismiss(loadingToastId) } catch (e) { }
             }
             if (!isSilent) toast.error('เกิดข้อผิดพลาด: ' + (err.message || ''))
         } finally {
@@ -4601,7 +4604,7 @@ export default function Dealer() {
             // Extend close_time to end of today (23:59)
             const now = new Date()
             const newCloseTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
-            
+
             // Format as ISO string with timezone
             const formatLocalDateTime = (date) => {
                 const year = date.getFullYear()
@@ -4619,14 +4622,14 @@ export default function Dealer() {
 
             const { error } = await supabase
                 .from('lottery_rounds')
-                .update({ 
+                .update({
                     close_time: formatLocalDateTime(newCloseTime),
                     status: 'open'
                 })
                 .eq('id', round.id)
 
             if (error) throw error
-            
+
             // Update local state smoothly without full page reload
             const updatedCloseTime = formatLocalDateTime(newCloseTime)
             setRounds(prev => prev.map(r => r.id === round.id ? { ...r, close_time: updatedCloseTime, status: 'open' } : r))
@@ -4674,7 +4677,7 @@ export default function Dealer() {
                 <span className="status-badge closed" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
                     <FiLock /> ปิดรับแล้ว
                     {showReopenButton && !isAnnounced && !isAuditLocked && (
-                        <button 
+                        <button
                             className="btn-reopen"
                             onClick={(e) => handleReopenRound(round, e)}
                             title="เปิดรับใหม่"
@@ -4727,7 +4730,7 @@ export default function Dealer() {
                             <p>จัดการงวดหวยและดูรายการที่ส่งเข้ามา</p>
                         </div>
                     </div>
-                    
+
                     {/* Credit Display - Full width, clickable to open topup modal */}
                     {(() => {
                         // Calculate credit level for color coding
@@ -4737,23 +4740,23 @@ export default function Dealer() {
                         const isCritical = availableCredit <= 0 || isBlocked
                         const isLow = availableCredit > 0 && availableCredit <= warningThreshold
                         const isMedium = availableCredit > warningThreshold && availableCredit <= warningThreshold * 3
-                        
-                        const bgColor = isCritical ? 'rgba(239, 68, 68, 0.15)' : 
-                                       isLow ? 'rgba(245, 158, 11, 0.15)' : 
-                                       isMedium ? 'rgba(251, 191, 36, 0.1)' :
-                                       'rgba(16, 185, 129, 0.15)'
-                        const borderColor = isCritical ? 'var(--color-danger)' : 
-                                           isLow ? 'var(--color-warning)' : 
-                                           isMedium ? '#f59e0b' :
-                                           'var(--color-success)'
-                        const textColor = isCritical ? 'var(--color-danger)' : 
-                                         isLow ? 'var(--color-warning)' : 
-                                         isMedium ? '#f59e0b' :
-                                         'var(--color-success)'
-                        
+
+                        const bgColor = isCritical ? 'rgba(239, 68, 68, 0.15)' :
+                            isLow ? 'rgba(245, 158, 11, 0.15)' :
+                                isMedium ? 'rgba(251, 191, 36, 0.1)' :
+                                    'rgba(16, 185, 129, 0.15)'
+                        const borderColor = isCritical ? 'var(--color-danger)' :
+                            isLow ? 'var(--color-warning)' :
+                                isMedium ? '#f59e0b' :
+                                    'var(--color-success)'
+                        const textColor = isCritical ? 'var(--color-danger)' :
+                            isLow ? 'var(--color-warning)' :
+                                isMedium ? '#f59e0b' :
+                                    'var(--color-success)'
+
                         return (
-                            <div 
-                                className="credit-display card" 
+                            <div
+                                className="credit-display card"
                                 onClick={() => setShowTopupModal(true)}
                                 style={{
                                     padding: '0.75rem 1rem',
@@ -4781,8 +4784,8 @@ export default function Dealer() {
                                     <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', marginBottom: '0.15rem' }}>
                                         เครดิตคงเหลือ
                                     </div>
-                                    <div style={{ 
-                                        fontSize: '1.35rem', 
+                                    <div style={{
+                                        fontSize: '1.35rem',
                                         fontWeight: 'bold',
                                         color: textColor
                                     }}>
@@ -4795,10 +4798,10 @@ export default function Dealer() {
                                     )}
                                 </div>
                                 {isBlocked && (
-                                    <div style={{ 
-                                        background: 'var(--color-danger)', 
-                                        color: 'white', 
-                                        padding: '0.25rem 0.5rem', 
+                                    <div style={{
+                                        background: 'var(--color-danger)',
+                                        color: 'white',
+                                        padding: '0.25rem 0.5rem',
                                         borderRadius: '4px',
                                         fontSize: '0.65rem',
                                         fontWeight: 'bold'
@@ -4807,10 +4810,10 @@ export default function Dealer() {
                                         บล็อค
                                     </div>
                                 )}
-                                <div style={{ 
-                                    background: 'var(--color-primary)', 
-                                    color: 'black', 
-                                    padding: '0.4rem 0.75rem', 
+                                <div style={{
+                                    background: 'var(--color-primary)',
+                                    color: 'black',
+                                    padding: '0.4rem 0.75rem',
                                     borderRadius: '6px',
                                     fontSize: '0.75rem',
                                     fontWeight: 'bold',
@@ -4828,7 +4831,7 @@ export default function Dealer() {
 
                 {/* Credit Blocked / Outstanding Debt Warning */}
                 {(dealerCredit?.is_blocked || (dealerCredit?.outstanding_debt || 0) > 0) && (
-                    <div className="alert alert-danger" style={{ 
+                    <div className="alert alert-danger" style={{
                         marginBottom: '1rem',
                         display: 'flex',
                         alignItems: 'center',
@@ -4941,13 +4944,25 @@ export default function Dealer() {
                             <div className={`rounds-section ${focusedRound ? 'dealer-focus-workspace' : ''}`}>
                                 {focusedRound ? (
                                     <div className="dealer-workspace-bar">
-                                        <button
-                                            type="button"
-                                            className="btn btn-outline btn-sm dealer-workspace-back-btn"
-                                            onClick={() => setExpandedRoundId(null)}
-                                        >
-                                            <FiArrowLeft /> กลับหน้างวดทั้งหมด
-                                        </button>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                            {!showMasterSidebar && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-outline btn-sm dealer-workspace-sidebar-toggle"
+                                                    onClick={() => setShowMasterSidebar(true)}
+                                                    title="แสดงแถบรายชื่องวดด้านซ้าย"
+                                                >
+                                                    <FiSidebar /> แถบงวด
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                className="btn btn-outline btn-sm dealer-workspace-back-btn"
+                                                onClick={() => setExpandedRoundId(null)}
+                                            >
+                                                <FiArrowLeft /> กลับหน้างวดทั้งหมด
+                                            </button>
+                                        </div>
 
                                         <div className="dealer-workspace-bar-right">
                                             {displayedRounds.length > 1 && (
@@ -5015,24 +5030,24 @@ export default function Dealer() {
 
                                         {/* Filter bar for closed rounds */}
                                         {roundsTab === 'closed' && closedRounds.length > 0 && (
-                                    <div className="history-filters-bar closed-rounds-filter-bar">
-                                        <div className="history-filter-item closed-rounds-filter-item">
-                                            <label>🎯 ประเภทหวย:</label>
-                                            <select
-                                                className="form-control"
-                                                value={closedLotteryTypeFilter}
-                                                onChange={e => setClosedLotteryTypeFilter(e.target.value)}
-                                            >
-                                                <option value="all">หวยทุกประเภท</option>
-                                                {availableClosedLotteryTypes.map(type => (
-                                                    <option key={type} value={type}>
-                                                        {LOTTERY_TYPES[type] || type}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    </div>
-                                )}
+                                            <div className="history-filters-bar closed-rounds-filter-bar">
+                                                <div className="history-filter-item closed-rounds-filter-item">
+                                                    <label>🎯 ประเภทหวย:</label>
+                                                    <select
+                                                        className="form-control"
+                                                        value={closedLotteryTypeFilter}
+                                                        onChange={e => setClosedLotteryTypeFilter(e.target.value)}
+                                                    >
+                                                        <option value="all">หวยทุกประเภท</option>
+                                                        {availableClosedLotteryTypes.map(type => (
+                                                            <option key={type} value={type}>
+                                                                {LOTTERY_TYPES[type] || type}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        )}
                                     </>
                                 )}
 
@@ -5055,9 +5070,9 @@ export default function Dealer() {
                                             <div className="history-filters-bar">
                                                 <div className="history-filter-item">
                                                     <label>📅 เลือกเดือน:</label>
-                                                    <select 
-                                                        className="form-control" 
-                                                        value={historyMonthFilter} 
+                                                    <select
+                                                        className="form-control"
+                                                        value={historyMonthFilter}
                                                         onChange={e => setHistoryMonthFilter(e.target.value)}
                                                     >
                                                         <option value="all">ทุกเดือน</option>
@@ -5068,9 +5083,9 @@ export default function Dealer() {
                                                 </div>
                                                 <div className="history-filter-item">
                                                     <label>🎯 ประเภทหวย:</label>
-                                                    <select 
-                                                        className="form-control" 
-                                                        value={historyTypeFilter} 
+                                                    <select
+                                                        className="form-control"
+                                                        value={historyTypeFilter}
                                                         onChange={e => setHistoryTypeFilter(e.target.value)}
                                                     >
                                                         <option value="all">ทุกประเภทหวย</option>
@@ -5081,9 +5096,9 @@ export default function Dealer() {
                                                 </div>
                                                 <div className="history-filter-item">
                                                     <label>💳 สถานะชำระ:</label>
-                                                    <select 
-                                                        className="form-control" 
-                                                        value={historySettlementFilter} 
+                                                    <select
+                                                        className="form-control"
+                                                        value={historySettlementFilter}
                                                         onChange={e => setHistorySettlementFilter(e.target.value)}
                                                     >
                                                         <option value="all">ทั้งหมด</option>
@@ -5095,15 +5110,15 @@ export default function Dealer() {
                                                     <label>👤 ผู้ส่งเลข:</label>
                                                     <div className="history-search-wrapper">
                                                         <FiSearch className="history-search-icon" />
-                                                        <input 
-                                                            type="text" 
-                                                            className="form-control history-search-input" 
+                                                        <input
+                                                            type="text"
+                                                            className="form-control history-search-input"
                                                             placeholder="ค้นชื่อ, ชื่อไลน์, รหัส 5 ตัว..."
                                                             value={historySenderSearch}
                                                             onChange={e => setHistorySenderSearch(e.target.value)}
                                                         />
                                                         {historySenderSearch && (
-                                                            <button 
+                                                            <button
                                                                 type="button"
                                                                 className="history-search-clear-btn"
                                                                 onClick={() => setHistorySenderSearch('')}
@@ -5231,13 +5246,13 @@ export default function Dealer() {
                                             {filteredRoundHistory.length === 0 ? (
                                                 <div className="empty-state card" style={{ padding: '2rem', textAlign: 'center' }}>
                                                     <p style={{ color: 'var(--color-text-muted)', marginBottom: historySenderSearch ? '0.75rem' : 0 }}>
-                                                        {historySenderSearch 
+                                                        {historySenderSearch
                                                             ? `ไม่พบประวัติงวดหวยที่ "${historySenderSearch}" ส่งเลข`
                                                             : 'ไม่พบประวัติหวยที่ตรงกับเงื่อนไขการค้นหา'}
                                                     </p>
                                                     {historySenderSearch && (
-                                                        <button 
-                                                            className="btn btn-secondary" 
+                                                        <button
+                                                            className="btn btn-secondary"
                                                             style={{ fontSize: '0.8rem', padding: '0.35rem 0.85rem' }}
                                                             onClick={() => setHistorySenderSearch('')}
                                                         >
@@ -5373,8 +5388,8 @@ export default function Dealer() {
                                                             } else {
                                                                 hOutAmt = history.transferred_amount || 0
                                                                 const isThaiHistory = String(history.lottery_type || '').toLowerCase().includes('thai')
-                                                                const outCommFallback = Number(history.upstream_commission || 0) > 0 
-                                                                    ? Number(history.upstream_commission) 
+                                                                const outCommFallback = Number(history.upstream_commission || 0) > 0
+                                                                    ? Number(history.upstream_commission)
                                                                     : (hOutAmt > 0 ? Math.round(hOutAmt * (isThaiHistory ? 0.30 : (25 / 120))) : 0)
                                                                 hOutComm = outCommFallback
                                                                 hOutWin = history.upstream_winnings || 0
@@ -5387,17 +5402,17 @@ export default function Dealer() {
                                                             hasActivity = settlementDetails.hasActivity || (Number(history.total_entries || 0) > 0) || (Number(history.total_amount || 0) > 0) || (Number(history.transferred_amount || 0) > 0) || (effectiveTransfers.length > 0)
                                                         }
                                                         return (
-                                                            <div 
-                                                                key={history.id} 
-                                                                className={`round-accordion-item ${history.lottery_type} ${isSettled ? 'settled-round' : ''} ${isHeaderFocused ? 'keyboard-focused' : ''}`} 
-                                                                style={{ 
-                                                                    borderRadius: '10px', 
-                                                                    overflow: 'hidden', 
+                                                            <div
+                                                                key={history.id}
+                                                                className={`round-accordion-item ${history.lottery_type} ${isSettled ? 'settled-round' : ''} ${isHeaderFocused ? 'keyboard-focused' : ''}`}
+                                                                style={{
+                                                                    borderRadius: '10px',
+                                                                    overflow: 'hidden',
                                                                     border: isHeaderFocused
                                                                         ? '1px solid #facc15'
-                                                                        : (isSettled ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid var(--color-border)'), 
-                                                                    borderLeft: isSettled 
-                                                                        ? '4px solid #10b981' 
+                                                                        : (isSettled ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid var(--color-border)'),
+                                                                    borderLeft: isSettled
+                                                                        ? '4px solid #10b981'
                                                                         : (isHeaderFocused ? '1px solid #facc15' : undefined),
                                                                     background: isSettled ? 'rgba(6, 78, 59, 0.12)' : 'var(--color-surface)',
                                                                     boxShadow: isHeaderFocused
@@ -5407,22 +5422,22 @@ export default function Dealer() {
                                                                 }}
                                                             >
                                                                 {/* Accordion Header - Clickable */}
-                                                                <div 
-                                                                    className={`round-accordion-header ${isSettled ? 'settled-header' : ''} ${isHeaderFocused ? 'keyboard-focused' : ''}`} 
+                                                                <div
+                                                                    className={`round-accordion-header ${isSettled ? 'settled-header' : ''} ${isHeaderFocused ? 'keyboard-focused' : ''}`}
                                                                     data-keyboard-target={`card-${cardIdx}-header`}
                                                                     onClick={() => {
                                                                         setKeyboardNavTarget({ cardIndex: cardIdx, section: 'header', rowIndex: null })
                                                                         toggleExpandHistory(history)
                                                                     }}
-                                                                    style={{ 
-                                                                        cursor: 'pointer', 
-                                                                        display: 'flex', 
-                                                                        alignItems: 'center', 
-                                                                        justifyContent: 'space-between', 
-                                                                        flexWrap: 'wrap', 
+                                                                    style={{
+                                                                        cursor: 'pointer',
+                                                                        display: 'flex',
+                                                                        alignItems: 'center',
+                                                                        justifyContent: 'space-between',
+                                                                        flexWrap: 'wrap',
                                                                         gap: '0.75rem',
-                                                                        background: isSettled 
-                                                                            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(6, 78, 59, 0.22) 100%)' 
+                                                                        background: isSettled
+                                                                            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(6, 78, 59, 0.22) 100%)'
                                                                             : undefined,
                                                                         borderBottom: isSettled && isExpanded ? '1px solid rgba(16, 185, 129, 0.25)' : undefined
                                                                     }}
@@ -5462,9 +5477,9 @@ export default function Dealer() {
                                                                                     <FiTrash2 size={16} />
                                                                                 </button>
                                                                                 {(() => {
-                                                                                    const targetRound = rounds.find(r => 
-                                                                                        r.id === history.round_id || 
-                                                                                        r.id === history.id || 
+                                                                                    const targetRound = rounds.find(r =>
+                                                                                        r.id === history.round_id ||
+                                                                                        r.id === history.id ||
                                                                                         (r.lottery_type === history.lottery_type && (getRoundCloseDate(r) === getRoundCloseDate(history) || r.round_date === history.round_date))
                                                                                     );
                                                                                     if (!targetRound) return null;
@@ -5497,25 +5512,25 @@ export default function Dealer() {
                                                                                             onMouseEnter={(e) => { if (!isSyncing) e.currentTarget.style.background = 'rgba(59, 130, 246, 0.15)' }}
                                                                                             onMouseLeave={(e) => { if (!isSyncing) e.currentTarget.style.background = 'none' }}
                                                                                         >
-                                                                                            <FiRefreshCw 
-                                                                                                size={15} 
-                                                                                                className={isSyncing ? 'spin' : ''} 
+                                                                                            <FiRefreshCw
+                                                                                                size={15}
+                                                                                                className={isSyncing ? 'spin' : ''}
                                                                                                 style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }}
                                                                                             />
                                                                                         </button>
                                                                                     );
                                                                                 })()}
                                                                                 {isSettled ? (
-                                                                                    <span 
-                                                                                        className="settled-status-badge settled" 
+                                                                                    <span
+                                                                                        className="settled-status-badge settled"
                                                                                         title="งวดนี้ยอดคงค้างเป็น 0 ทุกรายการแล้ว (เคลียร์ครบเรียบร้อย)"
                                                                                     >
                                                                                         <FiCheck size={12} />
                                                                                         <span>เคลียร์ครบแล้ว</span>
                                                                                     </span>
                                                                                 ) : hasActivity ? (
-                                                                                    <span 
-                                                                                        className="settled-status-badge pending" 
+                                                                                    <span
+                                                                                        className="settled-status-badge pending"
                                                                                         title="งวดนี้ยังมีรายการค้างชำระ"
                                                                                     >
                                                                                         <span>มียอดค้าง</span>
@@ -5581,7 +5596,7 @@ export default function Dealer() {
 
                                                                         {/* Row 3: Bottom Row with Net Profit Badge (Left) & Outstanding Badge (Right) */}
                                                                         <div className="history-stats-bottom-row">
-                                                                            <div 
+                                                                            <div
                                                                                 className={`history-total-profit-badge ${cardProfit > 0 ? 'positive' : (cardProfit < 0 ? 'negative' : '')}`}
                                                                                 title={`กำไรสุทธิรวมงวดนี้:\n• กำไรยอดรับ: ${hInProfit > 0 ? '+' : ''}฿${Math.round(hInProfit).toLocaleString()}\n• กำไรยอดตีออก: ${hOutProfit > 0 ? '+' : ''}฿${Math.round(hOutProfit).toLocaleString()}`}
                                                                                 style={{
@@ -5596,25 +5611,25 @@ export default function Dealer() {
                                                                                 </span>
                                                                             </div>
                                                                             {hasActivity && (
-                                                                                <div 
+                                                                                <div
                                                                                     className="history-outstanding-badge"
                                                                                     title={`ยอดคงค้างสุทธิ:\n• คนส่งค้างเจ้ามือ: +฿${settlementDetails.memberOwesDealer.toLocaleString()}\n• เจ้ามือค้างคนส่ง: -฿${settlementDetails.dealerOwesMember.toLocaleString()}\n• เราค้างเจ้ามือรับตีออก: -฿${settlementDetails.dealerOwesUpstream.toLocaleString()}\n• เจ้ามือรับตีออกค้างเรา: +฿${settlementDetails.upstreamOwesDealer.toLocaleString()}`}
                                                                                     style={{
-                                                                                        background: isSettled 
-                                                                                            ? 'rgba(16, 185, 129, 0.12)' 
+                                                                                        background: isSettled
+                                                                                            ? 'rgba(16, 185, 129, 0.12)'
                                                                                             : (settlementDetails.netOutstanding < 0 ? 'rgba(239, 68, 68, 0.12)' : 'rgba(245, 158, 11, 0.12)'),
-                                                                                        color: isSettled 
-                                                                                            ? 'var(--color-success, #10b981)' 
+                                                                                        color: isSettled
+                                                                                            ? 'var(--color-success, #10b981)'
                                                                                             : (settlementDetails.netOutstanding < 0 ? 'var(--color-danger, #ef4444)' : 'var(--color-warning, #f59e0b)'),
-                                                                                        border: `1px solid ${isSettled 
-                                                                                            ? 'rgba(16, 185, 129, 0.25)' 
+                                                                                        border: `1px solid ${isSettled
+                                                                                            ? 'rgba(16, 185, 129, 0.25)'
                                                                                             : (settlementDetails.netOutstanding < 0 ? 'rgba(239, 68, 68, 0.25)' : 'rgba(245, 158, 11, 0.25)')}`
                                                                                     }}
                                                                                 >
                                                                                     <span className="badge-label">คงค้าง :</span>
                                                                                     <span className="badge-value">
-                                                                                        {isSettled 
-                                                                                            ? '฿0' 
+                                                                                        {isSettled
+                                                                                            ? '฿0'
                                                                                             : `${settlementDetails.netOutstanding > 0 ? '+' : (settlementDetails.netOutstanding < 0 ? '-' : '')}฿${Math.abs(settlementDetails.netOutstanding).toLocaleString()}`}
                                                                                     </span>
                                                                                 </div>
@@ -5635,7 +5650,7 @@ export default function Dealer() {
                                                                             (() => {
                                                                                 const { userHistories, payments: allPayments } = getRoundUserHistoriesAndPayments(history)
                                                                                 const { effectiveTransfers, allUpstreamPayments } = getRoundTransfersAndPayments(history)
-                                                                                
+
                                                                                 const roundSearchQuery = (historyMemberSearchQuery[history.id] || '').trim().toLowerCase()
                                                                                 const currentMemberFilter = roundMemberSettlementFilter[history.id] || historySettlementFilter || 'pending'
                                                                                 const filteredUserHistories = getFilteredHistoryUsers(history)
@@ -5705,63 +5720,63 @@ export default function Dealer() {
                                                                                                                                     paymentBtn.click()
                                                                                                                                     return
                                                                                                                                 }
-                                                                                                } else {
-                                                                                                    setExpandedMemberSettlementId(targetKey)
-                                                                                                }
-                                                                                            }
-                                                                                        } else if (e.key === 'ArrowDown') {
-                                                                                            e.preventDefault()
-                                                                                            e.currentTarget.blur()
-                                                                                            if (filteredUserHistories.length > 0) {
-                                                                                                setKeyboardNavTarget({ cardIndex: cardIdx, section: 'member', rowIndex: 0 })
-                                                                                            }
-                                                                                        } else if (e.key === 'Escape') {
-                                                                                            e.preventDefault()
-                                                                                            setHistoryMemberSearchQuery(prev => ({ ...prev, [history.id]: '' }))
-                                                                                        }
-                                                                                    }}
-                                                                                    style={{
-                                                                                        paddingLeft: "1.85rem",
-                                                                                        paddingRight: (historyMemberSearchQuery[history.id] || "") ? "1.8rem" : "0.65rem",
-                                                                                        paddingTop: "0.25rem",
-                                                                                        paddingBottom: "0.25rem",
-                                                                                        fontSize: "0.8rem",
-                                                                                        borderRadius: "6px",
-                                                                                        background: "rgba(0, 0, 0, 0.35)",
-                                                                                        border: "1px solid rgba(255, 255, 255, 0.15)",
-                                                                                        color: "#f8fafc",
-                                                                                        width: "180px",
-                                                                                        maxWidth: "100%",
-                                                                                        outline: "none"
-                                                                                    }}
-                                                                                />
-                                                                                                        {(historyMemberSearchQuery[history.id] || "") && (
-                                                                                                            <button
-                                                                                                                type="button"
-                                                                                                                onClick={() => setHistoryMemberSearchQuery(prev => ({ ...prev, [history.id]: "" }))}
-                                                                                                                style={{
-                                                                                                                    position: "absolute",
-                                                                                                                    right: "0.35rem",
-                                                                                                                    top: "50%",
-                                                                                                                    transform: "translateY(-50%)",
-                                                                                                                    background: "transparent",
-                                                                                                                    border: "none",
-                                                                                                                    color: "var(--color-text-muted)",
-                                                                                                                    cursor: "pointer",
-                                                                                                                    padding: "0.15rem",
-                                                                                                                    display: "inline-flex",
-                                                                                                                    alignItems: "center",
-                                                                                                                    justifyContent: "center"
+                                                                                                                            } else {
+                                                                                                                                setExpandedMemberSettlementId(targetKey)
+                                                                                                                            }
+                                                                                                                        }
+                                                                                                                    } else if (e.key === 'ArrowDown') {
+                                                                                                                        e.preventDefault()
+                                                                                                                        e.currentTarget.blur()
+                                                                                                                        if (filteredUserHistories.length > 0) {
+                                                                                                                            setKeyboardNavTarget({ cardIndex: cardIdx, section: 'member', rowIndex: 0 })
+                                                                                                                        }
+                                                                                                                    } else if (e.key === 'Escape') {
+                                                                                                                        e.preventDefault()
+                                                                                                                        setHistoryMemberSearchQuery(prev => ({ ...prev, [history.id]: '' }))
+                                                                                                                    }
                                                                                                                 }}
-                                                                                                                title="ล้างคำค้นหา"
-                                                                                                            >
-                                                                                                                <FiX size={13} />
-                                                                                                            </button>
-                                                                                                        )}
+                                                                                                                style={{
+                                                                                                                    paddingLeft: "1.85rem",
+                                                                                                                    paddingRight: (historyMemberSearchQuery[history.id] || "") ? "1.8rem" : "0.65rem",
+                                                                                                                    paddingTop: "0.25rem",
+                                                                                                                    paddingBottom: "0.25rem",
+                                                                                                                    fontSize: "0.8rem",
+                                                                                                                    borderRadius: "6px",
+                                                                                                                    background: "rgba(0, 0, 0, 0.35)",
+                                                                                                                    border: "1px solid rgba(255, 255, 255, 0.15)",
+                                                                                                                    color: "#f8fafc",
+                                                                                                                    width: "180px",
+                                                                                                                    maxWidth: "100%",
+                                                                                                                    outline: "none"
+                                                                                                                }}
+                                                                                                            />
+                                                                                                            {(historyMemberSearchQuery[history.id] || "") && (
+                                                                                                                <button
+                                                                                                                    type="button"
+                                                                                                                    onClick={() => setHistoryMemberSearchQuery(prev => ({ ...prev, [history.id]: "" }))}
+                                                                                                                    style={{
+                                                                                                                        position: "absolute",
+                                                                                                                        right: "0.35rem",
+                                                                                                                        top: "50%",
+                                                                                                                        transform: "translateY(-50%)",
+                                                                                                                        background: "transparent",
+                                                                                                                        border: "none",
+                                                                                                                        color: "var(--color-text-muted)",
+                                                                                                                        cursor: "pointer",
+                                                                                                                        padding: "0.15rem",
+                                                                                                                        display: "inline-flex",
+                                                                                                                        alignItems: "center",
+                                                                                                                        justifyContent: "center"
+                                                                                                                    }}
+                                                                                                                    title="ล้างคำค้นหา"
+                                                                                                                >
+                                                                                                                    <FiX size={13} />
+                                                                                                                </button>
+                                                                                                            )}
+                                                                                                        </div>
                                                                                                     </div>
-                                                                                                </div>
-                                                                                            )}
-                                                                                        </div>
+                                                                                                )}
+                                                                                            </div>
                                                                                             {userHistories.length === 0 ? (
                                                                                                 <div style={{ fontSize: "0.85rem", color: "var(--color-text-muted)", padding: "0.5rem" }}>ไม่มีรายละเอียดสมาชิกบันทึกไว้สำหรับงวดนี้</div>
                                                                                             ) : (
@@ -5790,193 +5805,193 @@ export default function Dealer() {
                                                                                                                 </tr>
                                                                                                             ) : (
                                                                                                                 filteredUserHistories.map((uh, memberIdx) => {
-                                                                                                                const memberName = uh.profiles?.full_name || uh.profiles?.line_display_name || uh.profiles?.email || "ไม่ระบุ"
-                                                                                                                const dealerProfit = Math.round(uh.total_amount || 0) - Math.round(uh.total_commission || 0) - Math.round(uh.total_winnings || 0)
-                                                                                                                const memberPayments = (allPayments || []).filter(p => p.user_id === uh.user_id)
-                                                                                                                const memberWinnings = Math.round(uh.total_winnings || 0)
-                                                                                                                const prizePaid = calculateMemberPrizePaid(memberPayments)
-                                                                                                                const initBal = calculateMemberInitialBalance(uh)
-                                                                                                                const currBal = calculateMemberCurrentBalance(initBal, memberPayments)
-                                                                                                                const settlementStatus = getMemberSettlementStatus(currBal)
-                                                                                                                const settlementKey = `${history.id}_${uh.user_id}`
-                                                                                                                const isExpanded = expandedMemberSettlementId === settlementKey
-                                                                                                                const isSettled = Boolean(settlementStatus.isSettled)
-                                                                                                                const isPrizeFullyPaid = memberWinnings > 0 && (prizePaid >= memberWinnings || isSettled)
-                                                                                                                const isPrizePartiallyPaid = memberWinnings > 0 && !isSettled && prizePaid > 0 && prizePaid < memberWinnings
-                                                                                                                const isRowFocused = keyboardNavTarget?.cardIndex === cardIdx && keyboardNavTarget?.section === 'member' && keyboardNavTarget?.rowIndex === memberIdx
+                                                                                                                    const memberName = uh.profiles?.full_name || uh.profiles?.line_display_name || uh.profiles?.email || "ไม่ระบุ"
+                                                                                                                    const dealerProfit = Math.round(uh.total_amount || 0) - Math.round(uh.total_commission || 0) - Math.round(uh.total_winnings || 0)
+                                                                                                                    const memberPayments = (allPayments || []).filter(p => p.user_id === uh.user_id)
+                                                                                                                    const memberWinnings = Math.round(uh.total_winnings || 0)
+                                                                                                                    const prizePaid = calculateMemberPrizePaid(memberPayments)
+                                                                                                                    const initBal = calculateMemberInitialBalance(uh)
+                                                                                                                    const currBal = calculateMemberCurrentBalance(initBal, memberPayments)
+                                                                                                                    const settlementStatus = getMemberSettlementStatus(currBal)
+                                                                                                                    const settlementKey = `${history.id}_${uh.user_id}`
+                                                                                                                    const isExpanded = expandedMemberSettlementId === settlementKey
+                                                                                                                    const isSettled = Boolean(settlementStatus.isSettled)
+                                                                                                                    const isPrizeFullyPaid = memberWinnings > 0 && (prizePaid >= memberWinnings || isSettled)
+                                                                                                                    const isPrizePartiallyPaid = memberWinnings > 0 && !isSettled && prizePaid > 0 && prizePaid < memberWinnings
+                                                                                                                    const isRowFocused = keyboardNavTarget?.cardIndex === cardIdx && keyboardNavTarget?.section === 'member' && keyboardNavTarget?.rowIndex === memberIdx
 
-                                                                                                                return (
-                                                                                                                    <Fragment key={uh.id || uh.user_id}>
-                                                                                                                        <tr 
-                                                                                                                            className={`history-row ${isSettled ? "row-settled" : ""} ${isExpanded ? "is-expanded" : ""} ${isRowFocused ? "keyboard-focused" : ""}`}
-                                                                                                                            data-keyboard-target={`card-${cardIdx}-member-${memberIdx}`}
-                                                                                                                            tabIndex={-1}
-                                                                                                                            style={{ 
-                                                                                                                                cursor: "pointer",
-                                                                                                                                transition: "background 0.2s ease"
-                                                                                                                            }}
-                                                                                                                            onClick={(e) => {
-                                                                                                                                if (e.target.closest('button')) return
-                                                                                                                                e.currentTarget.focus?.()
-                                                                                                                                setKeyboardNavTarget({ cardIndex: cardIdx, section: 'member', rowIndex: memberIdx })
-                                                                                                                                setExpandedMemberSettlementId(isExpanded ? null : settlementKey)
-                                                                                                                            }}
-                                                                                                                        >
-                                                                                                                            <td className="col-member" style={{ padding: "0.55rem 0.65rem", fontWeight: 600, whiteSpace: "nowrap" }}>
-                                                                                                                                <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                                                                                                                                    <span style={{ fontSize: "0.75rem", color: isSettled ? "var(--color-success, #10b981)" : "var(--color-primary)", opacity: 0.8 }}>
-                                                                                                                                        {isExpanded ? "▼" : "▶"}
-                                                                                                                                    </span>
-                                                                                                                                    {memberName}
-                                                                                                                                    {isSettled && (
-                                                                                                                                        <span 
-                                                                                                                                            title="เคลียร์ยอดครบแล้ว (ยอดค้าง = 0)"
-                                                                                                                                            style={{ 
-                                                                                                                                                display: "inline-flex", 
-                                                                                                                                                alignItems: "center", 
-                                                                                                                                                justifyContent: "center",
-                                                                                                                                                width: "15px",
-                                                                                                                                                height: "15px",
-                                                                                                                                                borderRadius: "50%",
-                                                                                                                                                background: "rgba(16, 185, 129, 0.18)",
-                                                                                                                                                color: "var(--color-success, #10b981)",
-                                                                                                                                                fontSize: "0.65rem",
-                                                                                                                                                fontWeight: "bold",
-                                                                                                                                                flexShrink: 0
-                                                                                                                                            }}
-                                                                                                                                        >
-                                                                                                                                            ✓
+                                                                                                                    return (
+                                                                                                                        <Fragment key={uh.id || uh.user_id}>
+                                                                                                                            <tr
+                                                                                                                                className={`history-row ${isSettled ? "row-settled" : ""} ${isExpanded ? "is-expanded" : ""} ${isRowFocused ? "keyboard-focused" : ""}`}
+                                                                                                                                data-keyboard-target={`card-${cardIdx}-member-${memberIdx}`}
+                                                                                                                                tabIndex={-1}
+                                                                                                                                style={{
+                                                                                                                                    cursor: "pointer",
+                                                                                                                                    transition: "background 0.2s ease"
+                                                                                                                                }}
+                                                                                                                                onClick={(e) => {
+                                                                                                                                    if (e.target.closest('button')) return
+                                                                                                                                    e.currentTarget.focus?.()
+                                                                                                                                    setKeyboardNavTarget({ cardIndex: cardIdx, section: 'member', rowIndex: memberIdx })
+                                                                                                                                    setExpandedMemberSettlementId(isExpanded ? null : settlementKey)
+                                                                                                                                }}
+                                                                                                                            >
+                                                                                                                                <td className="col-member" style={{ padding: "0.55rem 0.65rem", fontWeight: 600, whiteSpace: "nowrap" }}>
+                                                                                                                                    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                                                                                                                                        <span style={{ fontSize: "0.75rem", color: isSettled ? "var(--color-success, #10b981)" : "var(--color-primary)", opacity: 0.8 }}>
+                                                                                                                                            {isExpanded ? "▼" : "▶"}
                                                                                                                                         </span>
-                                                                                                                                    )}
-                                                                                                                                </span>
-                                                                                                                            </td>
-                                                                                                                            <td className="col-entries" style={{ padding: "0.55rem 0.4rem", textAlign: "center", whiteSpace: "nowrap" }}>{uh.total_entries}</td>
-                                                                                                                            <td className="col-amount" style={{ padding: "0.55rem 0.65rem", textAlign: "right", fontWeight: 600, whiteSpace: "nowrap" }}>฿{(uh.total_amount || 0).toLocaleString()}</td>
-                                                                                                                            <td className="col-comm" style={{ padding: "0.55rem 0.65rem", textAlign: "right", color: "var(--color-warning)", whiteSpace: "nowrap" }}>฿{Math.round(uh.total_commission || 0).toLocaleString()}</td>
-                                                                                                                            <td className="col-win" style={{ padding: "0.55rem 0.65rem", textAlign: "right", color: "var(--color-danger)", whiteSpace: "nowrap" }}>
-                                                                                                                                {(() => {
-                                                                                                                                    if (memberWinnings <= 0) {
-                                                                                                                                        return <span style={{ color: "var(--color-text-muted)" }}>฿0</span>
-                                                                                                                                    }
-                                                                                                                                    if (isPrizeFullyPaid) {
-                                                                                                                                        return (
-                                                                                                                                            <span 
-                                                                                                                                                style={{ 
-                                                                                                                                                    textDecoration: "line-through", 
-                                                                                                                                                    textDecorationThickness: "1.5px",
-                                                                                                                                                    color: "var(--color-danger)", 
-                                                                                                                                                    opacity: 0.65 
+                                                                                                                                        {memberName}
+                                                                                                                                        {isSettled && (
+                                                                                                                                            <span
+                                                                                                                                                title="เคลียร์ยอดครบแล้ว (ยอดค้าง = 0)"
+                                                                                                                                                style={{
+                                                                                                                                                    display: "inline-flex",
+                                                                                                                                                    alignItems: "center",
+                                                                                                                                                    justifyContent: "center",
+                                                                                                                                                    width: "15px",
+                                                                                                                                                    height: "15px",
+                                                                                                                                                    borderRadius: "50%",
+                                                                                                                                                    background: "rgba(16, 185, 129, 0.18)",
+                                                                                                                                                    color: "var(--color-success, #10b981)",
+                                                                                                                                                    fontSize: "0.65rem",
+                                                                                                                                                    fontWeight: "bold",
+                                                                                                                                                    flexShrink: 0
                                                                                                                                                 }}
-                                                                                                                                                title={isSettled ? `เคลียร์ยอดครบแล้ว (รวมเงินรางวัล ฿${memberWinnings.toLocaleString()})` : `ชำระเงินรางวัลครบแล้ว (฿${prizePaid.toLocaleString()})`}
                                                                                                                                             >
-                                                                                                                                                ฿{memberWinnings.toLocaleString()}
+                                                                                                                                                ✓
                                                                                                                                             </span>
-                                                                                                                                        )
-                                                                                                                                    }
-                                                                                                                                    if (isPrizePartiallyPaid) {
-                                                                                                                                        return (
-                                                                                                                                            <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", lineHeight: 1.25 }}>
-                                                                                                                                                <span style={{ color: "var(--color-danger)", fontWeight: 600 }}>
+                                                                                                                                        )}
+                                                                                                                                    </span>
+                                                                                                                                </td>
+                                                                                                                                <td className="col-entries" style={{ padding: "0.55rem 0.4rem", textAlign: "center", whiteSpace: "nowrap" }}>{uh.total_entries}</td>
+                                                                                                                                <td className="col-amount" style={{ padding: "0.55rem 0.65rem", textAlign: "right", fontWeight: 600, whiteSpace: "nowrap" }}>฿{(uh.total_amount || 0).toLocaleString()}</td>
+                                                                                                                                <td className="col-comm" style={{ padding: "0.55rem 0.65rem", textAlign: "right", color: "var(--color-warning)", whiteSpace: "nowrap" }}>฿{Math.round(uh.total_commission || 0).toLocaleString()}</td>
+                                                                                                                                <td className="col-win" style={{ padding: "0.55rem 0.65rem", textAlign: "right", color: "var(--color-danger)", whiteSpace: "nowrap" }}>
+                                                                                                                                    {(() => {
+                                                                                                                                        if (memberWinnings <= 0) {
+                                                                                                                                            return <span style={{ color: "var(--color-text-muted)" }}>฿0</span>
+                                                                                                                                        }
+                                                                                                                                        if (isPrizeFullyPaid) {
+                                                                                                                                            return (
+                                                                                                                                                <span
+                                                                                                                                                    style={{
+                                                                                                                                                        textDecoration: "line-through",
+                                                                                                                                                        textDecorationThickness: "1.5px",
+                                                                                                                                                        color: "var(--color-danger)",
+                                                                                                                                                        opacity: 0.65
+                                                                                                                                                    }}
+                                                                                                                                                    title={isSettled ? `เคลียร์ยอดครบแล้ว (รวมเงินรางวัล ฿${memberWinnings.toLocaleString()})` : `ชำระเงินรางวัลครบแล้ว (฿${prizePaid.toLocaleString()})`}
+                                                                                                                                                >
                                                                                                                                                     ฿{memberWinnings.toLocaleString()}
                                                                                                                                                 </span>
-                                                                                                                                                <span 
-                                                                                                                                                    style={{ 
-                                                                                                                                                        fontSize: "0.65rem", 
-                                                                                                                                                        color: "var(--color-warning, #f59e0b)", 
-                                                                                                                                                        fontWeight: "normal",
-                                                                                                                                                        whiteSpace: "nowrap" 
-                                                                                                                                                    }}
-                                                                                                                                                    title={`ชำระแล้ว ฿${prizePaid.toLocaleString()} / ค้างจ่ายอีก ฿${(memberWinnings - prizePaid).toLocaleString()}`}
-                                                                                                                                                >
-                                                                                                                                                    (จ่ายแล้ว ฿{prizePaid.toLocaleString()})
-                                                                                                                                                </span>
-                                                                                                                                            </div>
-                                                                                                                                        )
-                                                                                                                                    }
-                                                                                                                                    return <span style={{ color: "var(--color-danger)" }}>฿{memberWinnings.toLocaleString()}</span>
-                                                                                                                                })()}
-                                                                                                                            </td>
-                                                                                                                            <td className="col-profit" style={{ padding: "0.55rem 0.65rem", textAlign: "right", fontWeight: 600, color: dealerProfit >= 0 ? "var(--color-success)" : "var(--color-danger)", whiteSpace: "nowrap" }}>
-                                                                                                                                {dealerProfit >= 0 ? "+฿" : "-฿"}{Math.abs(Math.round(dealerProfit)).toLocaleString()}
-                                                                                                                            </td>
-                                                                                                                            <td className="col-settle" style={{ padding: "0.55rem 0.65rem", textAlign: "center", whiteSpace: "nowrap" }} onClick={e => e.stopPropagation()}>
-                                                                                                                                <button
-                                                                                                                                    type="button"
-                                                                                                                                    onClick={(e) => {
-                                                                                                                                        e.stopPropagation()
-                                                                                                                                        e.currentTarget.blur()
-                                                                                                                                        setKeyboardNavTarget({ cardIndex: cardIdx, section: 'member', rowIndex: memberIdx })
-                                                                                                                                        setExpandedMemberSettlementId(isExpanded ? null : settlementKey)
-                                                                                                                                    }}
-                                                                                                                                    style={{
-                                                                                                                                        display: "inline-flex",
-                                                                                                                                        alignItems: "center",
-                                                                                                                                        gap: "0.35rem",
-                                                                                                                                        padding: "0.25rem 0.65rem",
-                                                                                                                                        borderRadius: "9999px",
-                                                                                                                                        fontSize: "0.78rem",
-                                                                                                                                        fontWeight: 600,
-                                                                                                                                        cursor: "pointer",
-                                                                                                                                        border: `1px solid ${settlementStatus.badgeBorder}`,
-                                                                                                                                        background: settlementStatus.badgeBg,
-                                                                                                                                        color: settlementStatus.color,
-                                                                                                                                        transition: "all 0.15s ease"
-                                                                                                                                    }}
-                                                                                                                                    title="คลิกเพื่อบันทึกหรือดูรายการชำระเงิน"
-                                                                                                                                >
-                                                                                                                                    <span>{settlementStatus.formattedText}</span>
-                                                                                                                                    <span style={{ fontSize: "0.7rem", opacity: 0.8 }}>
-                                                                                                                                        {isExpanded ? "▲" : "▼"}
-                                                                                                                                    </span>
-                                                                                                                                </button>
-                                                                                                                            </td>
-                                                                                                                        </tr>
-                                                                                                                        {isExpanded && (
-                                                                                                                            <tr 
-                                                                                                                                className={`expanded-row ${isSettled ? "expanded-row-settled" : ""}`}
-                                                                                                                                style={{ background: "rgba(0, 0, 0, 0.25)" }}
-                                                                                                                            >
-                                                                                                                                <td colSpan={7} className="expanded-content-cell">
-                                                                                                                                    {(() => {
-                                                                                                                                        const memberInfo = members.find(m => (m.id || m.user_id) === uh.user_id)
-                                                                                                                                            || downstreamDealers?.find(m => (m.id || m.user_id) === uh.user_id)
-                                                                                                                                            || pendingMembers?.find(m => (m.id || m.user_id) === uh.user_id)
-                                                                                                                                        const enrichedMember = { ...(memberInfo || {}), ...uh, name: memberName }
-                                                                                                                                        return (
-                                                                                                                                            <MemberSettlementInline
-                                                                                                                                                member={enrichedMember}
-                                                                                                                                                round={history}
-                                                                                                                                                payments={memberPayments}
-                                                                                                                                                settlementOverview={combinedSettlementOverview}
-                                                                                                                                                roundHistory={roundHistory}
-                                                                                                                                                dealerId={user?.id}
-                                                                                                                                                dealerBankAccounts={dealerBankAccounts}
-                                                                                                                                                lotteryTypeFilter={historyTypeFilter}
-                                                                                                                                                onSavePayment={(paymentData) => handleSaveMemberPayment({
-                                                                                                                                                    historyItem: history,
-                                                                                                                                                    member: enrichedMember,
-                                                                                                                                                    paymentData
-                                                                                                                                                })}
-                                                                                                                                                onUpdatePayment={(paymentId, paymentData) => handleUpdateMemberPayment({
-                                                                                                                                                    historyItem: history,
-                                                                                                                                                    paymentId,
-                                                                                                                                                    paymentData
-                                                                                                                                                })}
-                                                                                                                                                onDeletePayment={(paymentId) => handleDeleteMemberPayment({
-                                                                                                                                                    historyItem: history,
-                                                                                                                                                    paymentId
-                                                                                                                                                })}
-                                                                                                                                                onCrossRoundOffset={handleSaveMemberCrossRoundOffset}
-                                                                                                                                                onClose={() => setExpandedMemberSettlementId(null)}
-                                                                                                                                            />
-                                                                                                                                        )
+                                                                                                                                            )
+                                                                                                                                        }
+                                                                                                                                        if (isPrizePartiallyPaid) {
+                                                                                                                                            return (
+                                                                                                                                                <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", lineHeight: 1.25 }}>
+                                                                                                                                                    <span style={{ color: "var(--color-danger)", fontWeight: 600 }}>
+                                                                                                                                                        ฿{memberWinnings.toLocaleString()}
+                                                                                                                                                    </span>
+                                                                                                                                                    <span
+                                                                                                                                                        style={{
+                                                                                                                                                            fontSize: "0.65rem",
+                                                                                                                                                            color: "var(--color-warning, #f59e0b)",
+                                                                                                                                                            fontWeight: "normal",
+                                                                                                                                                            whiteSpace: "nowrap"
+                                                                                                                                                        }}
+                                                                                                                                                        title={`ชำระแล้ว ฿${prizePaid.toLocaleString()} / ค้างจ่ายอีก ฿${(memberWinnings - prizePaid).toLocaleString()}`}
+                                                                                                                                                    >
+                                                                                                                                                        (จ่ายแล้ว ฿{prizePaid.toLocaleString()})
+                                                                                                                                                    </span>
+                                                                                                                                                </div>
+                                                                                                                                            )
+                                                                                                                                        }
+                                                                                                                                        return <span style={{ color: "var(--color-danger)" }}>฿{memberWinnings.toLocaleString()}</span>
                                                                                                                                     })()}
                                                                                                                                 </td>
+                                                                                                                                <td className="col-profit" style={{ padding: "0.55rem 0.65rem", textAlign: "right", fontWeight: 600, color: dealerProfit >= 0 ? "var(--color-success)" : "var(--color-danger)", whiteSpace: "nowrap" }}>
+                                                                                                                                    {dealerProfit >= 0 ? "+฿" : "-฿"}{Math.abs(Math.round(dealerProfit)).toLocaleString()}
+                                                                                                                                </td>
+                                                                                                                                <td className="col-settle" style={{ padding: "0.55rem 0.65rem", textAlign: "center", whiteSpace: "nowrap" }} onClick={e => e.stopPropagation()}>
+                                                                                                                                    <button
+                                                                                                                                        type="button"
+                                                                                                                                        onClick={(e) => {
+                                                                                                                                            e.stopPropagation()
+                                                                                                                                            e.currentTarget.blur()
+                                                                                                                                            setKeyboardNavTarget({ cardIndex: cardIdx, section: 'member', rowIndex: memberIdx })
+                                                                                                                                            setExpandedMemberSettlementId(isExpanded ? null : settlementKey)
+                                                                                                                                        }}
+                                                                                                                                        style={{
+                                                                                                                                            display: "inline-flex",
+                                                                                                                                            alignItems: "center",
+                                                                                                                                            gap: "0.35rem",
+                                                                                                                                            padding: "0.25rem 0.65rem",
+                                                                                                                                            borderRadius: "9999px",
+                                                                                                                                            fontSize: "0.78rem",
+                                                                                                                                            fontWeight: 600,
+                                                                                                                                            cursor: "pointer",
+                                                                                                                                            border: `1px solid ${settlementStatus.badgeBorder}`,
+                                                                                                                                            background: settlementStatus.badgeBg,
+                                                                                                                                            color: settlementStatus.color,
+                                                                                                                                            transition: "all 0.15s ease"
+                                                                                                                                        }}
+                                                                                                                                        title="คลิกเพื่อบันทึกหรือดูรายการชำระเงิน"
+                                                                                                                                    >
+                                                                                                                                        <span>{settlementStatus.formattedText}</span>
+                                                                                                                                        <span style={{ fontSize: "0.7rem", opacity: 0.8 }}>
+                                                                                                                                            {isExpanded ? "▲" : "▼"}
+                                                                                                                                        </span>
+                                                                                                                                    </button>
+                                                                                                                                </td>
                                                                                                                             </tr>
-                                                                                                                        )}
-                                                                                                                    </Fragment>
-                                                                                                                )
-                                                                                                            }))}
+                                                                                                                            {isExpanded && (
+                                                                                                                                <tr
+                                                                                                                                    className={`expanded-row ${isSettled ? "expanded-row-settled" : ""}`}
+                                                                                                                                    style={{ background: "rgba(0, 0, 0, 0.25)" }}
+                                                                                                                                >
+                                                                                                                                    <td colSpan={7} className="expanded-content-cell">
+                                                                                                                                        {(() => {
+                                                                                                                                            const memberInfo = members.find(m => (m.id || m.user_id) === uh.user_id)
+                                                                                                                                                || downstreamDealers?.find(m => (m.id || m.user_id) === uh.user_id)
+                                                                                                                                                || pendingMembers?.find(m => (m.id || m.user_id) === uh.user_id)
+                                                                                                                                            const enrichedMember = { ...(memberInfo || {}), ...uh, name: memberName }
+                                                                                                                                            return (
+                                                                                                                                                <MemberSettlementInline
+                                                                                                                                                    member={enrichedMember}
+                                                                                                                                                    round={history}
+                                                                                                                                                    payments={memberPayments}
+                                                                                                                                                    settlementOverview={combinedSettlementOverview}
+                                                                                                                                                    roundHistory={roundHistory}
+                                                                                                                                                    dealerId={user?.id}
+                                                                                                                                                    dealerBankAccounts={dealerBankAccounts}
+                                                                                                                                                    lotteryTypeFilter={historyTypeFilter}
+                                                                                                                                                    onSavePayment={(paymentData) => handleSaveMemberPayment({
+                                                                                                                                                        historyItem: history,
+                                                                                                                                                        member: enrichedMember,
+                                                                                                                                                        paymentData
+                                                                                                                                                    })}
+                                                                                                                                                    onUpdatePayment={(paymentId, paymentData) => handleUpdateMemberPayment({
+                                                                                                                                                        historyItem: history,
+                                                                                                                                                        paymentId,
+                                                                                                                                                        paymentData
+                                                                                                                                                    })}
+                                                                                                                                                    onDeletePayment={(paymentId) => handleDeleteMemberPayment({
+                                                                                                                                                        historyItem: history,
+                                                                                                                                                        paymentId
+                                                                                                                                                    })}
+                                                                                                                                                    onCrossRoundOffset={handleSaveMemberCrossRoundOffset}
+                                                                                                                                                    onClose={() => setExpandedMemberSettlementId(null)}
+                                                                                                                                                />
+                                                                                                                                            )
+                                                                                                                                        })()}
+                                                                                                                                    </td>
+                                                                                                                                </tr>
+                                                                                                                            )}
+                                                                                                                        </Fragment>
+                                                                                                                    )
+                                                                                                                }))}
                                                                                                         </tbody>
                                                                                                     </table>
                                                                                                 </div>
@@ -6027,10 +6042,10 @@ export default function Dealer() {
                                                                                                                     <td colSpan={7} style={{ textAlign: "center", padding: "1.25rem", color: "var(--color-text-muted)", fontSize: "0.85rem" }}>
                                                                                                                         {(roundSearchQuery || (historySenderSearch || '').trim())
                                                                                                                             ? `ไม่พบรายการเจ้ามือรับตีออกที่ตรงกับคำค้นหา "${(historyMemberSearchQuery[history.id] || historySenderSearch || '').trim()}"`
-                                                                                                                            : (currentMemberFilter === 'settled' 
-                                                                                                                                ? 'ไม่มีรายการเจ้ามือรับตีออกที่ชำระครบแล้วในงวดนี้' 
-                                                                                                                                : (currentMemberFilter === 'pending' 
-                                                                                                                                    ? 'ไม่มีรายการเจ้ามือรับตีออกที่ค้างชำระในงวดนี้' 
+                                                                                                                            : (currentMemberFilter === 'settled'
+                                                                                                                                ? 'ไม่มีรายการเจ้ามือรับตีออกที่ชำระครบแล้วในงวดนี้'
+                                                                                                                                : (currentMemberFilter === 'pending'
+                                                                                                                                    ? 'ไม่มีรายการเจ้ามือรับตีออกที่ค้างชำระในงวดนี้'
                                                                                                                                     : 'ไม่มีรายการตีออกในงวดนี้'))
                                                                                                                         }
                                                                                                                     </td>
@@ -6055,10 +6070,10 @@ export default function Dealer() {
 
                                                                                                                     return (
                                                                                                                         <Fragment key={t.id || upstreamName}>
-                                                                                                                            <tr 
+                                                                                                                            <tr
                                                                                                                                 className={`history-row ${isSettled ? "row-settled" : ""} ${isExpanded ? "is-expanded" : ""} ${isRowFocused ? "keyboard-focused" : ""}`}
                                                                                                                                 data-keyboard-target={`card-${cardIdx}-upstream-${upIdx}`}
-                                                                                                                                style={{ 
+                                                                                                                                style={{
                                                                                                                                     cursor: "pointer",
                                                                                                                                     transition: "background 0.2s ease"
                                                                                                                                 }}
@@ -6074,11 +6089,11 @@ export default function Dealer() {
                                                                                                                                         </span>
                                                                                                                                         {upstreamName}
                                                                                                                                         {isSettled && (
-                                                                                                                                            <span 
+                                                                                                                                            <span
                                                                                                                                                 title="เคลียร์ยอดครบแล้ว (ยอดค้าง = 0)"
-                                                                                                                                                style={{ 
-                                                                                                                                                    display: "inline-flex", 
-                                                                                                                                                    alignItems: "center", 
+                                                                                                                                                style={{
+                                                                                                                                                    display: "inline-flex",
+                                                                                                                                                    alignItems: "center",
                                                                                                                                                     justifyContent: "center",
                                                                                                                                                     width: "15px",
                                                                                                                                                     height: "15px",
@@ -6105,12 +6120,12 @@ export default function Dealer() {
                                                                                                                                         }
                                                                                                                                         if (isPrizeFullyPaid) {
                                                                                                                                             return (
-                                                                                                                                                <span 
-                                                                                                                                                    style={{ 
-                                                                                                                                                        textDecoration: "line-through", 
+                                                                                                                                                <span
+                                                                                                                                                    style={{
+                                                                                                                                                        textDecoration: "line-through",
                                                                                                                                                         textDecorationThickness: "1.5px",
-                                                                                                                                                        color: "var(--color-success)", 
-                                                                                                                                                        opacity: 0.65 
+                                                                                                                                                        color: "var(--color-success)",
+                                                                                                                                                        opacity: 0.65
                                                                                                                                                     }}
                                                                                                                                                     title={isSettled ? `เคลียร์ยอดครบแล้ว (รวมเงินรางวัล ฿${upstreamWinnings.toLocaleString()})` : `รับคืนเงินรางวัลครบแล้ว (฿${prizeCollected.toLocaleString()})`}
                                                                                                                                                 >
@@ -6124,12 +6139,12 @@ export default function Dealer() {
                                                                                                                                                     <span style={{ color: "var(--color-success)", fontWeight: 600 }}>
                                                                                                                                                         +฿{upstreamWinnings.toLocaleString()}
                                                                                                                                                     </span>
-                                                                                                                                                    <span 
-                                                                                                                                                        style={{ 
-                                                                                                                                                            fontSize: "0.65rem", 
-                                                                                                                                                            color: "var(--color-warning, #f59e0b)", 
+                                                                                                                                                    <span
+                                                                                                                                                        style={{
+                                                                                                                                                            fontSize: "0.65rem",
+                                                                                                                                                            color: "var(--color-warning, #f59e0b)",
                                                                                                                                                             fontWeight: "normal",
-                                                                                                                                                            whiteSpace: "nowrap" 
+                                                                                                                                                            whiteSpace: "nowrap"
                                                                                                                                                         }}
                                                                                                                                                         title={`รับแล้ว ฿${prizeCollected.toLocaleString()} / ค้างรับอีก ฿${(upstreamWinnings - prizeCollected).toLocaleString()}`}
                                                                                                                                                     >
@@ -6172,7 +6187,7 @@ export default function Dealer() {
                                                                                                                                 </td>
                                                                                                                             </tr>
                                                                                                                             {isExpanded && (
-                                                                                                                                <tr 
+                                                                                                                                <tr
                                                                                                                                     className={`expanded-row ${isSettled ? "expanded-row-settled" : ""}`}
                                                                                                                                     style={{ background: "rgba(0, 0, 0, 0.25)" }}
                                                                                                                                 >
@@ -6236,17 +6251,17 @@ export default function Dealer() {
                                         <div className="empty-state card">
                                             <FiCalendar className="empty-icon" />
                                             <h3>
-                                                {roundsTab === 'open' 
-                                                    ? 'ไม่มีงวดที่เปิดอยู่' 
-                                                    : closedRounds.length > 0 
-                                                        ? 'ไม่พบงวดที่ปิดแล้วสำหรับประเภทที่เลือก' 
+                                                {roundsTab === 'open'
+                                                    ? 'ไม่มีงวดที่เปิดอยู่'
+                                                    : closedRounds.length > 0
+                                                        ? 'ไม่พบงวดที่ปิดแล้วสำหรับประเภทที่เลือก'
                                                         : 'ไม่มีงวดที่ปิดแล้ว'}
                                             </h3>
                                             <p>
-                                                {roundsTab === 'open' 
-                                                    ? 'กดปุ่ม "สร้างงวดใหม่" เพื่อเริ่มต้น' 
-                                                    : closedRounds.length > 0 
-                                                        ? 'ลองเลือกประเภทหวยอื่น หรือกดดูหวยทุกประเภท' 
+                                                {roundsTab === 'open'
+                                                    ? 'กดปุ่ม "สร้างงวดใหม่" เพื่อเริ่มต้น'
+                                                    : closedRounds.length > 0
+                                                        ? 'ลองเลือกประเภทหวยอื่น หรือกดดูหวยทุกประเภท'
                                                         : 'สลับไปที่แท็บ "งวดที่เปิดอยู่" เพื่อดูงวดที่ยังเปิดรับ'}
                                             </p>
                                             {roundsTab === 'closed' && closedRounds.length > 0 && closedLotteryTypeFilter !== 'all' && (
@@ -6261,8 +6276,32 @@ export default function Dealer() {
                                             )}
                                         </div>
                                     ) : (
-                                        <div className={`rounds-list ${focusedRound ? 'dealer-workspace-list' : ''}`}>
-                                            {roundsToRender.map(round => (
+                                        <div className={focusedRound ? `dealer-master-detail-shell ${showMasterSidebar ? 'has-sidebar' : ''}` : ''}>
+                                            {focusedRound && showMasterSidebar && (
+                                                <RoundMasterSidebar
+                                                    openRounds={openRounds}
+                                                    closedRounds={filteredClosedRounds}
+                                                    roundsTab={roundsTab}
+                                                    onRoundsTabChange={(nextTab) => {
+                                                        setRoundsTab(nextTab)
+                                                        const targetList = nextTab === 'open' ? openRounds : filteredClosedRounds
+                                                        if (targetList.length > 0) {
+                                                            setExpandedRoundId(targetList[0].id)
+                                                        } else {
+                                                            setExpandedRoundId(null)
+                                                        }
+                                                    }}
+                                                    activeRoundId={focusedRound.id}
+                                                    onSelectRound={(id) => setExpandedRoundId(id)}
+                                                    onCreateRound={handleOpenCreateModal}
+                                                    onCollapseSidebar={() => setShowMasterSidebar(false)}
+                                                    headerSummaryCache={roundHeaderSummaryCacheRef.current}
+                                                    formatDate={formatDate}
+                                                    formatTime={formatTime}
+                                                />
+                                            )}
+                                            <div className={`rounds-list ${focusedRound ? 'dealer-workspace-list' : ''}`}>
+                                                {roundsToRender.map(round => (
                                                 <RoundAccordionItem
                                                     key={round.id}
                                                     round={round}
@@ -6315,6 +6354,7 @@ export default function Dealer() {
                                                     }}
                                                 />
                                             ))}
+                                            </div>
                                         </div>
                                     )
                                 )}
@@ -6325,9 +6365,9 @@ export default function Dealer() {
                     {activeTab === 'members' && (
                         <div className="members-section">
                             {/* Section Title */}
-                            <h2 style={{ 
-                                fontSize: '1.25rem', 
-                                fontWeight: '600', 
+                            <h2 style={{
+                                fontSize: '1.25rem',
+                                fontWeight: '600',
                                 marginBottom: '1rem',
                                 color: 'var(--color-text)'
                             }}>
@@ -6336,12 +6376,12 @@ export default function Dealer() {
                             </h2>
 
                             {/* Add Member Button - Full width on mobile */}
-                            <button 
+                            <button
                                 className="btn btn-primary"
                                 onClick={() => setShowAddMemberModal(true)}
-                                style={{ 
-                                    display: 'flex', 
-                                    alignItems: 'center', 
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
                                     justifyContent: 'center',
                                     gap: '0.5rem',
                                     width: '100%',
@@ -6448,9 +6488,9 @@ export default function Dealer() {
                             )}
 
                             {/* Member Type Filter */}
-                            <div className="member-type-filter" style={{ 
-                                marginBottom: '1rem', 
-                                display: 'flex', 
+                            <div className="member-type-filter" style={{
+                                marginBottom: '1rem',
+                                display: 'flex',
                                 flexDirection: 'column',
                                 gap: '0.5rem'
                             }}>
@@ -6493,20 +6533,20 @@ export default function Dealer() {
                             }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                                     <h2 style={{ margin: 0 }}>
-                                        {memberTypeFilter === 'all' ? 'สมาชิกทั้งหมด' : 
-                                         memberTypeFilter === 'member' ? 'สมาชิกทั่วไป' : 'เจ้ามือที่ตีเลขเข้ามา'}
+                                        {memberTypeFilter === 'all' ? 'สมาชิกทั้งหมด' :
+                                            memberTypeFilter === 'member' ? 'สมาชิกทั่วไป' : 'เจ้ามือที่ตีเลขเข้ามา'}
                                     </h2>
                                     <span className="badge">
                                         {(() => {
                                             const activeDownstreamDealers = downstreamDealers.filter(d => d.membership_status === 'active')
-                                            let list = memberTypeFilter === 'all' 
+                                            let list = memberTypeFilter === 'all'
                                                 ? [...members.map(m => ({ ...m, is_dealer: false })), ...activeDownstreamDealers]
-                                                : memberTypeFilter === 'member' 
+                                                : memberTypeFilter === 'member'
                                                     ? members.map(m => ({ ...m, is_dealer: false }))
                                                     : activeDownstreamDealers
                                             if (memberSearchQuery.trim()) {
                                                 const q = memberSearchQuery.trim().toLowerCase()
-                                                list = list.filter(m => 
+                                                list = list.filter(m =>
                                                     (m.full_name || '').toLowerCase().includes(q) ||
                                                     (m.email || '').toLowerCase().includes(q) ||
                                                     (m.phone || '').toLowerCase().includes(q) ||
@@ -6573,7 +6613,7 @@ export default function Dealer() {
                             {(() => {
                                 const pendingDownstreamDealers = downstreamDealers.filter(d => d.membership_status === 'pending')
                                 if (pendingDownstreamDealers.length === 0) return null
-                                
+
                                 return (
                                     <div className="pending-dealers-section" style={{ marginBottom: '1.5rem' }}>
                                         <div className="section-header" style={{ marginBottom: '0.75rem' }}>
@@ -6641,9 +6681,9 @@ export default function Dealer() {
 
                             {(() => {
                                 const activeDownstreamDealers = downstreamDealers.filter(d => d.membership_status === 'active')
-                                let allActive = memberTypeFilter === 'all' 
+                                let allActive = memberTypeFilter === 'all'
                                     ? [...members.map(m => ({ ...m, is_dealer: false })), ...activeDownstreamDealers]
-                                    : memberTypeFilter === 'member' 
+                                    : memberTypeFilter === 'member'
                                         ? members.map(m => ({ ...m, is_dealer: false }))
                                         : activeDownstreamDealers
 
@@ -6670,7 +6710,7 @@ export default function Dealer() {
 
                                 const filteredMembers = allActive
                                 const pendingDownstreamDealers = downstreamDealers.filter(d => d.membership_status === 'pending')
-                                
+
                                 if (filteredMembers.length === 0 && pendingMembers.length === 0 && pendingDownstreamDealers.length === 0) {
                                     return (
                                         <div className="empty-state card">
@@ -6680,7 +6720,7 @@ export default function Dealer() {
                                         </div>
                                     )
                                 }
-                                
+
                                 if (filteredMembers.length === 0) {
                                     return (
                                         <div className="empty-state card" style={{ padding: '1.5rem' }}>
@@ -6690,7 +6730,7 @@ export default function Dealer() {
                                         </div>
                                     )
                                 }
-                                
+
                                 return (
                                     <div className="members-accordion-list">
                                         {filteredMembers.map(member => (
@@ -6700,8 +6740,8 @@ export default function Dealer() {
                                                 formatDate={formatDate}
                                                 isExpanded={expandedMemberId === (member.is_dealer ? `dealer-${member.id}` : member.id)}
                                                 onToggle={() => setExpandedMemberId(
-                                                    expandedMemberId === (member.is_dealer ? `dealer-${member.id}` : member.id) 
-                                                        ? null 
+                                                    expandedMemberId === (member.is_dealer ? `dealer-${member.id}` : member.id)
+                                                        ? null
                                                         : (member.is_dealer ? `dealer-${member.id}` : member.id)
                                                 )}
                                                 onBlock={() => member.is_dealer ? handleBlockDownstreamDealer(member) : handleBlockMember(member)}
@@ -6730,9 +6770,9 @@ export default function Dealer() {
                                     ...blockedMembers.map(m => ({ ...m, is_dealer: false })),
                                     ...blockedDownstreamDealers
                                 ]
-                                
+
                                 if (allBlocked.length === 0) return null
-                                
+
                                 return (
                                     <div className="blocked-members-section" style={{ marginTop: '1.5rem' }}>
                                         <div className="section-header" style={{ marginBottom: '0.75rem' }}>
@@ -6852,22 +6892,22 @@ export default function Dealer() {
                             ยืนยันลบประวัติงวดหวย?
                         </h3>
                         <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem', marginBottom: '1.5rem' }}>
-                            คุณต้องการลบประวัติงวด <strong style={{ color: 'var(--color-text-main)' }}>{LOTTERY_TYPES[deleteHistoryItem.lottery_type] || deleteHistoryItem.lottery_type}</strong> ({formatDate(getRoundCloseDate(deleteHistoryItem) || deleteHistoryItem.close_time || deleteHistoryItem.round_date)}) หรือไม่? 
+                            คุณต้องการลบประวัติงวด <strong style={{ color: 'var(--color-text-main)' }}>{LOTTERY_TYPES[deleteHistoryItem.lottery_type] || deleteHistoryItem.lottery_type}</strong> ({formatDate(getRoundCloseDate(deleteHistoryItem) || deleteHistoryItem.close_time || deleteHistoryItem.round_date)}) หรือไม่?
                             <br />
                             <span style={{ fontSize: '0.8rem', color: '#ef4444', marginTop: '0.5rem', display: 'block' }}>*รายการประวัติและสรุปงวดนี้จะถูกลบออกจากระบบโดยสมบูรณ์</span>
                         </p>
                         <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
-                            <button 
-                                className="btn btn-secondary" 
-                                onClick={() => setDeleteHistoryItem(null)} 
+                            <button
+                                className="btn btn-secondary"
+                                onClick={() => setDeleteHistoryItem(null)}
                                 disabled={deletingHistory}
                                 style={{ flex: 1 }}
                             >
                                 ยกเลิก
                             </button>
-                            <button 
-                                className="btn" 
-                                onClick={confirmDeleteHistoryRecord} 
+                            <button
+                                className="btn"
+                                onClick={confirmDeleteHistoryRecord}
                                 disabled={deletingHistory}
                                 style={{ flex: 1, background: '#ef4444', color: '#fff', border: 'none' }}
                             >
@@ -7056,10 +7096,10 @@ export default function Dealer() {
 
                                 <div className="round-limits-scroll-container">
                                     <div className="round-limits-table-wrapper">
-                                        <div style={{ 
-                                            display: 'grid', 
-                                            gridTemplateColumns: 'repeat(auto-fill, minmax(450px, 1fr))', 
-                                            gap: '0.5rem' 
+                                        <div style={{
+                                            display: 'grid',
+                                            gridTemplateColumns: 'repeat(auto-fill, minmax(450px, 1fr))',
+                                            gap: '0.5rem'
                                         }}>
                                             {Object.entries(BET_TYPES_BY_LOTTERY[roundForm.lottery_type] || {}).map(([key, config]) => (
                                                 <div key={key} style={{
@@ -7349,10 +7389,10 @@ export default function Dealer() {
 
                                 <div className="round-limits-scroll-container">
                                     <div className="round-limits-table-wrapper">
-                                        <div style={{ 
-                                            display: 'grid', 
-                                            gridTemplateColumns: 'repeat(auto-fill, minmax(450px, 1fr))', 
-                                            gap: '0.5rem' 
+                                        <div style={{
+                                            display: 'grid',
+                                            gridTemplateColumns: 'repeat(auto-fill, minmax(450px, 1fr))',
+                                            gap: '0.5rem'
                                         }}>
                                             {Object.entries(BET_TYPES_BY_LOTTERY[roundForm.lottery_type] || {}).map(([key, config]) => (
                                                 <div key={key} style={{
@@ -7525,8 +7565,8 @@ export default function Dealer() {
                                         เติมเครดิตจำนวน ฿{topupSuccessData.formattedAmount} เรียบร้อยแล้ว
                                     </p>
                                     {topupSuccessData.debtRecovered > 0 && (
-                                        <div style={{ 
-                                            background: 'rgba(245, 158, 11, 0.1)', 
+                                        <div style={{
+                                            background: 'rgba(245, 158, 11, 0.1)',
                                             border: '1px solid rgba(245, 158, 11, 0.3)',
                                             borderRadius: '8px',
                                             padding: '0.6rem 1rem',
@@ -7563,10 +7603,10 @@ export default function Dealer() {
                                 /* Regular / Verifying / Manual fallback flow */
                                 <>
                                     {/* Current Balance */}
-                                    <div style={{ 
-                                        background: 'var(--color-bg-secondary)', 
-                                        padding: '0.85rem 1rem', 
-                                        borderRadius: '8px', 
+                                    <div style={{
+                                        background: 'var(--color-bg-secondary)',
+                                        padding: '0.85rem 1rem',
+                                        borderRadius: '8px',
                                         marginBottom: '1rem',
                                         display: 'flex',
                                         justifyContent: 'space-between',
@@ -7580,10 +7620,10 @@ export default function Dealer() {
 
                                     {/* Bank Account Info */}
                                     {assignedBankAccount ? (
-                                        <div style={{ 
-                                            background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)', 
-                                            padding: '1rem 1.25rem', 
-                                            borderRadius: '8px', 
+                                        <div style={{
+                                            background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)',
+                                            padding: '1rem 1.25rem',
+                                            borderRadius: '8px',
                                             marginBottom: '1rem',
                                             border: '1px solid rgba(212, 175, 55, 0.4)'
                                         }}>
@@ -7604,10 +7644,10 @@ export default function Dealer() {
                                             </div>
                                         </div>
                                     ) : (
-                                        <div style={{ 
-                                            background: 'rgba(239, 68, 68, 0.15)', 
-                                            padding: '1rem', 
-                                            borderRadius: '8px', 
+                                        <div style={{
+                                            background: 'rgba(239, 68, 68, 0.15)',
+                                            padding: '1rem',
+                                            borderRadius: '8px',
                                             marginBottom: '1rem',
                                             border: '1px solid var(--color-danger)',
                                             textAlign: 'center'
@@ -7629,10 +7669,10 @@ export default function Dealer() {
                                                 <label className="form-label" style={{ display: 'block', marginBottom: '0.4rem', fontWeight: 600 }}>
                                                     แนบสลิปการโอนเงิน <span style={{ color: 'var(--color-danger)' }}>*</span>
                                                 </label>
-                                                <div 
-                                                    style={{ 
-                                                        border: slipPreview ? '1px solid var(--color-border)' : '2px dashed var(--color-primary)', 
-                                                        borderRadius: '12px', 
+                                                <div
+                                                    style={{
+                                                        border: slipPreview ? '1px solid var(--color-border)' : '2px dashed var(--color-primary)',
+                                                        borderRadius: '12px',
                                                         padding: slipPreview ? '0.75rem' : '1.5rem 1rem',
                                                         textAlign: 'center',
                                                         cursor: 'pointer',
@@ -7652,9 +7692,9 @@ export default function Dealer() {
                                                 >
                                                     {slipPreview ? (
                                                         <div>
-                                                            <img 
-                                                                src={slipPreview} 
-                                                                alt="Slip Preview" 
+                                                            <img
+                                                                src={slipPreview}
+                                                                alt="Slip Preview"
                                                                 style={{ maxWidth: '100%', maxHeight: '200px', borderRadius: '6px', boxShadow: '0 4px 12px rgba(0,0,0,0.3)' }}
                                                             />
                                                             {!slipVerifying && (
@@ -7842,9 +7882,9 @@ export default function Dealer() {
                                             )}
 
                                             {/* Info Guide */}
-                                            <div style={{ 
-                                                background: 'rgba(59, 130, 246, 0.08)', 
-                                                padding: '0.65rem 0.85rem', 
+                                            <div style={{
+                                                background: 'rgba(59, 130, 246, 0.08)',
+                                                padding: '0.65rem 0.85rem',
                                                 borderRadius: '8px',
                                                 fontSize: '0.8rem',
                                                 color: 'var(--color-text-muted)',
@@ -7870,9 +7910,9 @@ export default function Dealer() {
                                             </div>
                                             <div style={{ maxHeight: '130px', overflowY: 'auto' }}>
                                                 {topupHistory.slice(0, 5).map(item => (
-                                                    <div key={item.id} style={{ 
-                                                        display: 'flex', 
-                                                        justifyContent: 'space-between', 
+                                                    <div key={item.id} style={{
+                                                        display: 'flex',
+                                                        justifyContent: 'space-between',
                                                         padding: '0.4rem 0.5rem',
                                                         borderBottom: '1px solid var(--color-border)',
                                                         fontSize: '0.85rem'
@@ -7880,10 +7920,10 @@ export default function Dealer() {
                                                         <span style={{ color: 'var(--color-text-muted)' }}>
                                                             {new Date(item.created_at).toLocaleDateString('th-TH')}
                                                         </span>
-                                                        <span style={{ 
-                                                            color: item.status === 'approved' ? 'var(--color-success)' : 
-                                                                   item.status === 'rejected' ? 'var(--color-danger)' : 
-                                                                   'var(--color-warning)',
+                                                        <span style={{
+                                                            color: item.status === 'approved' ? 'var(--color-success)' :
+                                                                item.status === 'rejected' ? 'var(--color-danger)' :
+                                                                    'var(--color-warning)',
                                                             fontWeight: 'bold'
                                                         }}>
                                                             +{item.amount?.toLocaleString()} ฿
@@ -7898,16 +7938,16 @@ export default function Dealer() {
                         </div>
                         {!topupSuccessData && (
                             <div className="modal-footer">
-                                <button 
-                                    className="btn btn-secondary" 
+                                <button
+                                    className="btn btn-secondary"
                                     onClick={handleCloseTopupModal}
                                     disabled={slipVerifying || topupLoading}
                                 >
                                     ยกเลิก
                                 </button>
                                 {verificationStatus === 'manual_required' && assignedBankAccount && (
-                                    <button 
-                                        className="btn btn-primary" 
+                                    <button
+                                        className="btn btn-primary"
                                         onClick={handleManualTopupSubmit}
                                         disabled={topupLoading || !topupForm.amount || parseFloat(topupForm.amount) <= 0}
                                     >
@@ -7933,8 +7973,8 @@ export default function Dealer() {
                         <div className="modal-body">
                             {newMemberCredentials ? (
                                 <div className="credentials-result">
-                                    <div style={{ 
-                                        textAlign: 'center', 
+                                    <div style={{
+                                        textAlign: 'center',
                                         padding: '1rem',
                                         background: 'rgba(34, 197, 94, 0.1)',
                                         borderRadius: 'var(--radius-md)',
@@ -7943,10 +7983,10 @@ export default function Dealer() {
                                         <FiCheck style={{ fontSize: '2rem', color: 'var(--color-success)' }} />
                                         <h4 style={{ margin: '0.5rem 0', color: 'var(--color-success)' }}>สร้างสมาชิกสำเร็จ!</h4>
                                     </div>
-                                    
-                                    <div style={{ 
-                                        background: 'var(--color-surface-light)', 
-                                        padding: '1rem', 
+
+                                    <div style={{
+                                        background: 'var(--color-surface-light)',
+                                        padding: '1rem',
                                         borderRadius: 'var(--radius-md)',
                                         marginBottom: '1rem'
                                     }}>
@@ -7981,9 +8021,9 @@ export default function Dealer() {
                                         <FiCopy /> คัดลอกข้อมูลทั้งหมด
                                     </button>
 
-                                    <p style={{ 
-                                        marginTop: '1rem', 
-                                        fontSize: '0.85rem', 
+                                    <p style={{
+                                        marginTop: '1rem',
+                                        fontSize: '0.85rem',
                                         color: 'var(--color-warning)',
                                         textAlign: 'center'
                                     }}>
@@ -8023,9 +8063,9 @@ export default function Dealer() {
                                         />
                                     </div>
 
-                                    <div style={{ 
-                                        padding: '0.75rem', 
-                                        background: 'rgba(212, 175, 55, 0.1)', 
+                                    <div style={{
+                                        padding: '0.75rem',
+                                        background: 'rgba(212, 175, 55, 0.1)',
                                         borderRadius: 'var(--radius-md)',
                                         border: '1px solid rgba(212, 175, 55, 0.3)',
                                         fontSize: '0.85rem'
@@ -8045,8 +8085,8 @@ export default function Dealer() {
                                     <button className="btn btn-secondary" onClick={() => setShowAddMemberModal(false)}>
                                         ยกเลิก
                                     </button>
-                                    <button 
-                                        className="btn btn-primary" 
+                                    <button
+                                        className="btn btn-primary"
                                         onClick={handleAddMember}
                                         disabled={addingMember}
                                     >
@@ -8143,11 +8183,11 @@ function SubmissionsModal({ round, onClose }) {
                 .neq('dealer_id', user.id)
 
             let allDealers = []
-            
+
             if (!manualError && manualData) {
                 allDealers = [...manualData]
             }
-            
+
             // Add dealers from memberships (only role='dealer')
             if (!membershipError && membershipData) {
                 const membershipDealers = membershipData
@@ -8162,13 +8202,13 @@ function SubmissionsModal({ round, onClose }) {
                         is_linked: true,
                         is_from_membership: true
                     }))
-                
+
                 // Merge, avoiding duplicates
                 const existingIds = allDealers.map(d => d.upstream_dealer_id).filter(Boolean)
                 const newDealers = membershipDealers.filter(d => !existingIds.includes(d.upstream_dealer_id))
                 allDealers = [...allDealers, ...newDealers]
             }
-            
+
             setUpstreamDealers(allDealers)
         } catch (error) {
             console.error('Error fetching upstream dealers:', error)
@@ -8258,13 +8298,13 @@ function SubmissionsModal({ round, onClose }) {
 
         // Calculate excess for each group
         const excessItems = []
-        
+
         // For Lao/Hanoi: Calculate 3_set excess (3 ตัวตรงชุด - last 3 digits match)
         if (isSetBasedLottery) {
             // Get 3_set limit
             const limit3Set = typeLimits['3_set'] || 999999999
             const limit4Set = typeLimits['4_set'] || typeLimits['4_top'] || 999999999
-            
+
             // Group 4-digit submissions by their last 3 digits
             const groupedByLast3 = {}
             Object.values(grouped).forEach(group => {
@@ -8278,7 +8318,7 @@ function SubmissionsModal({ round, onClose }) {
                             submissions: []
                         }
                     }
-                    
+
                     // Add to exact matches by full 4-digit number
                     if (!groupedByLast3[last3].exactMatches[group.numbers]) {
                         groupedByLast3[last3].exactMatches[group.numbers] = {
@@ -8293,18 +8333,18 @@ function SubmissionsModal({ round, onClose }) {
                     groupedByLast3[last3].submissions.push(...group.submissions)
                 }
             })
-            
+
             // Process each last-3-digit group
             Object.values(groupedByLast3).forEach(group3 => {
                 const exactMatchGroups = Object.values(group3.exactMatches)
-                
+
                 // Sort by earliest submission (FIFO - first in, first out)
                 exactMatchGroups.sort((a, b) => {
                     const aTime = Math.min(...a.submissions.map(s => new Date(s.created_at).getTime()))
                     const bTime = Math.min(...b.submissions.map(s => new Date(s.created_at).getTime()))
                     return aTime - bTime
                 })
-                
+
                 // Calculate transferred sets for 4_set
                 const transferred4Set = transfers
                     .filter(t => (t.bet_type === '4_set' || t.bet_type === '4_top'))
@@ -8315,27 +8355,27 @@ function SubmissionsModal({ round, onClose }) {
                         }
                         return sum
                     }, 0)
-                
+
                 // Calculate transferred sets for 3_set
                 const transferred3Set = transfers
                     .filter(t => t.bet_type === '3_set' && t.numbers === group3.last3Digits)
                     .reduce((sum, t) => sum + Math.floor((t.amount || 0) / setPrice), 0)
-                
+
                 // Process 4_set excess first (exact 4-digit match)
                 let remaining4SetLimit = limit4Set + transferred4Set
                 let setsUsedFor4Set = 0
-                
+
                 exactMatchGroups.forEach(exactGroup => {
                     // Sort submissions within group by created_at (FIFO)
                     exactGroup.submissions.sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
-                    
+
                     // Check if this exact 4-digit number exceeds 4_set limit
                     const exactTransferred = transfers
                         .filter(t => (t.bet_type === '4_set' || t.bet_type === '4_top') && t.numbers === exactGroup.numbers)
                         .reduce((sum, t) => sum + Math.floor((t.amount || 0) / setPrice), 0)
-                    
+
                     const effectiveLimit = limit4Set + exactTransferred
-                    
+
                     if (exactGroup.setCount > effectiveLimit) {
                         const excess4 = exactGroup.setCount - effectiveLimit
                         excessItems.push({
@@ -8355,40 +8395,40 @@ function SubmissionsModal({ round, onClose }) {
                         setsUsedFor4Set += exactGroup.setCount
                     }
                 })
-                
+
                 // Now calculate 3_set excess (different 4-digit numbers with same last 3 digits)
                 // Count unique 4-digit numbers with same last 3 digits
                 const uniqueNumbers = Object.keys(group3.exactMatches)
-                
+
                 if (uniqueNumbers.length > 1) {
                     // There are multiple different 4-digit numbers with same last 3 digits
                     // These count toward 3_set limit (excluding the first one that matches 4_set)
-                    
+
                     // Sort unique numbers by their earliest submission time
                     const sortedNumbers = uniqueNumbers.sort((a, b) => {
                         const aTime = Math.min(...group3.exactMatches[a].submissions.map(s => new Date(s.created_at).getTime()))
                         const bTime = Math.min(...group3.exactMatches[b].submissions.map(s => new Date(s.created_at).getTime()))
                         return aTime - bTime
                     })
-                    
+
                     // The first number's sets (up to 4_set limit) don't count toward 3_set
                     // Remaining different numbers count toward 3_set limit
                     let remaining3SetLimit = limit3Set + transferred3Set
-                    
+
                     sortedNumbers.forEach((num, idx) => {
                         const exactGroup = group3.exactMatches[num]
-                        
+
                         if (idx === 0) {
                             // First number - already handled by 4_set limit
                             return
                         }
-                        
+
                         // This is a different 4-digit number with same last 3 digits
                         // It counts toward 3_set limit
                         if (remaining3SetLimit > 0) {
                             const setsToKeep = Math.min(exactGroup.setCount, remaining3SetLimit)
                             remaining3SetLimit -= setsToKeep
-                            
+
                             const excess3 = exactGroup.setCount - setsToKeep
                             if (excess3 > 0) {
                                 excessItems.push({
@@ -8427,14 +8467,14 @@ function SubmissionsModal({ round, onClose }) {
                 }
             })
         }
-        
+
         // Process non-4_set bets normally
         Object.values(grouped).forEach(group => {
             // Skip 4_set for Lao/Hanoi - already handled above
             if (isSetBasedLottery && (group.bet_type === '4_set' || group.bet_type === '4_top')) {
                 return
             }
-            
+
             // For 4_set, map to 4_top for limit lookup (the underlying limit type)
             const limitLookupBetType = group.bet_type === '4_set' ? '4_top' : group.bet_type
 
@@ -8525,14 +8565,14 @@ function SubmissionsModal({ round, onClose }) {
     const handleSelectUpstreamDealer = async (dealer) => {
         setSelectedUpstreamDealer(dealer)
         setUpstreamRoundStatus(null)
-        
+
         if (dealer) {
             setTransferForm({
                 ...transferForm,
                 target_dealer_name: dealer.upstream_name,
                 target_dealer_contact: dealer.upstream_contact || ''
             })
-            
+
             // Check if linked dealer has an active round for same lottery type
             if (dealer.is_linked && dealer.upstream_dealer_id) {
                 setUpstreamRoundStatus('checking')
@@ -8544,12 +8584,12 @@ function SubmissionsModal({ round, onClose }) {
                         .eq('lottery_type', round.lottery_type)
                         .is('dealer_deleted_at', null)
                         .in('status', ['open', 'active'])
-                    
+
                     // Filter for rounds that haven't closed yet
-                    const openRounds = upstreamRounds?.filter(r => 
+                    const openRounds = upstreamRounds?.filter(r =>
                         new Date(r.close_time) >= new Date()
                     )
-                    
+
                     if (!error && openRounds && openRounds.length > 0) {
                         setUpstreamRoundStatus('available')
                     } else {
@@ -8630,7 +8670,7 @@ function SubmissionsModal({ round, onClose }) {
             // If linked dealer, try to create submission in their round
             if (selectedUpstreamDealer?.is_linked && selectedUpstreamDealer?.upstream_dealer_id) {
                 const upstreamRound = await findUpstreamRound(selectedUpstreamDealer.upstream_dealer_id)
-                
+
                 if (upstreamRound) {
                     // Create submission in upstream dealer's round
                     const { data: newSubmission, error: subError } = await supabase
@@ -8685,7 +8725,7 @@ function SubmissionsModal({ round, onClose }) {
                     console.log('Error updating upstream pending deduction:', err)
                 }
             }
-            
+
             // NOTE: Do NOT update current dealer's pending deduction when transferring OUT
             // The dealer who transfers OUT does not get charged - only the RECEIVING dealer does
             // Just refresh the credit display
@@ -8971,10 +9011,10 @@ function SubmissionsModal({ round, onClose }) {
             // If linked dealer, try to create submissions in their round
             if (selectedUpstreamDealer?.is_linked && selectedUpstreamDealer?.upstream_dealer_id) {
                 const upstreamRound = await findUpstreamRound(selectedUpstreamDealer.upstream_dealer_id)
-                
+
                 if (upstreamRound) {
                     targetRoundId = upstreamRound.id
-                    
+
                     // Create submissions in upstream dealer's round
                     const submissionRecords = selectedItems.map(item => ({
                         round_id: upstreamRound.id,
@@ -9031,7 +9071,7 @@ function SubmissionsModal({ round, onClose }) {
                     console.log('Error updating upstream pending deduction:', err)
                 }
             }
-            
+
             // NOTE: Do NOT update current dealer's pending deduction when transferring OUT
             // The dealer who transfers OUT does not get charged - only the RECEIVING dealer does
             // Just refresh the credit display
@@ -9293,8 +9333,8 @@ function SubmissionsModal({ round, onClose }) {
                                                 {excessItems.map((item, idx) => {
                                                     const isSelected = selectedExcessItems[`${item.bet_type}|${item.numbers}`]
                                                     return (
-                                                        <div 
-                                                            key={idx} 
+                                                        <div
+                                                            key={idx}
                                                             className={`excess-card ${isSelected ? 'selected' : ''}`}
                                                             onClick={() => toggleExcessItem(item)}
                                                             style={{
@@ -9308,11 +9348,11 @@ function SubmissionsModal({ round, onClose }) {
                                                                 cursor: 'pointer'
                                                             }}
                                                         >
-                                                            <input 
-                                                                type="checkbox" 
-                                                                checked={isSelected || false} 
-                                                                onChange={() => {}} 
-                                                                style={{ width: '18px', height: '18px', accentColor: 'var(--color-warning)', flexShrink: 0 }} 
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={isSelected || false}
+                                                                onChange={() => { }}
+                                                                style={{ width: '18px', height: '18px', accentColor: 'var(--color-warning)', flexShrink: 0 }}
                                                             />
                                                             <div style={{ flex: 1, minWidth: 0 }}>
                                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
@@ -9765,8 +9805,8 @@ function MemberSettings({ member, onClose, isInline = false }) {
             '5_run': { commission: 15, payout: 10 }
         },
         lao: {
-            '4_set': { 
-                commission: 25, 
+            '4_set': {
+                commission: 25,
                 setPrice: 120,
                 isSet: true,
                 prizes: {
@@ -9793,8 +9833,8 @@ function MemberSettings({ member, onClose, isInline = false }) {
             '5_run': { commission: 15, payout: 10 }
         },
         hanoi: {
-            '4_set': { 
-                commission: 25, 
+            '4_set': {
+                commission: 25,
                 setPrice: 120,
                 isSet: true,
                 prizes: {
@@ -9986,7 +10026,7 @@ function MemberSettings({ member, onClose, isInline = false }) {
 
             const inputs = Array.from(form.querySelectorAll('input[type="number"]:not([disabled])'))
             const currentIndex = inputs.indexOf(e.target)
-            
+
             if (currentIndex >= 0 && currentIndex < inputs.length - 1) {
                 const nextInput = inputs[currentIndex + 1]
                 nextInput.focus()
@@ -10050,7 +10090,7 @@ function MemberSettings({ member, onClose, isInline = false }) {
                                     <FiPackage style={{ marginRight: '0.5rem' }} />
                                     4 ตัวชุด
                                 </h4>
-                                
+
                                 {/* Set Price and Commission Row */}
                                 <div className="set-config-row">
                                     <div className="set-config-item">
@@ -10141,38 +10181,38 @@ function MemberSettings({ member, onClose, isInline = false }) {
                                     {Object.entries(settings[activeTab] || {})
                                         .filter(([key]) => key !== '4_set')
                                         .map(([key, value]) => (
-                                        <tr key={key}>
-                                            <td className="type-cell">
-                                                {BET_LABELS[activeTab]?.[key] || key}
-                                            </td>
-                                            <td>
-                                                <div className="input-group">
-                                                    <input
-                                                        type="number"
-                                                        className="form-input small"
-                                                        value={value.commission}
-                                                        onChange={e => updateSetting(activeTab, key, 'commission', e.target.value)}
-                                                        onKeyDown={handleSettingsInputKeyDown}
-                                                        onFocus={handleSettingsInputFocus}
-                                                    />
-                                                    <span className="input-suffix">%</span>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <div className="input-group">
-                                                    <input
-                                                        type="number"
-                                                        className="form-input small"
-                                                        value={value.payout}
-                                                        onChange={e => updateSetting(activeTab, key, 'payout', e.target.value)}
-                                                        onKeyDown={handleSettingsInputKeyDown}
-                                                        onFocus={handleSettingsInputFocus}
-                                                    />
-                                                    <span className="input-suffix">เท่า</span>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                            <tr key={key}>
+                                                <td className="type-cell">
+                                                    {BET_LABELS[activeTab]?.[key] || key}
+                                                </td>
+                                                <td>
+                                                    <div className="input-group">
+                                                        <input
+                                                            type="number"
+                                                            className="form-input small"
+                                                            value={value.commission}
+                                                            onChange={e => updateSetting(activeTab, key, 'commission', e.target.value)}
+                                                            onKeyDown={handleSettingsInputKeyDown}
+                                                            onFocus={handleSettingsInputFocus}
+                                                        />
+                                                        <span className="input-suffix">%</span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <div className="input-group">
+                                                        <input
+                                                            type="number"
+                                                            className="form-input small"
+                                                            value={value.payout}
+                                                            onChange={e => updateSetting(activeTab, key, 'payout', e.target.value)}
+                                                            onKeyDown={handleSettingsInputKeyDown}
+                                                            onFocus={handleSettingsInputFocus}
+                                                        />
+                                                        <span className="input-suffix">เท่า</span>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
                                 </tbody>
                             </table>
                         </div>
