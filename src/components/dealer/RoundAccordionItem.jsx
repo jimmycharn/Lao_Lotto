@@ -6423,7 +6423,18 @@ export default function RoundAccordionItem({
                                                                                             <FiChevronRight size={14} />
                                                                                         </span>
                                                                                         {canRevert && (
-                                                                                            <input type="checkbox" checked={isSelected || false} onChange={(e) => { e.stopPropagation(); toggleTransferBatch(batch.id) }} style={{ width: '16px', height: '16px', accentColor: 'var(--color-danger)', flexShrink: 0 }} />
+                                                                                            <span
+                                                                                                onClick={(e) => e.stopPropagation()}
+                                                                                                style={{ display: 'inline-flex', alignItems: 'center', padding: '4px', margin: '-4px', flexShrink: 0 }}
+                                                                                            >
+                                                                                                <input
+                                                                                                    type="checkbox"
+                                                                                                    checked={isSelected || false}
+                                                                                                    onClick={(e) => e.stopPropagation()}
+                                                                                                    onChange={() => toggleTransferBatch(batch.id)}
+                                                                                                    style={{ width: '16px', height: '16px', accentColor: 'var(--color-danger)', cursor: 'pointer' }}
+                                                                                                />
+                                                                                            </span>
                                                                                         )}
                                                                                         <span style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                                                                             {batch.target_dealer_name}
