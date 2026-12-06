@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { BET_TYPES } from '../../constants/lotteryTypes'
-import { FiCpu, FiAlertTriangle, FiCheckCircle, FiArrowRight, FiZap } from 'react-icons/fi'
+import { FiCpu, FiAlertTriangle, FiCheckCircle, FiArrowRight, FiZap, FiUsers } from 'react-icons/fi'
 // scenarioCalculator runs inside a Web Worker to avoid blocking the main thread
 
 const RISK_COLORS = {
@@ -45,16 +45,94 @@ export default function AIAnalysisModal({
     const [result, setResult] = useState(null)
     const [error, setError] = useState(null)
     const [selectedRecs, setSelectedRecs] = useState({})
+    const [excludedMemberIds, setExcludedMemberIds] = useState({}) // { [memberKey]: true } -> default everyone included
+    const [deductExistingTransfers, setDeductExistingTransfers] = useState(true)
+    const [memberSearch, setMemberSearch] = useState('')
+
+    const getMemberKey = (s) => s?.user_id || s?.profiles?.full_name || s?.profiles?.email || 'unknown'
+
+    const submittedMembers = useMemo(() => {
+        if (!Array.isArray(submissions) || submissions.length === 0) return []
+        const byMember = new Map()
+        for (const s of submissions) {
+            if (!s || s.is_deleted) continue
+            const key = getMemberKey(s)
+            if (!byMember.has(key)) {
+                byMember.set(key, {
+                    id: key,
+                    name: s.profiles?.full_name || s.profiles?.email || 'ไม่ระบุ',
+                    totalAmount: 0,
+                    count: 0
+                })
+            }
+            const entry = byMember.get(key)
+            entry.totalAmount += Number(s.amount) || 0
+            entry.count += 1
+        }
+        return [...byMember.values()].sort((a, b) => b.totalAmount - a.totalAmount)
+    }, [submissions])
+
+    const filteredSubmissions = useMemo(() => {
+        if (!Array.isArray(submissions)) return []
+        return submissions.filter(s => s && !excludedMemberIds[getMemberKey(s)])
+    }, [submissions, excludedMemberIds])
+
+    const includedMembers = useMemo(
+        () => submittedMembers.filter(m => !excludedMemberIds[m.id]),
+        [submittedMembers, excludedMemberIds]
+    )
+
+    const includedTotalAmount = useMemo(
+        () => includedMembers.reduce((sum, m) => sum + m.totalAmount, 0),
+        [includedMembers]
+    )
+
+    const visibleMembers = useMemo(() => {
+        const q = memberSearch.trim().toLowerCase()
+        if (!q) return submittedMembers
+        return submittedMembers.filter(m => m.name.toLowerCase().includes(q))
+    }, [submittedMembers, memberSearch])
 
     if (!show) return null
 
     const currencySymbol = round?.currency_symbol || '฿'
     const setPrice = round?.set_prices?.['4_top'] || 120
 
+    const toggleMember = (memberId) => {
+        setExcludedMemberIds(prev => {
+            const next = { ...prev }
+            if (next[memberId]) {
+                delete next[memberId]
+            } else {
+                next[memberId] = true
+            }
+            return next
+        })
+    }
+
+    const handleSelectAllMembers = () => setExcludedMemberIds({})
+
+    const handleClearAllMembers = () => {
+        const allExcluded = {}
+        submittedMembers.forEach(m => { allExcluded[m.id] = true })
+        setExcludedMemberIds(allExcluded)
+    }
+
     // ---- Formula-based analysis (runs in Web Worker to avoid blocking UI) ----
     const handleFormulaAnalyze = () => {
         const budgetNum = parseInt(budget)
         if (!budgetNum || budgetNum <= 0) { setError('กรุณากรอกวงเงินสู้'); return }
+        if (submittedMembers.length > 0 && includedMembers.length === 0) {
+            setError('กรุณาเลือกสมาชิกอย่างน้อย 1 คนเพื่อนำมาคำนวณ')
+            return
+        }
+
+        const excludedCount = submittedMembers.length - includedMembers.length
+        const memberFilterNote = submittedMembers.length > 0
+            ? (excludedCount > 0
+                ? `คำนวณจาก ${includedMembers.length}/${submittedMembers.length} คน (ยกเว้น ${excludedCount} คน)`
+                : `คำนวณจากทุกคน (${submittedMembers.length} คน)`)
+            : null
 
         setLoading(true); setError(null); setResult(null); setMode('formula')
 
@@ -100,7 +178,9 @@ export default function AIAnalysisModal({
                     scenarios_over_budget: pre.scenarios_over_budget,
                     item_count: res.betItems.length
                 },
-                post_transfer: res.post_transfer
+                post_transfer: res.post_transfer,
+                memberFilterNote,
+                deductedTransfers: deductExistingTransfers
             })
             const autoSelect = {}
             res.recommendations.forEach((_, i) => { autoSelect[i] = true })
@@ -116,8 +196,8 @@ export default function AIAnalysisModal({
         }
 
         worker.postMessage({
-            submissions: submissions || [],
-            transfers: transfers || [],
+            submissions: filteredSubmissions,
+            transfers: deductExistingTransfers ? (transfers || []) : [],
             userSettingsMap: userSettingsMap || {},
             lotteryType: round.lottery_type,
             budget: budgetNum,
@@ -237,17 +317,145 @@ export default function AIAnalysisModal({
                             ))}
                         </div>
 
+                        {/* Member Chip Filter (Include all by default; click chip to exclude/include) */}
+                        {submittedMembers.length > 0 && (
+                            <div style={{
+                                marginBottom: '1.1rem',
+                                padding: '0.75rem 0.85rem',
+                                borderRadius: '10px',
+                                background: 'rgba(255, 255, 255, 0.03)',
+                                border: '1px solid var(--color-border)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '0.55rem'
+                            }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
+                                    <span style={{ fontSize: '0.84rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                                        <FiUsers size={14} style={{ color: 'var(--color-primary, #f59e0b)' }} />
+                                        สมาชิกที่นำมาคำนวณ ({includedMembers.length}/{submittedMembers.length} คน)
+                                    </span>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline btn-sm"
+                                            onClick={handleSelectAllMembers}
+                                            disabled={includedMembers.length === submittedMembers.length}
+                                            style={{ fontSize: '0.72rem', padding: '0.18rem 0.5rem' }}
+                                        >
+                                            เลือกทั้งหมด
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline btn-sm"
+                                            onClick={handleClearAllMembers}
+                                            disabled={includedMembers.length === 0}
+                                            style={{ fontSize: '0.72rem', padding: '0.18rem 0.5rem' }}
+                                        >
+                                            ล้างทั้งหมด
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)' }}>
+                                    คลิกที่ชื่อสมาชิกเพื่อตัดออกหรือไม่นำยอดมาคำนวณ (ค่าเริ่มต้นเลือกทุกคน)
+                                </div>
+
+                                {submittedMembers.length > 12 && (
+                                    <input
+                                        type="text"
+                                        className="form-input"
+                                        placeholder="ค้นหาชื่อสมาชิก..."
+                                        value={memberSearch}
+                                        onChange={e => setMemberSearch(e.target.value)}
+                                        style={{ fontSize: '0.8rem', padding: '0.35rem 0.6rem' }}
+                                    />
+                                )}
+
+                                <div style={{
+                                    display: 'flex',
+                                    flexWrap: 'wrap',
+                                    gap: '0.4rem',
+                                    maxHeight: '150px',
+                                    overflowY: 'auto',
+                                    padding: '2px 0'
+                                }}>
+                                    {visibleMembers.map(member => {
+                                        const isIncluded = !excludedMemberIds[member.id]
+                                        return (
+                                            <button
+                                                key={member.id}
+                                                type="button"
+                                                onClick={() => toggleMember(member.id)}
+                                                title={isIncluded ? `คลิกเพื่อไม่รวมยอดของ ${member.name}` : `คลิกเพื่อนำยอดของ ${member.name} กลับมาคำนวณ`}
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '0.35rem',
+                                                    padding: '0.28rem 0.62rem',
+                                                    borderRadius: '999px',
+                                                    fontSize: '0.77rem',
+                                                    fontWeight: isIncluded ? 600 : 400,
+                                                    cursor: 'pointer',
+                                                    transition: 'all 0.15s ease',
+                                                    background: isIncluded ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.08)',
+                                                    border: `1px solid ${isIncluded ? 'rgba(16, 185, 129, 0.45)' : 'rgba(239, 68, 68, 0.35)'}`,
+                                                    color: isIncluded ? '#34d399' : '#f87171',
+                                                    textDecoration: isIncluded ? 'none' : 'line-through',
+                                                    opacity: isIncluded ? 1 : 0.78
+                                                }}
+                                            >
+                                                <span>{isIncluded ? '✓' : '✕'}</span>
+                                                <span>{member.name}</span>
+                                                <span style={{ fontSize: '0.71rem', opacity: 0.85, textDecoration: 'none' }}>
+                                                    ({currencySymbol}{Math.round(member.totalAmount).toLocaleString()})
+                                                </span>
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+
+                                <div style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    flexWrap: 'wrap',
+                                    gap: '0.5rem',
+                                    paddingTop: '0.45rem',
+                                    borderTop: '1px dashed rgba(255, 255, 255, 0.08)',
+                                    fontSize: '0.78rem'
+                                }}>
+                                    <span style={{ color: 'var(--color-text-muted)' }}>
+                                        ยอดรับที่จะคำนวณ:{' '}
+                                        <strong style={{ color: 'var(--color-warning, #fbbf24)' }}>
+                                            {currencySymbol}{Math.round(includedTotalAmount).toLocaleString()}
+                                        </strong>
+                                    </span>
+                                    {(transfers || []).length > 0 && (
+                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', cursor: 'pointer', color: 'var(--color-text-main)', userSelect: 'none' }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={deductExistingTransfers}
+                                                onChange={e => setDeductExistingTransfers(e.target.checked)}
+                                                style={{ width: '14px', height: '14px', accentColor: '#06b6d4', cursor: 'pointer', margin: 0 }}
+                                            />
+                                            <span>หักยอดที่เคยตีออกแล้ว</span>
+                                        </label>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
                         {/* Analysis action button */}
                         <div style={{ display: 'flex' }}>
                             <button
                                 onClick={handleFormulaAnalyze}
-                                disabled={!budget}
+                                disabled={!budget || (submittedMembers.length > 0 && includedMembers.length === 0)}
                                 style={{
-                                    width: '100%', padding: '0.9rem', borderRadius: '10px', cursor: budget ? 'pointer' : 'default',
+                                    width: '100%', padding: '0.9rem', borderRadius: '10px', cursor: (budget && (submittedMembers.length === 0 || includedMembers.length > 0)) ? 'pointer' : 'default',
                                     background: 'linear-gradient(135deg, #06b6d4, #0891b2)', color: '#fff',
                                     border: 'none', fontWeight: 600, fontSize: '0.95rem',
                                     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
-                                    opacity: budget ? 1 : 0.5
+                                    opacity: (budget && (submittedMembers.length === 0 || includedMembers.length > 0)) ? 1 : 0.5
                                 }}
                             >
                                 <FiZap /> คำนวณตีออก
@@ -279,8 +487,8 @@ export default function AIAnalysisModal({
                 {/* Results */}
                 {result && !loading && (
                     <>
-                        {/* Source badge */}
-                        <div style={{ marginBottom: '0.75rem' }}>
+                        {/* Source & member filter badges */}
+                        <div style={{ marginBottom: '0.75rem', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.45rem' }}>
                             <span style={{
                                 padding: '0.2rem 0.6rem', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 600,
                                 background: result.source === 'formula' ? 'rgba(6,182,212,0.15)' : 'rgba(99,102,241,0.15)',
@@ -288,6 +496,25 @@ export default function AIAnalysisModal({
                             }}>
                                 {result.source === 'formula' ? '⚡ สูตรคำนวณ' : '🤖 AI วิเคราะห์'}
                             </span>
+                            {result.memberFilterNote && (
+                                <span style={{
+                                    padding: '0.2rem 0.6rem', borderRadius: '12px', fontSize: '0.74rem', fontWeight: 500,
+                                    background: 'rgba(245, 158, 11, 0.14)',
+                                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                                    color: '#fbbf24'
+                                }}>
+                                    👥 {result.memberFilterNote}
+                                </span>
+                            )}
+                            {result.deductedTransfers === false && (
+                                <span style={{
+                                    padding: '0.2rem 0.6rem', borderRadius: '12px', fontSize: '0.74rem', fontWeight: 500,
+                                    background: 'rgba(148, 163, 184, 0.14)',
+                                    color: 'var(--color-text-muted)'
+                                }}>
+                                    ไม่หักยอดตีออกเดิม
+                                </span>
+                            )}
                         </div>
 
                         {/* Analysis Summary */}
