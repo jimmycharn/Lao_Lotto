@@ -1018,7 +1018,7 @@ export default function WriteSubmissionModal({
                         buttons.push({ label: 'กลับ', value: 'กลับ', autoSubmit: true })
                         // Show คูณชุด only if amount2 equals permutation count
                         if (amt2Num === permCount) {
-                            buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true })
+                            buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true, isExactPermMatch: true })
                         }
                     }
                 }
@@ -1054,7 +1054,7 @@ export default function WriteSubmissionModal({
                 // Has complete second amount - check if it could be permutation count
                 const amt2Num = parseInt(amount2, 10)
                 if (perm3Count > 1 && (amt2Num === perm3Count || perm3Count > 1)) {
-                    buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true })
+                    buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true, isExactPermMatch: amt2Num === perm3Count })
                 }
                 buttons.push({ label: 'ลอยแพ', value: 'ลอยแพ', autoSubmit: true })
             } else {
@@ -1076,7 +1076,7 @@ export default function WriteSubmissionModal({
                 // Has complete second amount - check if it could be permutation count
                 const amt2Num = parseInt(amount2, 10)
                 if (perm3Count > 1 && (amt2Num === perm3Count || perm3Count > 1)) {
-                    buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true })
+                    buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true, isExactPermMatch: amt2Num === perm3Count })
                 }
                 buttons.push({ label: 'ลอยแพ', value: 'ลอยแพ', autoSubmit: true })
             } else {
@@ -2781,7 +2781,7 @@ export default function WriteSubmissionModal({
                         buttons.push({ label: 'กลับ', value: 'กลับ', autoSubmit: true })
                         // แสดง คูณชุด เฉพาะเมื่อ amount2 เท่ากับ permutation count
                         if (amt2Num === permCount) {
-                            buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true })
+                            buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true, isExactPermMatch: true })
                         }
                     }
                 }
@@ -2820,7 +2820,7 @@ export default function WriteSubmissionModal({
                 // มี * และครบ 2 ส่วน - แสดง คูณชุด (ถ้า amount2 = perm3Count) และ ลอยแพ
                 const amt2Num = parseInt(amount2, 10)
                 if (perm3Count > 1 && amt2Num === perm3Count) {
-                    buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true })
+                    buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true, isExactPermMatch: true })
                 }
                 buttons.push({ label: 'ลอยแพ', value: 'ลอยแพ', autoSubmit: true })
             } else {
@@ -2856,7 +2856,7 @@ export default function WriteSubmissionModal({
                 // มี * และครบ 2 ส่วน - แสดง คูณชุด (ถ้า amount2 = perm3Count) และ ลอยแพ
                 const amt2Num = parseInt(amount2, 10)
                 if (perm3Count > 1 && amt2Num === perm3Count) {
-                    buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true })
+                    buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true, isExactPermMatch: true })
                 }
                 buttons.push({ label: 'ลอยแพ', value: 'ลอยแพ', autoSubmit: true })
             } else {

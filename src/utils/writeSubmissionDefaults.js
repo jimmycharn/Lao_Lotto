@@ -21,6 +21,12 @@ export function resolveDefaultButtonIndex({ typeButtons, digitCount, topBottomTo
     if (!Array.isArray(typeButtons) || typeButtons.length === 0 || !digitCount) {
         return 0
     }
+    // If the user explicitly entered a multiplier matching the exact permutation count
+    // of the front digits (3, 4, or 5 digits), prioritize the 'คูณชุด' button as default.
+    const exactPermIdx = typeButtons.findIndex(btn => btn?.isExactPermMatch)
+    if (exactPermIdx >= 0) {
+        return exactPermIdx
+    }
     const defaultType = getSavedDefaultType(defaultTypes, topBottomToggle, digitCount)
     if (!defaultType) return 0
     const idx = typeButtons.findIndex(btn => btn.value === defaultType)

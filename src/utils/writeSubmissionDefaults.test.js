@@ -104,6 +104,41 @@ describe('writeSubmissionDefaults', () => {
         })).toBe(3)
     })
 
+    it('overrides saved default to คูณชุด when multiplier matches exact permutation count (3, 4, or 5 digits)', () => {
+        // Previous 3-digit default was เต็งโต๊ด, user types 151=22*3 (permCount=3)
+        const threeDigitExactPermButtons = [
+            { label: 'เต็งโต๊ด', value: 'เต็งโต๊ด' },
+            { label: 'กลับ', value: 'กลับ' },
+            { label: 'คูณชุด', value: 'คูณชุด', isExactPermMatch: true }
+        ]
+        expect(resolveDefaultButtonIndex({
+            typeButtons: threeDigitExactPermButtons,
+            digitCount: 3,
+            topBottomToggle: 'top',
+            defaultTypes: { [getDefaultTypeKey('top', 3)]: 'เต็งโต๊ด' }
+        })).toBe(2)
+
+        // Previous 4-digit default was ลอยแพ, user types 1234=10*24 (perm3Count=24)
+        const fourDigitExactPermButtons = [
+            { label: 'คูณชุด', value: 'คูณชุด', isExactPermMatch: true },
+            { label: 'ลอยแพ', value: 'ลอยแพ' }
+        ]
+        expect(resolveDefaultButtonIndex({
+            typeButtons: fourDigitExactPermButtons,
+            digitCount: 4,
+            topBottomToggle: 'top',
+            defaultTypes: { [getDefaultTypeKey('top', 4)]: 'ลอยแพ' }
+        })).toBe(0)
+
+        // Previous 5-digit default was ลอยแพ, user types 12345=10*60 (perm3Count=60)
+        expect(resolveDefaultButtonIndex({
+            typeButtons: fourDigitExactPermButtons,
+            digitCount: 5,
+            topBottomToggle: 'top',
+            defaultTypes: { [getDefaultTypeKey('top', 5)]: 'ลอยแพ' }
+        })).toBe(0)
+    })
+
     it('falls back cleanly to legacy numeric key if scoped key not set yet', () => {
         expect(getSavedDefaultType({ 2: 'ลอย' }, 'top', 2)).toBe('ลอย')
         expect(getSavedDefaultType({ top_2: 'บนกลับ', 2: 'ลอย' }, 'top', 2)).toBe('บนกลับ')
