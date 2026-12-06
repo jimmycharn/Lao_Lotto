@@ -7064,7 +7064,7 @@ html.theme-light .icon-btn-sm:hover {
 
 @media (max-width: 768px) {
     .dealer-workspace-bar {
-        top: 0.25rem;
+        position: static;
         padding: 0.45rem 0.65rem;
     }
 
@@ -7077,8 +7077,13 @@ html.theme-light .icon-btn-sm:hover {
         display: none;
     }
 
+    /* Prevent sticky layoff bar from overlapping the last rows of the table on mobile */
+    .inline-table-wrap:has(+ .dealer-sticky-layoff-bar) {
+        padding-bottom: 6.5rem;
+    }
+
     .dealer-sticky-layoff-bar {
-        bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(76px + env(safe-area-inset-bottom, 0px));
         padding: 0.55rem 0.75rem;
         gap: 0.45rem;
     }
