@@ -120,6 +120,35 @@ describe('Layoff Split Cap Logic (แบ่งตีออกไม่เกิ�
             expect(ceilRes.keptAmount).toBe(0)
         })
 
+        it('Percent retain mode calculates target retain from totalAmount across multiple split rounds', () => {
+            // Total 1000, retain 30% (= 300 of total), cap 500/round
+            // Round 1: remaining 1000 -> available 700 -> transfer 500
+            const r1 = calculateRemainingItemTransfer(
+                { bet_type: '3_top', numbers: '123', totalAmount: 1000, remainingAmount: 1000 },
+                30, 500, 'percent', 'floor'
+            )
+            expect(r1.retainAmount).toBe(300)
+            expect(r1.transferAmount).toBe(500)
+            expect(r1.keptAmount).toBe(500)
+
+            // Round 2: remaining 500 (after 500 transferred) -> retain still 300 of 1000 -> transfer 200
+            const r2 = calculateRemainingItemTransfer(
+                { bet_type: '3_top', numbers: '123', totalAmount: 1000, remainingAmount: 500 },
+                30, 500, 'percent', 'floor'
+            )
+            expect(r2.retainAmount).toBe(300)
+            expect(r2.transferAmount).toBe(200)
+            expect(r2.keptAmount).toBe(300)
+
+            // Round 3: remaining 300 -> exact 30% of total kept -> transfer 0
+            const r3 = calculateRemainingItemTransfer(
+                { bet_type: '3_top', numbers: '123', totalAmount: 1000, remainingAmount: 300 },
+                30, 500, 'percent', 'floor'
+            )
+            expect(r3.transferAmount).toBe(0)
+            expect(r3.keptAmount).toBe(300)
+        })
+
         it('Set-based (4_set): 120 baht (1 set), no retain, no cap -> transfer 1 set (120 baht), NOT 14400', () => {
             const item = { bet_type: '4_set', numbers: '1234', remainingAmount: 120, isSetBased: true, setPrice: 120 }
             const result = calculateRemainingItemTransfer(item, '', '', 'percent')

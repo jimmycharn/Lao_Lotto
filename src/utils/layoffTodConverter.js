@@ -290,12 +290,17 @@ export function calculateRemainingItemTransfer(item, retainVal, maxCapVal, retai
     if (hasRetain) {
         if (mode === 'percent') {
             retainPercent = Math.min(100, Math.max(0, Number(retainVal)))
-            // Round transfer portion up ('ceil') or down ('floor'), neutralizing IEEE-754 noise via toFixed(6)
-            const rawTransfer = Number(((remaining * (100 - retainPercent)) / 100).toFixed(6))
-            availableAfterRetain = percentRounding === 'ceil'
-                ? Math.min(remaining, Math.max(0, Math.ceil(rawTransfer)))
-                : Math.min(remaining, Math.max(0, Math.floor(rawTransfer)))
-            retain = Math.max(0, remaining - availableAfterRetain)
+            // Always calculate percentage retain against the full totalAmount (before prior transfers)
+            // so splitting layoffs across multiple rounds still ends up keeping exactly retainPercent of the total.
+            const baseForPercent = item?.totalAmount !== undefined && item?.totalAmount !== null
+                ? Number(item.totalAmount)
+                : remaining
+            const rawTotalTransfer = Number(((baseForPercent * (100 - retainPercent)) / 100).toFixed(6))
+            const targetTotalTransfer = percentRounding === 'ceil'
+                ? Math.min(baseForPercent, Math.max(0, Math.ceil(rawTotalTransfer)))
+                : Math.min(baseForPercent, Math.max(0, Math.floor(rawTotalTransfer)))
+            retain = Math.max(0, baseForPercent - targetTotalTransfer)
+            availableAfterRetain = Math.max(0, remaining - retain)
         } else {
             retain = Number(retainVal)
             availableAfterRetain = Math.max(0, remaining - retain)
