@@ -33,6 +33,8 @@ export default function TotalLayoffPanel({
     onRetainByTypeChange,
     retainModeByType = {},
     onRetainModeByTypeChange,
+    percentRounding = 'floor',
+    onPercentRoundingChange,
     maxCapByType = {},
     onMaxCapByTypeChange,
     isConvertTodToTop = false,
@@ -406,7 +408,53 @@ export default function TotalLayoffPanel({
                                     (เก็บ = สำรองไว้ไม่ตีแบบจำนวนเงินหรือ % | ตีไม่เกิน = เพดานตีออกต่อตัว)
                                 </span>
                             </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                {betTypeList.some(bt => !bt.isSetBased && retainModeByType[bt.bet_type] === 'percent') && typeof onPercentRoundingChange === 'function' && (
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                                        <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>เศษ %:</span>
+                                        <div style={{
+                                            display: 'inline-flex',
+                                            borderRadius: '5px',
+                                            border: '1px solid var(--color-border)',
+                                            overflow: 'hidden',
+                                            background: 'var(--color-surface, #0f172a)'
+                                        }}>
+                                            <button
+                                                type="button"
+                                                onClick={() => onPercentRoundingChange('floor')}
+                                                title="ปัดเศษยอดตีออกลงเป็นจำนวนเต็ม (เช่น 1 บาท เก็บ 50% → ตีออก ฿0, เก็บ ฿1)"
+                                                style={{
+                                                    padding: '0.15rem 0.45rem',
+                                                    fontSize: '0.71rem',
+                                                    fontWeight: percentRounding === 'floor' ? 600 : 400,
+                                                    border: 'none',
+                                                    cursor: 'pointer',
+                                                    background: percentRounding === 'floor' ? 'rgba(245, 158, 11, 0.22)' : 'transparent',
+                                                    color: percentRounding === 'floor' ? '#fbbf24' : 'var(--color-text-muted)'
+                                                }}
+                                            >
+                                                ปัดตีออกลง
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => onPercentRoundingChange('ceil')}
+                                                title="ปัดเศษยอดตีออกขึ้นเป็นจำนวนเต็ม (เช่น 1 บาท เก็บ 50% → ตีออก ฿1, เก็บ ฿0)"
+                                                style={{
+                                                    padding: '0.15rem 0.45rem',
+                                                    fontSize: '0.71rem',
+                                                    fontWeight: percentRounding === 'ceil' ? 600 : 400,
+                                                    border: 'none',
+                                                    borderLeft: '1px solid var(--color-border)',
+                                                    cursor: 'pointer',
+                                                    background: percentRounding === 'ceil' ? 'rgba(56, 189, 248, 0.22)' : 'transparent',
+                                                    color: percentRounding === 'ceil' ? '#38bdf8' : 'var(--color-text-muted)'
+                                                }}
+                                            >
+                                                ปัดตีออกขึ้น
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
                                 {Object.values(retainByType).some(v => v !== '' && v !== undefined && v !== null) && (
                                     <button
                                         type="button"
@@ -713,7 +761,7 @@ export default function TotalLayoffPanel({
                             const retainVal = retainByType[item.bet_type]
                             const retainMode = retainModeByType[item.bet_type] === 'percent' ? 'percent' : 'amount'
                             const capVal = maxCapByType[item.bet_type]
-                            const { transferAmount, transferSets, keptAmount, keptSets, remainingSets } = calculateRemainingItemTransfer(item, retainVal, capVal, retainMode)
+                            const { transferAmount, transferSets, keptAmount, keptSets, remainingSets } = calculateRemainingItemTransfer(item, retainVal, capVal, retainMode, percentRounding)
 
                             return (
                                 <tr

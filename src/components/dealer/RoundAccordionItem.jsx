@@ -336,6 +336,7 @@ export default function RoundAccordionItem({
     const [isConvertTodToTopTotalActive, setIsConvertTodToTopTotalActive] = useState(false)
     const [totalRetainByType, setTotalRetainByType] = useState({}) // { [bet_type]: number | '' }
     const [totalRetainModeByType, setTotalRetainModeByType] = useState({}) // { [bet_type]: 'amount' | 'percent' }
+    const [totalPercentRounding, setTotalPercentRounding] = useState('floor') // 'floor' | 'ceil'
     const [totalMaxCapByType, setTotalMaxCapByType] = useState({}) // { [bet_type]: number | '' }
     const [totalLayoffSortBy, setTotalLayoffSortBy] = useState('number') // 'number' | 'remaining' | 'total'
     const [totalLayoffSortOrder, setTotalLayoffSortOrder] = useState('asc') // 'asc' | 'desc'
@@ -2105,13 +2106,15 @@ export default function RoundAccordionItem({
                     a,
                     totalRetainByType[a.bet_type],
                     totalMaxCapByType[a.bet_type],
-                    totalRetainModeByType[a.bet_type]
+                    totalRetainModeByType[a.bet_type],
+                    totalPercentRounding
                 ).transferAmount
                 const tb = calculateRemainingItemTransfer(
                     b,
                     totalRetainByType[b.bet_type],
                     totalMaxCapByType[b.bet_type],
-                    totalRetainModeByType[b.bet_type]
+                    totalRetainModeByType[b.bet_type],
+                    totalPercentRounding
                 ).transferAmount
                 if (ta !== tb) return totalLayoffSortOrder === 'asc' ? ta - tb : tb - ta
                 return String(a.numbers).localeCompare(String(b.numbers), undefined, { numeric: true })
@@ -2124,6 +2127,7 @@ export default function RoundAccordionItem({
         totalLayoffSortOrder,
         totalRetainByType,
         totalRetainModeByType,
+        totalPercentRounding,
         totalMaxCapByType
     ])
 
@@ -2144,7 +2148,7 @@ export default function RoundAccordionItem({
             const retainVal = totalRetainByType[item.bet_type]
             const retainMode = totalRetainModeByType[item.bet_type] === 'percent' ? 'percent' : 'amount'
             const capVal = totalMaxCapByType[item.bet_type]
-            const { transferUnits, retainAmount, maxCap, availableAfterRetain } = calculateRemainingItemTransfer(item, retainVal, capVal, retainMode)
+            const { transferUnits, retainAmount, maxCap, availableAfterRetain } = calculateRemainingItemTransfer(item, retainVal, capVal, retainMode, totalPercentRounding)
 
             return {
                 ...item,
@@ -2168,6 +2172,7 @@ export default function RoundAccordionItem({
         selectedTotalLayoffItems,
         totalRetainByType,
         totalRetainModeByType,
+        totalPercentRounding,
         totalMaxCapByType,
         isConvertTodToTopTotalActive,
         round?.lottery_type
@@ -4627,6 +4632,8 @@ export default function RoundAccordionItem({
                                                     onRetainByTypeChange={setTotalRetainByType}
                                                     retainModeByType={totalRetainModeByType}
                                                     onRetainModeByTypeChange={setTotalRetainModeByType}
+                                                    percentRounding={totalPercentRounding}
+                                                    onPercentRoundingChange={setTotalPercentRounding}
                                                     maxCapByType={totalMaxCapByType}
                                                     onMaxCapByTypeChange={setTotalMaxCapByType}
                                                     isConvertTodToTop={isConvertTodToTopTotalActive}

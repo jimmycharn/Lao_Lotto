@@ -96,11 +96,28 @@ describe('Layoff Split Cap Logic (แบ่งตีออกไม่เกิ�
 
         it('Percent retain mode rounds fractional retain cleanly so kept + transfer === remaining', () => {
             const item = { bet_type: '2_top', numbers: '99', remainingAmount: 15 }
-            const result = calculateRemainingItemTransfer(item, 30, '', 'percent')
+            const floorRes = calculateRemainingItemTransfer(item, 30, '', 'percent', 'floor')
+            const ceilRes = calculateRemainingItemTransfer(item, 30, '', 'percent', 'ceil')
 
-            expect(result.retainAmount).toBe(5) // Math.round(4.5)
-            expect(result.transferAmount).toBe(10)
-            expect(result.keptAmount + result.transferAmount).toBe(15)
+            expect(floorRes.retainAmount).toBe(5)
+            expect(floorRes.transferAmount).toBe(10)
+            expect(floorRes.keptAmount + floorRes.transferAmount).toBe(15)
+
+            expect(ceilRes.retainAmount).toBe(4)
+            expect(ceilRes.transferAmount).toBe(11)
+            expect(ceilRes.keptAmount + ceilRes.transferAmount).toBe(15)
+        })
+
+        it('Percent retain mode on 1 baht at 50%: floor -> transfer 0 / keep 1, ceil -> transfer 1 / keep 0', () => {
+            const item = { bet_type: '3_tod', numbers: '012', remainingAmount: 1 }
+            const floorRes = calculateRemainingItemTransfer(item, 50, '', 'percent', 'floor')
+            const ceilRes = calculateRemainingItemTransfer(item, 50, '', 'percent', 'ceil')
+
+            expect(floorRes.transferAmount).toBe(0)
+            expect(floorRes.keptAmount).toBe(1)
+
+            expect(ceilRes.transferAmount).toBe(1)
+            expect(ceilRes.keptAmount).toBe(0)
         })
 
         it('Set-based (4_set): 120 baht (1 set), no retain, no cap -> transfer 1 set (120 baht), NOT 14400', () => {

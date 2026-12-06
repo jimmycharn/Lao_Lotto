@@ -246,7 +246,7 @@ export function calculateTransferDeduction(transfers, targetBetType, targetNumbe
  * @param {'amount'|'percent'} [retainMode='amount'] - Mode for retainVal
  * @returns {object} { transferAmount, retainAmount, keptAmount, hasRetain, retainMode, retainPercent, maxCap, hasCap, availableAfterRetain }
  */
-export function calculateRemainingItemTransfer(item, retainVal, maxCapVal, retainMode = 'amount') {
+export function calculateRemainingItemTransfer(item, retainVal, maxCapVal, retainMode = 'amount', percentRounding = 'floor') {
     const remaining = Number(item?.remainingAmount || 0)
     const hasRetain = retainVal !== undefined && retainVal !== null && retainVal !== '' && !isNaN(Number(retainVal)) && Number(retainVal) >= 0
     const hasCap = maxCapVal !== undefined && maxCapVal !== null && maxCapVal !== '' && !isNaN(Number(maxCapVal)) && Number(maxCapVal) > 0
@@ -285,16 +285,22 @@ export function calculateRemainingItemTransfer(item, retainVal, maxCapVal, retai
     const mode = retainMode === 'percent' ? 'percent' : 'amount'
     let retain = 0
     let retainPercent = null
+    let availableAfterRetain = remaining
+
     if (hasRetain) {
         if (mode === 'percent') {
             retainPercent = Math.min(100, Math.max(0, Number(retainVal)))
-            retain = Math.round((remaining * retainPercent) / 100)
+            // Round transfer portion up ('ceil') or down ('floor'), neutralizing IEEE-754 noise via toFixed(6)
+            const rawTransfer = Number(((remaining * (100 - retainPercent)) / 100).toFixed(6))
+            availableAfterRetain = percentRounding === 'ceil'
+                ? Math.min(remaining, Math.max(0, Math.ceil(rawTransfer)))
+                : Math.min(remaining, Math.max(0, Math.floor(rawTransfer)))
+            retain = Math.max(0, remaining - availableAfterRetain)
         } else {
             retain = Number(retainVal)
+            availableAfterRetain = Math.max(0, remaining - retain)
         }
     }
-
-    const availableAfterRetain = hasRetain ? Math.max(0, remaining - retain) : remaining
 
     const cap = hasCap ? Number(maxCapVal) : null
     const transferAmount = hasCap ? Math.min(availableAfterRetain, cap) : availableAfterRetain
