@@ -6731,6 +6731,7 @@ export default function RoundAccordionItem({
                 user={user}
                 submissions={inlineSubmissions.filter(s => !s.is_deleted)}
                 transfers={inlineTransfers}
+                numberLimits={inlineNumberLimits}
                 isLoadingSubmissions={inlineLoading}
                 userSettingsMap={Object.keys(summaryData.userSettings || {}).length > 0 ? summaryData.userSettings : allMemberSettings}
                 onApplyRecommendations={(recommendations) => {

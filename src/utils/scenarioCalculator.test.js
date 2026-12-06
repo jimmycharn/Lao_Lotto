@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { checkBetWin } from './scenarioCalculator.js'
 import { checkBetWin, buildBetItems, runScenarioAnalysis } from './scenarioCalculator.js'
 
 describe('checkBetWin - 3_tod and 3_tod_single', () => {
@@ -79,5 +80,36 @@ describe('scenarioCalculator - layoff budget and row filtering', () => {
         expect(res.recommendations.length).toBeGreaterThan(0)
         expect(res.post_transfer.scenarios_over_budget).toBe(0)
         expect(res.post_transfer.worst_case_net).toBeGreaterThanOrEqual(-budget)
+    })
+
+    it('applies reduced payout percentage in actual mode vs 100% in full mode', () => {
+        const submissions = [
+            // 2,000 baht on 2_bottom 05 at 50% half-pay (base payout 70 -> 35x in actual mode vs 70x in full mode)
+            { user_id: 'u1', bet_type: '2_bottom', numbers: '05', amount: 2000, effective_payout_percent: 50 }
+        ]
+
+        const actualRes = runScenarioAnalysis({
+            submissions,
+            transfers: [],
+            userSettingsMap: {},
+            lotteryType: 'thai',
+            budget: 100000,
+            setPrice: 120,
+            payoutMode: 'actual'
+        })
+
+        const fullRes = runScenarioAnalysis({
+            submissions,
+            transfers: [],
+            userSettingsMap: {},
+            lotteryType: 'thai',
+            budget: 100000,
+            setPrice: 120,
+            payoutMode: 'full'
+        })
+
+        expect(actualRes.pre_transfer.worst_case_payout).toBe(fullRes.pre_transfer.worst_case_payout / 2)
+        // Actual mode is within 100k budget (payout ~70k or 90k), while full mode exceeds 100k budget
+        expect(actualRes.recommendations.length).toBeLessThanOrEqual(fullRes.recommendations.length)
     })
 })

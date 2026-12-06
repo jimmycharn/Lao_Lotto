@@ -297,7 +297,7 @@ function getSettingsKey(betType, lotteryKey) {
  * @param {number} setPrice - set price for 4_set (default 120)
  * @returns {Array} betItems
  */
-export function buildBetItems(submissions, transfers, userSettingsMap, lotteryType, setPrice = 120) {
+export function buildBetItems(submissions, transfers, userSettingsMap, lotteryType, setPrice = 120, payoutMode = 'actual') {
     // Build transferred amounts map (skip returned transfers)
     const transferredMap = {}
     ;(transfers || []).forEach(t => {
@@ -307,7 +307,7 @@ export function buildBetItems(submissions, transfers, userSettingsMap, lotteryTy
     })
 
     // Group submissions by bet_type + numbers (skip cancelled/deleted submissions)
-    const groups = {} // key -> { details: [{user_id, amount}], total_amount }
+    const groups = {} // key -> { details: [{user_id, amount, effective_payout_percent, actual_payout_percent}], total_amount }
     ;(submissions || []).forEach(s => {
         if (!s || s.is_deleted) return
         const key = `${s.bet_type}|${s.numbers}`
@@ -320,7 +320,12 @@ export function buildBetItems(submissions, transfers, userSettingsMap, lotteryTy
             }
         }
         groups[key].total_amount += s.amount || 0
-        groups[key].details.push({ user_id: s.user_id, amount: s.amount || 0 })
+        groups[key].details.push({
+            user_id: s.user_id,
+            amount: s.amount || 0,
+            effective_payout_percent: s.effective_payout_percent,
+            actual_payout_percent: s.actual_payout_percent
+        })
     })
 
     // Build bet items with net amounts and payout/commission info
@@ -341,18 +346,50 @@ export function buildBetItems(submissions, transfers, userSettingsMap, lotteryTy
             }
         })
 
-        // Get payout rate (use max across users for worst-case)
+        // Get payout rate:
+        // - 'actual' mode: amount-weighted effective payout rate incorporating reduced payout % (e.g. 50% half-pay limits)
+        // - 'full' mode: 100% full worst-case payout rate ignoring reduced payout %
+        const resolveDetailPct = (d) => {
+            if (payoutMode === 'full') return 100
+            const raw = d.effective_payout_percent ?? d.actual_payout_percent
+            if (raw === undefined || raw === null || raw === '') return 100
+            const num = Number(raw)
+            return Number.isFinite(num) ? Math.max(0, Math.min(100, num)) : 100
+        }
+
         let payoutRate = DEFAULT_PAYOUTS[g.bet_type] || 1
         let setPrizes = DEFAULT_4_SET_SETTINGS.prizes
         if (g.bet_type === '4_set') {
-            // For 4_set, get worst-case prize settings
+            // For 4_set, get worst-case prize settings, scaled by weighted payout % when in 'actual' mode
+            let weightedPctSum = 0
+            let totalAmtForPct = 0
             g.details.forEach(d => {
                 const userPrizes = getSetPrizes(d.user_id, lotteryType, userSettingsMap)
                 const maxPrize = Math.max(...Object.values(userPrizes).map(v => Number(v) || 0))
                 const defaultMax = Math.max(...Object.values(setPrizes).map(v => Number(v) || 0))
                 if (maxPrize > defaultMax) setPrizes = userPrizes
+                weightedPctSum += resolveDetailPct(d) * (d.amount || 0)
+                totalAmtForPct += (d.amount || 0)
             })
+            const avgPctFactor = totalAmtForPct > 0 ? (weightedPctSum / totalAmtForPct) / 100 : 1
+            if (avgPctFactor < 1) {
+                const scaled = {}
+                Object.entries(setPrizes).forEach(([k, v]) => {
+                    scaled[k] = Math.round((Number(v) || 0) * avgPctFactor)
+                })
+                setPrizes = scaled
+            }
             payoutRate = 0 // 4_set uses fixed prizes, not multiplier
+        } else if (payoutMode === 'actual') {
+            let weightedPayoutSum = 0
+            let totalAmtForWeight = 0
+            g.details.forEach(d => {
+                const baseP = getPayoutRate(g.bet_type, d.user_id, lotteryType, userSettingsMap)
+                const effP = baseP * (resolveDetailPct(d) / 100)
+                weightedPayoutSum += effP * (d.amount || 0)
+                totalAmtForWeight += (d.amount || 0)
+            })
+            payoutRate = totalAmtForWeight > 0 ? (weightedPayoutSum / totalAmtForWeight) : (DEFAULT_PAYOUTS[g.bet_type] || 1)
         } else {
             g.details.forEach(d => {
                 const p = getPayoutRate(g.bet_type, d.user_id, lotteryType, userSettingsMap)
@@ -1085,8 +1122,8 @@ function buildEmptySummary(betItems, budget) {
  * @param {number} params.setPrice
  * @returns {Object} Full analysis result
  */
-export function runScenarioAnalysis({ submissions, transfers, userSettingsMap, lotteryType, budget, setPrice = 120 }) {
-    const betItems = buildBetItems(submissions, transfers, userSettingsMap, lotteryType, setPrice)
+export function runScenarioAnalysis({ submissions, transfers, userSettingsMap, lotteryType, budget, setPrice = 120, payoutMode = 'actual' }) {
+    const betItems = buildBetItems(submissions, transfers, userSettingsMap, lotteryType, setPrice, payoutMode)
     const scenarios = calculateScenarios(betItems, lotteryType, setPrice)
     const { recommendations, summary } = greedyRecommendations(scenarios, betItems, budget, setPrice, lotteryType)
 

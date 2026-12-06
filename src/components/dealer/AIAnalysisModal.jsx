@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { BET_TYPES } from '../../constants/lotteryTypes'
+import { resolveEffectivePayoutPercent } from '../../utils/numberLimits'
 import { FiCpu, FiAlertTriangle, FiCheckCircle, FiArrowRight, FiZap, FiUsers } from 'react-icons/fi'
 // scenarioCalculator runs inside a Web Worker to avoid blocking the main thread
 
@@ -36,6 +37,7 @@ export default function AIAnalysisModal({
     user,
     submissions,
     transfers,
+    numberLimits = [],
     isLoadingSubmissions = false,
     userSettingsMap,
     onApplyRecommendations 
@@ -48,6 +50,7 @@ export default function AIAnalysisModal({
     const [selectedRecs, setSelectedRecs] = useState({})
     const [excludedMemberIds, setExcludedMemberIds] = useState({}) // { [memberKey]: true } -> default everyone included
     const [deductExistingTransfers, setDeductExistingTransfers] = useState(true)
+    const [payoutMode, setPayoutMode] = useState('actual') // 'actual' (includes 50%/reduced limits) | 'full' (100%)
     const [memberSearch, setMemberSearch] = useState('')
 
     const getMemberKey = (s) => s?.user_id || s?.profiles?.full_name || s?.profiles?.email || 'unknown'
@@ -181,7 +184,8 @@ export default function AIAnalysisModal({
                 },
                 post_transfer: res.post_transfer,
                 memberFilterNote,
-                deductedTransfers: deductExistingTransfers
+                deductedTransfers: deductExistingTransfers,
+                payoutMode
             })
             const autoSelect = {}
             res.recommendations.forEach((_, i) => { autoSelect[i] = true })
@@ -196,13 +200,19 @@ export default function AIAnalysisModal({
             setLoading(false)
         }
 
+        const annotatedSubmissions = filteredSubmissions.map(s => ({
+            ...s,
+            effective_payout_percent: resolveEffectivePayoutPercent(s, numberLimits)
+        }))
+
         worker.postMessage({
-            submissions: filteredSubmissions,
+            submissions: annotatedSubmissions,
             transfers: deductExistingTransfers ? (transfers || []) : [],
             userSettingsMap: userSettingsMap || {},
             lotteryType: round.lottery_type,
             budget: budgetNum,
-            setPrice
+            setPrice,
+            payoutMode
         })
     }
 
@@ -475,6 +485,68 @@ export default function AIAnalysisModal({
                             </div>
                         )}
 
+                        {/* Payout Rate Mode Toggle (Actual reduced limits vs Full 100%) */}
+                        <div style={{
+                            marginBottom: '1.1rem',
+                            padding: '0.65rem 0.85rem',
+                            borderRadius: '10px',
+                            background: 'rgba(255, 255, 255, 0.03)',
+                            border: '1px solid var(--color-border)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            flexWrap: 'wrap',
+                            gap: '0.5rem'
+                        }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem' }}>
+                                <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>อัตราจ่ายที่ใช้คำนวณ</span>
+                                <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
+                                    {payoutMode === 'actual'
+                                        ? 'คำนวณตามอัตราจ่ายจริง (รวมเลขอั้นจ่าย 50% / อัตราพิเศษ)'
+                                        : 'คำนวณแบบจ่ายเต็ม 100% ทุกเลข (เผื่อกรณีกันเหนียวสูงสุด)'}
+                                </span>
+                            </div>
+                            <div style={{
+                                display: 'inline-flex',
+                                borderRadius: '8px',
+                                border: '1px solid var(--color-border)',
+                                overflow: 'hidden',
+                                background: 'var(--color-surface, #0f172a)'
+                            }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setPayoutMode('actual')}
+                                    style={{
+                                        padding: '0.32rem 0.7rem',
+                                        fontSize: '0.78rem',
+                                        fontWeight: payoutMode === 'actual' ? 600 : 400,
+                                        border: 'none',
+                                        cursor: 'pointer',
+                                        background: payoutMode === 'actual' ? 'rgba(16, 185, 129, 0.22)' : 'transparent',
+                                        color: payoutMode === 'actual' ? '#34d399' : 'var(--color-text-muted)'
+                                    }}
+                                >
+                                    อัตราจ่ายจริง
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setPayoutMode('full')}
+                                    style={{
+                                        padding: '0.32rem 0.7rem',
+                                        fontSize: '0.78rem',
+                                        fontWeight: payoutMode === 'full' ? 600 : 400,
+                                        border: 'none',
+                                        borderLeft: '1px solid var(--color-border)',
+                                        cursor: 'pointer',
+                                        background: payoutMode === 'full' ? 'rgba(245, 158, 11, 0.22)' : 'transparent',
+                                        color: payoutMode === 'full' ? '#fbbf24' : 'var(--color-text-muted)'
+                                    }}
+                                >
+                                    อัตราจ่ายเต็ม 100%
+                                </button>
+                            </div>
+                        </div>
+
                         {/* Analysis action button */}
                         <div style={{ display: 'flex' }}>
                             <button
@@ -560,6 +632,16 @@ export default function AIAnalysisModal({
                                     color: 'var(--color-text-muted)'
                                 }}>
                                     ไม่หักยอดตีออกเดิม
+                                </span>
+                            )}
+                            {result.payoutMode && (
+                                <span style={{
+                                    padding: '0.2rem 0.6rem', borderRadius: '12px', fontSize: '0.74rem', fontWeight: 500,
+                                    background: result.payoutMode === 'actual' ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+                                    border: `1px solid ${result.payoutMode === 'actual' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
+                                    color: result.payoutMode === 'actual' ? '#34d399' : '#fbbf24'
+                                }}>
+                                    {result.payoutMode === 'actual' ? 'อัตราจ่ายจริง' : 'อัตราจ่ายเต็ม 100%'}
                                 </span>
                             )}
                         </div>
