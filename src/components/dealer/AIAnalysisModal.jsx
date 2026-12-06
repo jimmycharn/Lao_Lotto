@@ -285,14 +285,16 @@ export default function AIAnalysisModal({
     const postTransfer = result?.post_transfer
 
     return (
-        <div className="modal-overlay" onClick={onClose}>
-            <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '700px', maxHeight: '85vh', overflow: 'auto' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', paddingBottom: '1rem', borderBottom: '1px solid var(--color-border)' }}>
+        <div className="modal-overlay ai-analysis-modal-overlay" onClick={onClose}>
+            <div className="modal-content ai-analysis-modal-content" onClick={e => e.stopPropagation()}>
+                <div className="ai-analysis-modal-header">
                     <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
                         <FiCpu style={{ color: 'var(--color-primary)' }} /> วิเคราะห์ตีออก
                     </h3>
                     <button className="btn btn-ghost" onClick={onClose} style={{ fontSize: '1.25rem', padding: '0.25rem' }}>✕</button>
                 </div>
+
+                <div className="ai-analysis-modal-body">
 
                 {/* Budget Input + Mode Selection */}
                 {!result && !loading && (
@@ -411,14 +413,7 @@ export default function AIAnalysisModal({
                                     />
                                 )}
 
-                                <div style={{
-                                    display: 'flex',
-                                    flexWrap: 'wrap',
-                                    gap: '0.4rem',
-                                    maxHeight: '150px',
-                                    overflowY: 'auto',
-                                    padding: '2px 0'
-                                }}>
+                                <div className="ai-analysis-member-chips">
                                     {visibleMembers.map(member => {
                                         const isIncluded = !excludedMemberIds[member.id]
                                         return (
@@ -778,7 +773,7 @@ export default function AIAnalysisModal({
                                     </label>
                                 </div>
 
-                                <div style={{ maxHeight: '300px', overflowY: 'auto', marginBottom: '1rem' }}>
+                                <div className="ai-analysis-rec-list">
                                     {recommendations.map((rec, i) => (
                                         <label 
                                             key={i} 
@@ -835,11 +830,7 @@ export default function AIAnalysisModal({
                                 </div>
 
                                 {/* Action buttons */}
-                                <div style={{ 
-                                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                                    padding: '1rem', background: 'var(--color-surface)', borderRadius: '10px',
-                                    marginTop: '0.5rem'
-                                }}>
+                                <div className="ai-analysis-action-bar">
                                     <div>
                                         <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
                                             เลือก {selectedCount}/{recommendations.length} รายการ
@@ -884,12 +875,109 @@ export default function AIAnalysisModal({
                         )}
                     </>
                 )}
+                </div>
             </div>
 
             <style>{`
                 @keyframes spin {
                     from { transform: rotate(0deg); }
                     to { transform: rotate(360deg); }
+                }
+                .ai-analysis-modal-content {
+                    max-width: 700px;
+                    max-height: 85vh;
+                    overflow: auto;
+                }
+                .ai-analysis-modal-header {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    margin-bottom: 1rem;
+                    padding-bottom: 1rem;
+                    border-bottom: 1px solid var(--color-border);
+                }
+                .ai-analysis-member-chips {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 0.4rem;
+                    max-height: 150px;
+                    overflow-y: auto;
+                    padding: 2px 0;
+                }
+                .ai-analysis-rec-list {
+                    max-height: 300px;
+                    overflow-y: auto;
+                    margin-bottom: 1rem;
+                }
+                .ai-analysis-action-bar {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    flex-wrap: wrap;
+                    gap: 0.65rem;
+                    padding: 1rem;
+                    background: var(--color-surface);
+                    border-radius: 10px;
+                    margin-top: 0.5rem;
+                }
+                @media (max-width: 768px) {
+                    .ai-analysis-modal-overlay {
+                        padding: 0 !important;
+                        align-items: stretch !important;
+                        justify-content: stretch !important;
+                    }
+                    .ai-analysis-modal-content {
+                        width: 100vw !important;
+                        max-width: 100vw !important;
+                        height: 100vh !important;
+                        height: 100dvh !important;
+                        max-height: 100dvh !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        border-radius: 0 !important;
+                        border: none !important;
+                        display: flex !important;
+                        flex-direction: column !important;
+                        overflow: hidden !important;
+                    }
+                    .ai-analysis-modal-header {
+                        flex-shrink: 0;
+                        margin-bottom: 0;
+                        padding: 0.85rem 1rem;
+                        background: var(--color-card);
+                    }
+                    [data-theme="light"] .ai-analysis-modal-header {
+                        background: #ffffff;
+                    }
+                    .ai-analysis-modal-body {
+                        flex: 1;
+                        overflow-y: auto;
+                        -webkit-overflow-scrolling: touch;
+                        padding: 0.9rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+                    }
+                    .ai-analysis-member-chips {
+                        max-height: 240px;
+                    }
+                    .ai-analysis-rec-list {
+                        max-height: none;
+                        overflow-y: visible;
+                        margin-bottom: 0.75rem;
+                    }
+                    .ai-analysis-action-bar {
+                        position: sticky;
+                        bottom: 0;
+                        z-index: 10;
+                        margin: 0.5rem -1rem calc(-1rem - env(safe-area-inset-bottom, 0px));
+                        padding: 0.85rem 1rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
+                        border-radius: 0;
+                        border-top: 1px solid var(--color-border);
+                        background: var(--color-card);
+                        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
+                    }
+                    [data-theme="light"] .ai-analysis-action-bar {
+                        background: #ffffff;
+                        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+                    }
                 }
             `}</style>
         </div>
