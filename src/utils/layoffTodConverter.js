@@ -237,26 +237,45 @@ export function calculateTransferDeduction(transfers, targetBetType, targetNumbe
 }
 
 /**
- * Calculates transferable amount and metadata for an item in the Remaining Tab.
+ * Calculates transferable amount and metadata for an item in the Remaining / Total Layoff Tab.
+ * Supports retaining either a fixed amount ('amount') or a percentage ('percent') of remainingAmount.
+ *
  * @param {object} item - Item with remainingAmount and bet_type
- * @param {number|string|null|undefined} retainVal - Amount to keep for this bet type
+ * @param {number|string|null|undefined} retainVal - Amount (baht) or percentage (0-100) to keep for this bet type
  * @param {number|string|null|undefined} maxCapVal - Maximum amount to transfer per number in this round
- * @returns {object} { transferAmount: number, retainAmount: number, hasRetain: boolean, maxCap: number|null, hasCap: boolean, availableAfterRetain: number }
+ * @param {'amount'|'percent'} [retainMode='amount'] - Mode for retainVal
+ * @returns {object} { transferAmount, retainAmount, keptAmount, hasRetain, retainMode, retainPercent, maxCap, hasCap, availableAfterRetain }
  */
-export function calculateRemainingItemTransfer(item, retainVal, maxCapVal) {
+export function calculateRemainingItemTransfer(item, retainVal, maxCapVal, retainMode = 'amount') {
+    const mode = retainMode === 'percent' ? 'percent' : 'amount'
     const hasRetain = retainVal !== undefined && retainVal !== null && retainVal !== '' && !isNaN(Number(retainVal)) && Number(retainVal) >= 0
-    const retain = hasRetain ? Number(retainVal) : 0
     const remaining = Number(item?.remainingAmount || 0)
+
+    let retain = 0
+    let retainPercent = null
+    if (hasRetain) {
+        if (mode === 'percent') {
+            retainPercent = Math.min(100, Math.max(0, Number(retainVal)))
+            retain = Math.round((remaining * retainPercent) / 100)
+        } else {
+            retain = Number(retainVal)
+        }
+    }
+
     const availableAfterRetain = hasRetain ? Math.max(0, remaining - retain) : remaining
 
     const hasCap = maxCapVal !== undefined && maxCapVal !== null && maxCapVal !== '' && !isNaN(Number(maxCapVal)) && Number(maxCapVal) > 0
     const cap = hasCap ? Number(maxCapVal) : null
     const transferAmount = hasCap ? Math.min(availableAfterRetain, cap) : availableAfterRetain
+    const keptAmount = Math.max(0, remaining - transferAmount)
 
     return {
         transferAmount,
         retainAmount: retain,
+        keptAmount,
         hasRetain,
+        retainMode: mode,
+        retainPercent,
         maxCap: cap,
         hasCap,
         availableAfterRetain

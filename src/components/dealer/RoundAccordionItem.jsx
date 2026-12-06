@@ -73,6 +73,7 @@ import {
 } from '../../utils/betTypeFilterHelper'
 import { isMemberMatched } from '../../utils/memberFilterHelper'
 import MemberChipsFilter from './MemberChipsFilter'
+import TotalLayoffPanel from './TotalLayoffPanel'
 import DealerWriteSubmissionWrapper from './DealerWriteSubmissionWrapper'
 import AIAnalysisModal from './AIAnalysisModal'
 import MemberTimeExtensionModal from './MemberTimeExtensionModal'
@@ -319,12 +320,23 @@ export default function RoundAccordionItem({
     // Inline remaining layoff states
     const [selectedRemainingItems, setSelectedRemainingItems] = useState({})
     const [isConvertTodToTopRemainingActive, setIsConvertTodToTopRemainingActive] = useState(false)
-    const [transferSource, setTransferSource] = useState('excess') // 'excess' | 'remaining'
+    const [transferSource, setTransferSource] = useState('excess') // 'excess' | 'remaining' | 'total'
     const [remainingRetainByType, setRemainingRetainByType] = useState({}) // { [bet_type]: number | '' }
     const [remainingMaxCapByType, setRemainingMaxCapByType] = useState({}) // { [bet_type]: number | '' }
     const [excessMaxCapByType, setExcessMaxCapByType] = useState({}) // { [bet_type]: number | '' }
     const [remainingSortBy, setRemainingSortBy] = useState('number') // 'number' | 'remaining' | 'total'
     const [remainingSortOrder, setRemainingSortOrder] = useState('asc') // 'asc' | 'desc'
+
+    // Inline total-tab layoff states (supports member filter + amount/% retain + split cap + tod conversion)
+    const [isTotalLayoffMode, setIsTotalLayoffMode] = useState(false)
+    const [deductExistingTransfersInTotal, setDeductExistingTransfersInTotal] = useState(false)
+    const [selectedTotalLayoffItems, setSelectedTotalLayoffItems] = useState({})
+    const [isConvertTodToTopTotalActive, setIsConvertTodToTopTotalActive] = useState(false)
+    const [totalRetainByType, setTotalRetainByType] = useState({}) // { [bet_type]: number | '' }
+    const [totalRetainModeByType, setTotalRetainModeByType] = useState({}) // { [bet_type]: 'amount' | 'percent' }
+    const [totalMaxCapByType, setTotalMaxCapByType] = useState({}) // { [bet_type]: number | '' }
+    const [totalLayoffSortBy, setTotalLayoffSortBy] = useState('number') // 'number' | 'remaining' | 'total'
+    const [totalLayoffSortOrder, setTotalLayoffSortOrder] = useState('asc') // 'asc' | 'desc'
     const [excessSortBy, setExcessSortBy] = useState('number') // 'number' | 'excess'
     const [excessSortOrder, setExcessSortOrder] = useState('asc') // 'asc' | 'desc'
     const [modalTransferSortBy, setModalTransferSortBy] = useState('number') // 'number' | 'amount'
@@ -1997,6 +2009,182 @@ export default function RoundAccordionItem({
         setShowTransferModal(true)
     }
 
+    // Aggregate items for Total-tab layoff mode (strictly bounded by member, bet type, and search filters)
+    const baseTotalLayoffItems = useMemo(() => {
+        if (!inlineSubmissions || !Array.isArray(inlineSubmissions)) return []
+        const byKey = {}
+        inlineSubmissions.filter(s => s && !s.is_deleted).forEach(s => {
+            const userName = s.profiles?.full_name || s.profiles?.email || 'ไม่ระบุ'
+            if (!isMemberMatched(userName, inlineSelectedMembers, inlineMemberSelectMode)) return
+            if (!isBetTypeMatched(s.bet_type, inlineSelectedBetTypes)) return
+            if (isSearchActive && !isSubmissionSearchMatched({
+                numbers: s.numbers,
+                note: s.bill_note,
+                billId: s.bill_id,
+                searchTargets: activeSearchNumbers,
+                isComposite: inlineIsCompositeSearch,
+                searchMode: inlineSearchMode
+            })) return
+
+            let normNum = String(s.numbers ?? '')
+            if (s.bet_type === '3_tod' || s.bet_type === '4_tod') {
+                normNum = normNum.split('').sort().join('')
+            }
+            const key = `${normNum}|${s.bet_type}`
+            if (!byKey[key]) {
+                byKey[key] = {
+                    numbers: normNum,
+                    bet_type: s.bet_type,
+                    display_bet_type: getRemainingBetTypeDisplay(s.bet_type, round?.lottery_type),
+                    totalAmount: 0,
+                    transferredAmount: 0
+                }
+            }
+            byKey[key].totalAmount += Number(s.amount) || 0
+        })
+
+        Object.values(byKey).forEach(item => {
+            item.transferredAmount = calculateTransferDeduction(inlineTransfers || [], item.bet_type, item.numbers)
+        })
+
+        const isSetBasedLottery = ['lao', 'hanoi'].includes(round?.lottery_type)
+        const setPrice = round?.set_prices?.['4_top'] || 120
+
+        return Object.values(byKey)
+            .map(item => {
+                const total = Number(item.totalAmount) || 0
+                const trans = Number(item.transferredAmount) || 0
+                const rem = deductExistingTransfersInTotal ? Math.max(0, total - trans) : total
+                return {
+                    ...item,
+                    totalAmount: total,
+                    transferredAmount: trans,
+                    remainingAmount: rem,
+                    excess: rem,
+                    isSetBased: isSetBasedLottery && (item.bet_type === '4_set' || item.bet_type === '4_top'),
+                    setPrice
+                }
+            })
+            .filter(item => (item.remainingAmount || 0) > 0)
+    }, [
+        inlineSubmissions,
+        inlineTransfers,
+        inlineSelectedMembers,
+        inlineMemberSelectMode,
+        inlineSelectedBetTypes,
+        isSearchActive,
+        activeSearchNumbers,
+        inlineIsCompositeSearch,
+        inlineSearchMode,
+        deductExistingTransfersInTotal,
+        round?.lottery_type,
+        round?.set_prices
+    ])
+
+    const filteredTotalLayoffItems = useMemo(() => {
+        if (totalLayoffSortBy === 'remaining') {
+            // Sort by calculated transferAmount (ตีออก)
+            return [...baseTotalLayoffItems].sort((a, b) => {
+                const ta = calculateRemainingItemTransfer(
+                    a,
+                    totalRetainByType[a.bet_type],
+                    totalMaxCapByType[a.bet_type],
+                    totalRetainModeByType[a.bet_type]
+                ).transferAmount
+                const tb = calculateRemainingItemTransfer(
+                    b,
+                    totalRetainByType[b.bet_type],
+                    totalMaxCapByType[b.bet_type],
+                    totalRetainModeByType[b.bet_type]
+                ).transferAmount
+                if (ta !== tb) return totalLayoffSortOrder === 'asc' ? ta - tb : tb - ta
+                return String(a.numbers).localeCompare(String(b.numbers), undefined, { numeric: true })
+            })
+        }
+        return sortRemainingItems(baseTotalLayoffItems, totalLayoffSortBy, totalLayoffSortOrder)
+    }, [
+        baseTotalLayoffItems,
+        totalLayoffSortBy,
+        totalLayoffSortOrder,
+        totalRetainByType,
+        totalRetainModeByType,
+        totalMaxCapByType
+    ])
+
+    const handleToggleTotalLayoffSort = (colKey) => {
+        if (totalLayoffSortBy === colKey) {
+            setTotalLayoffSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')
+        } else {
+            setTotalLayoffSortBy(colKey)
+            setTotalLayoffSortOrder(colKey === 'number' ? 'asc' : 'desc')
+        }
+    }
+
+    const calculatedTotalTransferItems = useMemo(() => {
+        const rawSelected = filteredTotalLayoffItems.filter(item => selectedTotalLayoffItems[`${item.bet_type}|${item.numbers}`])
+        if (rawSelected.length === 0) return []
+
+        const itemsWithExcess = rawSelected.map(item => {
+            const retainVal = totalRetainByType[item.bet_type]
+            const retainMode = totalRetainModeByType[item.bet_type] === 'percent' ? 'percent' : 'amount'
+            const capVal = totalMaxCapByType[item.bet_type]
+            const { transferAmount, retainAmount, maxCap, availableAfterRetain } = calculateRemainingItemTransfer(item, retainVal, capVal, retainMode)
+
+            return {
+                ...item,
+                excess: transferAmount,
+                originalRemaining: item.remainingAmount,
+                retainAmount,
+                maxCap,
+                availableAfterRetain
+            }
+        }).filter(item => item.excess > 0)
+
+        if (itemsWithExcess.length === 0) return []
+
+        if (isConvertTodToTopTotalActive) {
+            return mergeTodToTopExcessItems(itemsWithExcess, round?.lottery_type)
+        }
+
+        return itemsWithExcess
+    }, [
+        filteredTotalLayoffItems,
+        selectedTotalLayoffItems,
+        totalRetainByType,
+        totalRetainModeByType,
+        totalMaxCapByType,
+        isConvertTodToTopTotalActive,
+        round?.lottery_type
+    ])
+
+    const totalTotalTransferAmount = useMemo(() => {
+        return calculatedTotalTransferItems.reduce((sum, item) => {
+            const setPrice = round?.set_prices?.['4_top'] || 120
+            return sum + (item.isSetBased ? item.excess * setPrice : item.excess)
+        }, 0)
+    }, [calculatedTotalTransferItems, round])
+
+    const handleOpenTotalTransferModal = () => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถตีออกได้')
+            return
+        }
+        const rawSelectedCount = filteredTotalLayoffItems.filter(item => selectedTotalLayoffItems[`${item.bet_type}|${item.numbers}`]).length
+        if (rawSelectedCount === 0) {
+            toast.warning('กรุณาเลือกรายการที่ต้องการตีออก')
+            return
+        }
+        if (calculatedTotalTransferItems.length === 0) {
+            toast.warning('ไม่มีรายการที่จะตีออก (ทุกเลขที่เลือกมียอดไม่เกินจำนวนที่ตั้งเก็บไว้)')
+            return
+        }
+        setModalTransferSortBy('number')
+        setModalTransferSortOrder('asc')
+        setGraphTransferItems(null)
+        setTransferSource('total')
+        setShowTransferModal(true)
+    }
+
     // Helper to open transfer modal with pre-initialized bet types
     const handleOpenTransferModal = () => {
         if (isAuditLocked) {
@@ -2077,9 +2265,10 @@ export default function RoundAccordionItem({
             return breakdown
         }
 
-        if (transferSource === 'remaining') {
+        if (transferSource === 'remaining' || transferSource === 'total') {
+            const sourceItems = transferSource === 'total' ? calculatedTotalTransferItems : calculatedRemainingTransferItems
             const breakdown = {}
-            calculatedRemainingTransferItems.forEach(item => {
+            sourceItems.forEach(item => {
                 const bt = item.bet_type
                 if (!breakdown[bt]) {
                     breakdown[bt] = {
@@ -2123,7 +2312,7 @@ export default function RoundAccordionItem({
             if (item.isSetBased) breakdown[bt].excessSets += item.excess
         })
         return breakdown
-    }, [graphTransferItems, transferSource, calculatedRemainingTransferItems, calculatedExcessTransferItems, round])
+    }, [graphTransferItems, transferSource, calculatedRemainingTransferItems, calculatedTotalTransferItems, calculatedExcessTransferItems, round])
 
     const modalSelectedItems = useMemo(() => {
         if (graphTransferItems && graphTransferItems.length > 0) {
@@ -2132,9 +2321,12 @@ export default function RoundAccordionItem({
         if (transferSource === 'remaining') {
             return calculatedRemainingTransferItems
         }
+        if (transferSource === 'total') {
+            return calculatedTotalTransferItems
+        }
         const selected = calculatedExcessTransferItems
         return selected.filter(item => transferModalBetTypes[item.bet_type] !== false)
-    }, [graphTransferItems, transferSource, calculatedRemainingTransferItems, calculatedExcessTransferItems, transferModalBetTypes])
+    }, [graphTransferItems, transferSource, calculatedRemainingTransferItems, calculatedTotalTransferItems, calculatedExcessTransferItems, transferModalBetTypes])
 
     const modalSelectedCount = modalSelectedItems.length
     const modalSelectedAmount = useMemo(() => {
@@ -2294,6 +2486,17 @@ export default function RoundAccordionItem({
             setGraphTransferItems(null)
             if (transferSource === 'remaining') {
                 setSelectedRemainingItems(prev => {
+                    const next = { ...prev }
+                    selectedItems.forEach(item => {
+                        delete next[`${item.bet_type}|${item.numbers}`]
+                        if (item.isConvertedFromTod && item.originalTodNumbers) {
+                            delete next[`3_tod|${item.originalTodNumbers}`]
+                        }
+                    })
+                    return next
+                })
+            } else if (transferSource === 'total') {
+                setSelectedTotalLayoffItems(prev => {
                     const next = { ...prev }
                     selectedItems.forEach(item => {
                         delete next[`${item.bet_type}|${item.numbers}`]
@@ -4390,8 +4593,39 @@ export default function RoundAccordionItem({
                                                 }}
                                                 isAnnounced={isAnnounced}
                                                 hasSubmissions={inlineSubmissions.length > 0}
+                                                canLayoff={!isAuditLocked}
+                                                isLayoffMode={isTotalLayoffMode}
+                                                onToggleLayoffMode={() => setIsTotalLayoffMode(prev => !prev)}
                                             />
-                                                
+
+                                            {isTotalLayoffMode ? (
+                                                <TotalLayoffPanel
+                                                    round={round}
+                                                    items={filteredTotalLayoffItems}
+                                                    isAuditLocked={isAuditLocked}
+                                                    deductExistingTransfers={deductExistingTransfersInTotal}
+                                                    onToggleDeductExistingTransfers={setDeductExistingTransfersInTotal}
+                                                    selectedItems={selectedTotalLayoffItems}
+                                                    onSelectedItemsChange={setSelectedTotalLayoffItems}
+                                                    retainByType={totalRetainByType}
+                                                    onRetainByTypeChange={setTotalRetainByType}
+                                                    retainModeByType={totalRetainModeByType}
+                                                    onRetainModeByTypeChange={setTotalRetainModeByType}
+                                                    maxCapByType={totalMaxCapByType}
+                                                    onMaxCapByTypeChange={setTotalMaxCapByType}
+                                                    isConvertTodToTop={isConvertTodToTopTotalActive}
+                                                    onToggleConvertTodToTop={() => setIsConvertTodToTopTotalActive(prev => !prev)}
+                                                    hasAny3Tod={baseTotalLayoffItems.some(i => i.bet_type === '3_tod')}
+                                                    calculatedTransferItems={calculatedTotalTransferItems}
+                                                    totalTransferAmount={totalTotalTransferAmount}
+                                                    sortBy={totalLayoffSortBy}
+                                                    sortOrder={totalLayoffSortOrder}
+                                                    onToggleSort={handleToggleTotalLayoffSort}
+                                                    onCopyItems={handleCopyRemainingItems}
+                                                    onOpenTransferModal={handleOpenTotalTransferModal}
+                                                />
+                                            ) : (
+                                            <>
                                                 {/* Row 1: View mode toggle (รวม/ใบโพย) + Display mode toggle */}
                                                 <div style={{ 
                                                     display: 'flex', 
@@ -5803,6 +6037,8 @@ export default function RoundAccordionItem({
                                                     })()}
                                                 </div>
                                             )}
+                                            </>
+                                            )}
                                         </div>
                                     )}
 
@@ -7008,14 +7244,14 @@ export default function RoundAccordionItem({
 
                                     {showTransferModal && (
                                         <div className="modal-overlay" onClick={(e) => { e.stopPropagation(); setShowTransferModal(false); setGraphTransferItems(null); }}>
-                                            <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: (transferSource === 'remaining' || (graphTransferItems && graphTransferItems.length > 0)) ? '540px' : '450px' }}>
+                                            <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: (transferSource === 'remaining' || transferSource === 'total' || (graphTransferItems && graphTransferItems.length > 0)) ? '540px' : '450px' }}>
                                                 <div className="modal-header">
-                                                    <h3><FiSend /> {graphTransferItems && graphTransferItems.length > 0 ? 'ตีออกยอดตัดจากกราฟ' : (transferSource === 'remaining' ? 'ตีออกยอดที่เหลือ' : 'ตีออกยอดเกิน')}</h3>
+                                                    <h3><FiSend /> {graphTransferItems && graphTransferItems.length > 0 ? 'ตีออกยอดตัดจากกราฟ' : (transferSource === 'total' ? 'ตีออกจากยอดรวม' : (transferSource === 'remaining' ? 'ตีออกยอดที่เหลือ' : 'ตีออกยอดเกิน'))}</h3>
                                                     <button className="modal-close" onClick={() => { setShowTransferModal(false); setGraphTransferItems(null); }}><FiX /></button>
                                                 </div>
                                                 <div className="modal-body">
-                                                    {/* Remaining / Graph Tab: Summary Banner */}
-                                                    {(transferSource === 'remaining' || (graphTransferItems && graphTransferItems.length > 0)) && (
+                                                    {/* Remaining / Total / Graph Tab: Summary Banner */}
+                                                    {(transferSource === 'remaining' || transferSource === 'total' || (graphTransferItems && graphTransferItems.length > 0)) && (
                                                         <div style={{
                                                             background: 'rgba(245, 158, 11, 0.08)',
                                                             border: '1px solid rgba(245, 158, 11, 0.25)',
@@ -7036,7 +7272,7 @@ export default function RoundAccordionItem({
                                                                     {modalSelectedCount} รายการ • {round?.currency_symbol || '฿'}{(Number(modalSelectedAmount) || 0).toLocaleString()}
                                                                 </div>
                                                             </div>
-                                                            {((transferSource === 'remaining' && isConvertTodToTopRemainingActive) || (transferSource === 'excess' && isConvertTodToTopActive)) && modalSelectedItems.some(item => item.isConvertedFromTod) && (
+                                                            {((transferSource === 'remaining' && isConvertTodToTopRemainingActive) || (transferSource === 'total' && isConvertTodToTopTotalActive) || (transferSource === 'excess' && isConvertTodToTopActive)) && modalSelectedItems.some(item => item.isConvertedFromTod) && (
                                                                 <span style={{
                                                                     fontSize: '0.74rem',
                                                                     color: '#38bdf8',
@@ -7123,8 +7359,8 @@ export default function RoundAccordionItem({
                                                         </div>
                                                     )}
 
-                                                    {/* Items Preview for Remaining tab */}
-                                                    {(transferSource === 'remaining' || (graphTransferItems && graphTransferItems.length > 0)) && (
+                                                    {/* Items Preview for Remaining / Total tab */}
+                                                    {(transferSource === 'remaining' || transferSource === 'total' || (graphTransferItems && graphTransferItems.length > 0)) && (
                                                         <div style={{
                                                             background: 'rgba(0,0,0,0.2)',
                                                             border: '1px solid var(--color-border)',

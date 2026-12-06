@@ -58,6 +58,49 @@ describe('Layoff Split Cap Logic (แบ่งตีออกไม่เกิ�
 
             expect(result.availableAfterRetain).toBe(0)
             expect(result.transferAmount).toBe(0)
+            expect(result.keptAmount).toBe(80)
+        })
+
+        it('Percent retain mode: remaining 1000, retain 30% -> keep 300, transfer 700', () => {
+            const item = { bet_type: '3_top', numbers: '123', remainingAmount: 1000 }
+            const result = calculateRemainingItemTransfer(item, 30, '', 'percent')
+
+            expect(result.hasRetain).toBe(true)
+            expect(result.retainMode).toBe('percent')
+            expect(result.retainPercent).toBe(30)
+            expect(result.retainAmount).toBe(300)
+            expect(result.availableAfterRetain).toBe(700)
+            expect(result.transferAmount).toBe(700)
+            expect(result.keptAmount).toBe(300)
+        })
+
+        it('Percent retain mode with split cap: remaining 1000, retain 30%, cap 500 -> transfer 500, kept 500', () => {
+            const item = { bet_type: '3_top', numbers: '123', remainingAmount: 1000 }
+            const result = calculateRemainingItemTransfer(item, 30, 500, 'percent')
+
+            expect(result.retainAmount).toBe(300)
+            expect(result.availableAfterRetain).toBe(700)
+            expect(result.transferAmount).toBe(500)
+            expect(result.keptAmount).toBe(500)
+        })
+
+        it('Percent retain mode clamps > 100% to 100% (keep all, transfer 0)', () => {
+            const item = { bet_type: '2_top', numbers: '45', remainingAmount: 250 }
+            const result = calculateRemainingItemTransfer(item, 120, '', 'percent')
+
+            expect(result.retainPercent).toBe(100)
+            expect(result.retainAmount).toBe(250)
+            expect(result.transferAmount).toBe(0)
+            expect(result.keptAmount).toBe(250)
+        })
+
+        it('Percent retain mode rounds fractional retain cleanly so kept + transfer === remaining', () => {
+            const item = { bet_type: '2_top', numbers: '99', remainingAmount: 15 }
+            const result = calculateRemainingItemTransfer(item, 30, '', 'percent')
+
+            expect(result.retainAmount).toBe(5) // Math.round(4.5)
+            expect(result.transferAmount).toBe(10)
+            expect(result.keptAmount + result.transferAmount).toBe(15)
         })
     })
 

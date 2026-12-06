@@ -1,5 +1,5 @@
 import React from 'react'
-import { FiFileText, FiCopy, FiClock, FiX } from 'react-icons/fi'
+import { FiFileText, FiCopy, FiClock, FiX, FiSend } from 'react-icons/fi'
 import SearchableDropdown from './SearchableDropdown'
 
 /**
@@ -22,7 +22,10 @@ export default function MemberChipsFilter({
     onCopy,
     onExtend,
     isAnnounced = false,
-    hasSubmissions = false
+    hasSubmissions = false,
+    canLayoff = false,
+    isLayoffMode = false,
+    onToggleLayoffMode
 }) {
     const handleSelectOption = (val) => {
         if (!val || val === 'all') {
@@ -271,6 +274,19 @@ export default function MemberChipsFilter({
                             title="ตั้งเวลาปิดรับ หรือยืดเวลาส่งเลขเฉพาะบุคคล"
                         >
                             <FiClock /> ขยายเวลา
+                        </button>
+                    )}
+                    {canLayoff && typeof onToggleLayoffMode === 'function' && (
+                        <button
+                            type="button"
+                            className={`btn btn-sm round-filter-btn ${isLayoffMode ? 'btn-warning' : 'btn-outline'}`}
+                            onClick={onToggleLayoffMode}
+                            disabled={!hasSubmissions}
+                            aria-pressed={isLayoffMode}
+                            title={isLayoffMode ? 'ปิดโหมดตีออก กลับไปดูยอดรวมปกติ' : 'เปิดโหมดตีออกจากยอดของสมาชิกที่เลือก'}
+                            style={isLayoffMode ? { fontWeight: 600 } : undefined}
+                        >
+                            <FiSend /> {isLayoffMode ? 'ปิดตีออก' : 'ตีออก'}
                         </button>
                     )}
                 </div>
