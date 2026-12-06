@@ -22402,6 +22402,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         }, 0);
         const totalBonusAmount = totalBetAmount - totalBaseAmount;
 
+        let returnedText: string | null = null;
+
         if (returnedBets && returnedBets.length > 0) {
           const setPrice = activeRound?.set_prices?.['4_set'] || activeRound?.set_prices?.['4_top'] || 120;
           const totalReturnedAmount = returnedBets.reduce((sum, rb) => sum + rb.amount, 0);
@@ -22415,15 +22417,20 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           summaryText += `==============\n`;
           summaryText += `ส่งเลขสำเร็จ: ${successfulParsedCount} รายการ\n`;
           summaryText += `ยอดส่งสำเร็จ: ฿${totalBetAmount.toLocaleString('th-TH')}\n`;
-          summaryText += `-------------------\n`;
           if (senderPoyDisplay === 'full' && formattedDetailLines.length > 0) {
+            summaryText += `-------------------\n`;
             summaryText += formattedDetailLines.join('\n') + '\n';
           }
-          summaryText += `==============\n`;
-          summaryText += `คืนเลข: ${returnedParsedCount} รายการ\n`;
-          summaryText += `ยอดคืน: ฿${totalReturnedAmount.toLocaleString('th-TH')}\n`;
-          summaryText += `-------------------\n`;
-          summaryText += `⚠️ เลขคืนสมาชิก ⚠️\n`;
+          summaryText = summaryText.trimEnd();
+
+          // Separate returned numbers into a dedicated bubble placed right above the cancel message
+          // so members never miss returned numbers on long bills.
+          let retMsg = `⚠️ เลขคืนสมาชิก ⚠️\n`;
+          retMsg += `ผู้ส่งโพย: ${senderName} (ID: ${senderIdVal})\n`;
+          retMsg += `-------------------\n`;
+          retMsg += `คืนเลข: ${returnedParsedCount} รายการ\n`;
+          retMsg += `ยอดคืน: ฿${totalReturnedAmount.toLocaleString('th-TH')}\n`;
+          retMsg += `-------------------\n`;
 
           // Group and summarize returned bets
           const groupedReturned = new Map<string, { numbers: string; betType: string; typeLabel: string; amount: number; reason?: string; displayNumbers?: string }>();
@@ -22442,12 +22449,12 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             const blockedSuffix = rb.reason === 'blocked' ? ' (คืน)' : '';
             if (isSetBasedLottery && (rb.betType === '4_set' || rb.betType === '4_top')) {
               const sets = Math.round(rb.amount / setPrice);
-              summaryText += `${rb.numbers} (${cleanTypeLabel}) คืน: ${sets} ชุด=฿${rb.amount.toLocaleString('th-TH')}${blockedSuffix}\n`;
+              retMsg += `${rb.numbers} (${cleanTypeLabel}) คืน: ${sets} ชุด=฿${rb.amount.toLocaleString('th-TH')}${blockedSuffix}\n`;
             } else {
-              summaryText += `${rb.numbers} (${cleanTypeLabel}) คืน: ฿${rb.amount.toLocaleString('th-TH')}${blockedSuffix}\n`;
+              retMsg += `${rb.numbers} (${cleanTypeLabel}) คืน: ฿${rb.amount.toLocaleString('th-TH')}${blockedSuffix}\n`;
             }
           }
-          summaryText = summaryText.trimEnd();
+          returnedText = retMsg.trimEnd();
         } else {
           summaryText += `จำนวน: ${parsedBets.length} รายการ\n`;
           if (totalBonusAmount > 0) {
@@ -22464,9 +22471,20 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           summaryText = summaryText.trimEnd();
         }
 
+        // Guard against LINE's 5,000-character limit per text bubble on very long bills
+        if (summaryText.length > 4800) {
+          summaryText = summaryText.slice(0, 4750).trimEnd() + '\n... (มีรายการเพิ่มเติม)';
+        }
+        if (returnedText && returnedText.length > 4800) {
+          returnedText = returnedText.slice(0, 4750).trimEnd() + '\n... (มีเลขคืนเพิ่มเติม)';
+        }
+
         if (senderPoyDisplay !== 'none' || (returnedBets && returnedBets.length > 0)) {
           const cancelMsg = `/ยกเลิก ${billId}`;
-          await sendLineReply(replyToken, [summaryText, cancelMsg]);
+          const replyMessages = returnedText
+            ? [summaryText, returnedText, cancelMsg]
+            : [summaryText, cancelMsg];
+          await sendLineReply(replyToken, replyMessages);
         }
       }
       } catch (error: any) {
