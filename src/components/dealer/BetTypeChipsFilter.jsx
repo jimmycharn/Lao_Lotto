@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react'
-import { FiTag } from 'react-icons/fi'
+import React, { useMemo, useState } from 'react'
+import { FiTag, FiChevronDown, FiChevronUp } from 'react-icons/fi'
 import { getFilterBetTypes, getDigitGroups } from '../../utils/betTypeFilterHelper'
 
 /**
@@ -11,7 +11,15 @@ import { getFilterBetTypes, getDigitGroups } from '../../utils/betTypeFilterHelp
  * @param {string[]} props.selectedTypes - Array of selected bet type IDs
  * @param {function} props.onChange - (newSelectedTypes: string[]) => void
  */
-export default function BetTypeChipsFilter({ lotteryType, selectedTypes = [], onChange }) {
+export default function BetTypeChipsFilter({
+    lotteryType,
+    selectedTypes = [],
+    onChange,
+    collapsible = false,
+    defaultExpanded = true
+}) {
+    const [isExpanded, setIsExpanded] = useState(defaultExpanded)
+    const showPanel = !collapsible || isExpanded
     // 1. Get bet types configured for this lottery
     const allTypes = useMemo(() => getFilterBetTypes(lotteryType), [lotteryType])
 
@@ -85,31 +93,90 @@ export default function BetTypeChipsFilter({ lotteryType, selectedTypes = [], on
                 gap: '0.4rem'
             }}
         >
-            {/* Header: Title and Quick Action Buttons */}
+            {/* Header: Title, Inline Chips (when collapsed), and Quick Action Buttons */}
             <div 
+                onClick={collapsible ? () => setIsExpanded(prev => !prev) : undefined}
                 style={{
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    fontSize: '0.8rem'
+                    gap: '0.45rem',
+                    flexWrap: 'wrap',
+                    fontSize: '0.8rem',
+                    cursor: collapsible ? 'pointer' : 'default',
+                    userSelect: collapsible ? 'none' : undefined
                 }}
             >
                 <div 
                     style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '0.4rem',
+                        flexWrap: 'wrap',
+                        gap: '0.35rem',
                         color: 'var(--color-text, #fff)',
-                        fontWeight: 600
+                        fontWeight: 600,
+                        flex: 1,
+                        minWidth: 0
                     }}
                 >
-                    <FiTag size={13} style={{ color: '#f59e0b' }} />
-                    <span>
+                    <FiTag size={13} style={{ color: '#f59e0b', flexShrink: 0 }} />
+                    <span style={{ whiteSpace: 'nowrap' }}>
                         {`ประเภทเลขที่เลือก (${selectedTypes.length === 0 ? 'ทั้งหมด' : `${selectedTypes.length}/${allTypes.length}`})`}
                     </span>
+                    {!showPanel && selectedTypes.length > 0 && (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.25rem', marginLeft: '0.15rem' }}>
+                            {selectedTypes.slice(0, 4).map(typeId => {
+                                const label = typeMap[typeId]?.label || typeId
+                                return (
+                                    <span
+                                        key={`compact-${typeId}`}
+                                        onClick={(e) => e.stopPropagation()}
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '0.25rem',
+                                            padding: '1px 7px',
+                                            borderRadius: '12px',
+                                            fontSize: '0.72rem',
+                                            fontWeight: 500,
+                                            border: '1px solid rgba(245, 158, 11, 0.4)',
+                                            background: 'rgba(245, 158, 11, 0.14)',
+                                            color: '#fbbf24'
+                                        }}
+                                    >
+                                        <span>{label}</span>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation()
+                                                handleRemoveType(typeId)
+                                            }}
+                                            style={{
+                                                border: 'none',
+                                                background: 'transparent',
+                                                color: 'inherit',
+                                                cursor: 'pointer',
+                                                padding: 0,
+                                                fontSize: '0.7rem',
+                                                lineHeight: 1
+                                            }}
+                                            title={`เอา ${label} ออก`}
+                                        >
+                                            ✕
+                                        </button>
+                                    </span>
+                                )
+                            })}
+                            {selectedTypes.length > 4 && (
+                                <span style={{ fontSize: '0.72rem', color: '#fbbf24', fontWeight: 600 }}>
+                                    +{selectedTypes.length - 4}
+                                </span>
+                            )}
+                        </div>
+                    )}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
                     {selectedTypes.length > 0 && (
                         <button
                             type="button"
@@ -129,9 +196,35 @@ export default function BetTypeChipsFilter({ lotteryType, selectedTypes = [], on
                             ล้าง
                         </button>
                     )}
+                    {collapsible && (
+                        <button
+                            type="button"
+                            onClick={() => setIsExpanded(prev => !prev)}
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.25rem',
+                                padding: '2px 8px',
+                                borderRadius: '6px',
+                                border: isExpanded ? '1px solid rgba(245, 158, 11, 0.45)' : '1px solid rgba(255, 255, 255, 0.15)',
+                                background: isExpanded ? 'rgba(245, 158, 11, 0.14)' : 'rgba(255, 255, 255, 0.05)',
+                                color: isExpanded ? '#fbbf24' : 'var(--color-text, #e2e8f0)',
+                                fontSize: '0.72rem',
+                                fontWeight: 500,
+                                cursor: 'pointer',
+                                transition: 'all 0.15s ease'
+                            }}
+                            aria-expanded={isExpanded}
+                        >
+                            <span>{isExpanded ? 'ซ่อน' : 'เลือกประเภท'}</span>
+                            {isExpanded ? <FiChevronUp size={13} /> : <FiChevronDown size={13} />}
+                        </button>
+                    )}
                 </div>
             </div>
 
+            {showPanel && (
+            <>
             {/* Quick Group Shortcuts - Centered for clean mobile & desktop layout */}
             {(digitGroups.length > 0 || allTypes.length > 0) && (
                 <div 
@@ -380,6 +473,8 @@ export default function BetTypeChipsFilter({ lotteryType, selectedTypes = [], on
                         </optgroup>
                     </select>
                 </div>
+            )}
+            </>
             )}
         </div>
     )

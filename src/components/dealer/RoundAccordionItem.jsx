@@ -4544,6 +4544,8 @@ export default function RoundAccordionItem({
                                     lotteryType={round.lottery_type}
                                     selectedTypes={inlineSelectedBetTypes}
                                     onChange={setInlineSelectedBetTypes}
+                                    collapsible
+                                    defaultExpanded={false}
                                 />
                             </div>
 
@@ -6686,6 +6688,40 @@ export default function RoundAccordionItem({
                                                                 </tbody>
                                                             </table>
                                                         </div>
+
+                                                        {/* Sticky Bottom Action Bar when items are selected */}
+                                                        {filteredSelectedCount > 0 && !isAuditLocked && (
+                                                            <div className="dealer-sticky-layoff-bar">
+                                                                <div className="dealer-sticky-layoff-info">
+                                                                    <span>เลือก <strong>{filteredSelectedCount}</strong> รายการ</span>
+                                                                    {calculatedRemainingTransferItems.length > 0 ? (
+                                                                        <span className="dealer-sticky-layoff-amount">
+                                                                            ตีออก {calculatedRemainingTransferItems.length} รายการ: <strong>{(round?.currency_symbol || '฿')}{totalRemainingTransferAmount.toLocaleString()}</strong>
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span style={{ color: '#ef4444' }}>ไม่มียอดเกินที่ตั้งเก็บไว้</span>
+                                                                    )}
+                                                                </div>
+                                                                <div className="dealer-sticky-layoff-actions">
+                                                                    <button
+                                                                        type="button"
+                                                                        className="btn btn-outline btn-sm"
+                                                                        onClick={() => setSelectedRemainingItems({})}
+                                                                    >
+                                                                        ล้าง
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="btn btn-warning btn-sm"
+                                                                        onClick={(e) => { e.stopPropagation(); handleOpenRemainingTransferModal() }}
+                                                                        disabled={calculatedRemainingTransferItems.length === 0}
+                                                                        style={{ fontWeight: 600 }}
+                                                                    >
+                                                                        <FiSend /> ตีออก ({calculatedRemainingTransferItems.length})
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        )}
                                                     </>
                                                 )}
                                             </div>
@@ -7259,6 +7295,38 @@ export default function RoundAccordionItem({
                                                                 </tbody>
                                                             </table>
                                                         </div>
+
+                                                        {/* Sticky Bottom Action Bar for Excess Tab */}
+                                                        {filteredSelectedCount > 0 && !isAuditLocked && (
+                                                            <div className="dealer-sticky-layoff-bar">
+                                                                <div className="dealer-sticky-layoff-info">
+                                                                    <span>เลือก <strong>{filteredSelectedCount}</strong> รายการ</span>
+                                                                    {calculatedExcessTransferItems.length > 0 && (
+                                                                        <span className="dealer-sticky-layoff-amount">
+                                                                            ตีออก {calculatedExcessTransferItems.length} รายการ: <strong>{(round?.currency_symbol || '฿')}{filteredSelectedAmount.toLocaleString()}</strong>
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <div className="dealer-sticky-layoff-actions">
+                                                                    <button
+                                                                        type="button"
+                                                                        className="btn btn-outline btn-sm"
+                                                                        onClick={() => setSelectedExcessItems({})}
+                                                                    >
+                                                                        ล้าง
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="btn btn-warning btn-sm"
+                                                                        onClick={(e) => { e.stopPropagation(); handleOpenTransferModal() }}
+                                                                        disabled={calculatedExcessTransferItems.length === 0}
+                                                                        style={{ fontWeight: 600 }}
+                                                                    >
+                                                                        <FiSend /> ตีออก ({calculatedExcessTransferItems.length})
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        )}
                                                     </>
                                                 )}
                                             </div>

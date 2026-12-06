@@ -1,7 +1,9 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
     FiCheckCircle,
     FiCheckSquare,
+    FiChevronDown,
+    FiChevronUp,
     FiCopy,
     FiRotateCcw,
     FiSend
@@ -48,6 +50,7 @@ export default function TotalLayoffPanel({
     onCopyItems,
     onOpenTransferModal
 }) {
+    const [isSettingsOpen, setIsSettingsOpen] = useState(true)
     const currency = round?.currency_symbol || '฿'
     const totalFilteredAmount = items.reduce((sum, item) => sum + (Number(item.remainingAmount) || 0), 0)
     const filteredSelectedItems = items.filter(item => selectedItems[`${item.bet_type}|${item.numbers}`])
@@ -409,6 +412,27 @@ export default function TotalLayoffPanel({
                                 </span>
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsSettingsOpen(prev => !prev)}
+                                    style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '0.2rem',
+                                        background: isSettingsOpen ? 'rgba(255, 255, 255, 0.05)' : 'rgba(245, 158, 11, 0.14)',
+                                        border: `1px solid ${isSettingsOpen ? 'var(--color-border)' : 'rgba(245, 158, 11, 0.45)'}`,
+                                        color: isSettingsOpen ? 'var(--color-text-muted)' : '#fbbf24',
+                                        borderRadius: '5px',
+                                        padding: '0.15rem 0.5rem',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 500,
+                                        cursor: 'pointer'
+                                    }}
+                                    aria-expanded={isSettingsOpen}
+                                >
+                                    <span>{isSettingsOpen ? 'พับตั้งค่า' : 'เปิดตั้งค่า'}</span>
+                                    {isSettingsOpen ? <FiChevronUp size={13} /> : <FiChevronDown size={13} />}
+                                </button>
                                 {betTypeList.some(bt => !bt.isSetBased && retainModeByType[bt.bet_type] === 'percent') && typeof onPercentRoundingChange === 'function' && (
                                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
                                         <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>เศษ %:</span>
@@ -492,6 +516,7 @@ export default function TotalLayoffPanel({
                             </div>
                         </div>
 
+                        {isSettingsOpen ? (
                         <div style={{
                             display: 'grid',
                             gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
@@ -677,6 +702,41 @@ export default function TotalLayoffPanel({
                                 )
                             })}
                         </div>
+                        ) : (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', fontSize: '0.74rem', color: 'var(--color-text-muted)' }}>
+                                {betTypeList.map(bt => {
+                                    const rVal = retainByType[bt.bet_type] ?? ''
+                                    const rMode = retainModeByType[bt.bet_type] === 'percent' ? 'percent' : 'amount'
+                                    const hasR = rVal !== '' && !isNaN(Number(rVal)) && Number(rVal) >= 0
+                                    const cVal = maxCapByType[bt.bet_type] ?? ''
+                                    const hasC = cVal !== '' && !isNaN(Number(cVal)) && Number(cVal) > 0
+                                    if (!hasR && !hasC) return null
+                                    return (
+                                        <span
+                                            key={`summary-${bt.bet_type}`}
+                                            style={{
+                                                padding: '0.15rem 0.5rem',
+                                                borderRadius: '6px',
+                                                background: 'rgba(245, 158, 11, 0.12)',
+                                                border: '1px solid rgba(245, 158, 11, 0.35)',
+                                                color: '#fbbf24'
+                                            }}
+                                        >
+                                            {bt.label}:
+                                            {hasR ? (bt.isSetBased ? ` เก็บ ${Math.floor(Number(rVal))} ชุด` : (rMode === 'percent' ? ` เก็บ ${Math.min(100, Math.max(0, Number(rVal)))}%` : ` เก็บ ${currency}${Number(rVal).toLocaleString()}`)) : ''}
+                                            {hasC ? (bt.isSetBased ? ` · ไม่เกิน ${Math.floor(Number(cVal))} ชุด` : ` · ไม่เกิน ${currency}${Number(cVal).toLocaleString()}`) : ''}
+                                        </span>
+                                    )
+                                })}
+                                {!betTypeList.some(bt => {
+                                    const rVal = retainByType[bt.bet_type] ?? ''
+                                    const cVal = maxCapByType[bt.bet_type] ?? ''
+                                    return (rVal !== '' && !isNaN(Number(rVal)) && Number(rVal) >= 0) || (cVal !== '' && !isNaN(Number(cVal)) && Number(cVal) > 0)
+                                }) && (
+                                    <span>ยังไม่ได้ตั้งค่ายอดเก็บ (ตีออกหมดทุกประเภท) — กด &quot;เปิดตั้งค่า&quot; เพื่อปรับ</span>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
@@ -821,6 +881,40 @@ export default function TotalLayoffPanel({
                     </tbody>
                 </table>
             </div>
+
+            {/* Sticky Bottom Action Bar when items are selected */}
+            {filteredSelectedCount > 0 && !isAuditLocked && (
+                <div className="dealer-sticky-layoff-bar">
+                    <div className="dealer-sticky-layoff-info">
+                        <span>เลือก <strong>{filteredSelectedCount}</strong> รายการ</span>
+                        {calculatedTransferItems.length > 0 ? (
+                            <span className="dealer-sticky-layoff-amount">
+                                ตีออก {calculatedTransferItems.length} รายการ: <strong>{currency}{(Number(totalTransferAmount) || 0).toLocaleString()}</strong>
+                            </span>
+                        ) : (
+                            <span style={{ color: '#ef4444' }}>ไม่มียอดเกินที่ตั้งเก็บไว้</span>
+                        )}
+                    </div>
+                    <div className="dealer-sticky-layoff-actions">
+                        <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => onSelectedItemsChange({})}
+                        >
+                            ล้าง
+                        </button>
+                        <button
+                            type="button"
+                            className="btn btn-warning btn-sm"
+                            onClick={(e) => { e.stopPropagation(); onOpenTransferModal() }}
+                            disabled={calculatedTransferItems.length === 0}
+                            style={{ fontWeight: 600 }}
+                        >
+                            <FiSend /> ตีออก ({calculatedTransferItems.length})
+                        </button>
+                    </div>
+                </div>
+            )}
         </div>
     )
 }

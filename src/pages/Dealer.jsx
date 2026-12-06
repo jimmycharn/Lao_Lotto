@@ -43,7 +43,8 @@ import {
     FiLink,
     FiCreditCard,
     FiImage,
-    FiRefreshCw
+    FiRefreshCw,
+    FiArrowLeft
 } from 'react-icons/fi'
 import CopyButton from '../components/CopyButton'
 import './Dealer.css'
@@ -4931,51 +4932,89 @@ export default function Dealer() {
                         const availableClosedLotteryTypes = getAvailableClosedLotteryTypes(closedRounds)
                         const filteredClosedRounds = filterClosedRounds(closedRounds, closedLotteryTypeFilter)
                         const displayedRounds = roundsTab === 'open' ? openRounds : filteredClosedRounds
+                        const focusedRound = (roundsTab !== 'history' && expandedRoundId)
+                            ? (displayedRounds.find(r => r.id === expandedRoundId) || null)
+                            : null
+                        const roundsToRender = focusedRound ? [focusedRound] : displayedRounds
 
                         return (
-                            <div className="rounds-section">
-                                {/* Create Button */}
-                                <div className="section-header" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '1rem' }}>
-                                    <h2>งวดหวยทั้งหมด</h2>
-                                    <button
-                                        className="btn btn-primary"
-                                        onClick={handleOpenCreateModal}
-                                        style={{ width: '100%', justifyContent: 'center' }}
-                                    >
-                                        <FiPlus /> สร้างงวดใหม่
-                                    </button>
-                                </div>
+                            <div className={`rounds-section ${focusedRound ? 'dealer-focus-workspace' : ''}`}>
+                                {focusedRound ? (
+                                    <div className="dealer-workspace-bar">
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline btn-sm dealer-workspace-back-btn"
+                                            onClick={() => setExpandedRoundId(null)}
+                                        >
+                                            <FiArrowLeft /> กลับหน้างวดทั้งหมด
+                                        </button>
 
-                                {/* Sub-tabs for Open/Closed/History Rounds */}
-                                <div className="rounds-sub-tabs">
-                                    <button
-                                        className={`sub-tab-btn ${roundsTab === 'open' ? 'active' : ''}`}
-                                        onClick={() => setRoundsTab('open')}
-                                    >
-                                        งวดที่เปิดอยู่ ({openRounds.length})
-                                    </button>
-                                    <button
-                                        className={`sub-tab-btn ${roundsTab === 'closed' ? 'active' : ''}`}
-                                        onClick={() => setRoundsTab('closed')}
-                                    >
-                                        งวดที่ปิดแล้ว ({filteredClosedRounds.length})
-                                    </button>
-                                    <button
-                                        className={`sub-tab-btn ${roundsTab === 'history' ? 'active' : ''}`}
-                                        onClick={() => {
-                                            setRoundsTab('history')
-                                            const hasCachedHistory = roundHistory.length > 0
-                                            if (!hasCachedHistory || (Date.now() - historyLastFetchedRef.current > 15000)) {
-                                                fetchRoundHistory(hasCachedHistory)
-                                            }
-                                        }}
-                                    >
-                                        ประวัติ
-                                    </button>
-                                </div>
+                                        <div className="dealer-workspace-bar-right">
+                                            {displayedRounds.length > 1 && (
+                                                <div className="dealer-workspace-switcher">
+                                                    <span className="dealer-workspace-switcher-label">สลับงวด:</span>
+                                                    <select
+                                                        value={focusedRound.id}
+                                                        onChange={(e) => setExpandedRoundId(e.target.value)}
+                                                        aria-label="สลับงวดหวย"
+                                                    >
+                                                        {displayedRounds.map(r => (
+                                                            <option key={r.id} value={r.id}>
+                                                                {r.lottery_name || (typeof LOTTERY_TYPES[r.lottery_type] === 'string' ? LOTTERY_TYPES[r.lottery_type] : LOTTERY_TYPES[r.lottery_type]?.name) || r.lottery_type} ({formatDate(r.close_time || r.round_date)})
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            )}
+                                            <span className={`dealer-workspace-scope-pill ${roundsTab === 'open' ? 'open' : 'closed'}`}>
+                                                {roundsTab === 'open' ? `เปิดอยู่ (${openRounds.length})` : `ปิดแล้ว (${filteredClosedRounds.length})`}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <>
+                                        {/* Compact Header: Title + Create Button in one row */}
+                                        <div className="section-header dealer-rounds-compact-header">
+                                            <h2>งวดหวยทั้งหมด</h2>
+                                            <button
+                                                type="button"
+                                                className="btn btn-primary btn-sm"
+                                                onClick={handleOpenCreateModal}
+                                            >
+                                                <FiPlus /> สร้างงวดใหม่
+                                            </button>
+                                        </div>
 
-                                {/* Filter bar for closed rounds */}
-                                {roundsTab === 'closed' && closedRounds.length > 0 && (
+                                        {/* Sub-tabs for Open/Closed/History Rounds */}
+                                        <div className="rounds-sub-tabs">
+                                            <button
+                                                className={`sub-tab-btn ${roundsTab === 'open' ? 'active' : ''}`}
+                                                onClick={() => setRoundsTab('open')}
+                                            >
+                                                งวดที่เปิดอยู่ ({openRounds.length})
+                                            </button>
+                                            <button
+                                                className={`sub-tab-btn ${roundsTab === 'closed' ? 'active' : ''}`}
+                                                onClick={() => setRoundsTab('closed')}
+                                            >
+                                                งวดที่ปิดแล้ว ({filteredClosedRounds.length})
+                                            </button>
+                                            <button
+                                                className={`sub-tab-btn ${roundsTab === 'history' ? 'active' : ''}`}
+                                                onClick={() => {
+                                                    setRoundsTab('history')
+                                                    const hasCachedHistory = roundHistory.length > 0
+                                                    if (!hasCachedHistory || (Date.now() - historyLastFetchedRef.current > 15000)) {
+                                                        fetchRoundHistory(hasCachedHistory)
+                                                    }
+                                                }}
+                                            >
+                                                ประวัติ
+                                            </button>
+                                        </div>
+
+                                        {/* Filter bar for closed rounds */}
+                                        {roundsTab === 'closed' && closedRounds.length > 0 && (
                                     <div className="history-filters-bar closed-rounds-filter-bar">
                                         <div className="history-filter-item closed-rounds-filter-item">
                                             <label>🎯 ประเภทหวย:</label>
@@ -4993,6 +5032,8 @@ export default function Dealer() {
                                             </select>
                                         </div>
                                     </div>
+                                )}
+                                    </>
                                 )}
 
                                 {/* Rounds List or History */}
@@ -6220,8 +6261,8 @@ export default function Dealer() {
                                             )}
                                         </div>
                                     ) : (
-                                        <div className="rounds-list">
-                                            {displayedRounds.map(round => (
+                                        <div className={`rounds-list ${focusedRound ? 'dealer-workspace-list' : ''}`}>
+                                            {roundsToRender.map(round => (
                                                 <RoundAccordionItem
                                                     key={round.id}
                                                     round={round}
