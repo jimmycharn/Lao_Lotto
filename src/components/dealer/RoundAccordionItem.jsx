@@ -200,6 +200,8 @@ export default function RoundAccordionItem({
     const [summaryData, setSummaryData] = useState({ loading: false, submissions: [], userSettings: {}, fetchedAt: 0 })
     const [isRefreshingCard, setIsRefreshingCard] = useState(false)
     const needsExpandRefreshRef = useRef(false)
+    const inlineFetchedRoundRef = useRef(null)
+    const inlineFetchingRef = useRef(false)
     const [allMemberSettings, setAllMemberSettings] = useState({}) // { userId: { lottery_settings: {...} } }
 
     // Inline submissions view states
@@ -518,6 +520,21 @@ export default function RoundAccordionItem({
             fetchSummaryData()
         }
     }, [round.id, round.is_result_announced, JSON.stringify(round.winning_numbers)])
+
+    // Auto-load full inline submissions whenever the card is expanded (including remounting after switching main tabs).
+    // When collapsed, only fetchHeaderSummary() runs so switching tabs stays fast.
+    useEffect(() => {
+        if (!isExpanded || !round?.id) return
+        const shouldForceRefresh = needsExpandRefreshRef.current
+        const needsInitialLoad = inlineFetchedRoundRef.current !== round.id
+        if (needsInitialLoad || shouldForceRefresh) {
+            needsExpandRefreshRef.current = false
+            fetchInlineSubmissions(shouldForceRefresh || needsInitialLoad)
+            if (shouldForceRefresh && summaryData.submissions.length > 0) {
+                fetchSummaryData()
+            }
+        }
+    }, [isExpanded, round.id])
 
     // Fetch all member settings (for blocked lottery types)
     useEffect(() => {
@@ -1092,13 +1109,16 @@ export default function RoundAccordionItem({
     }
 
     async function fetchInlineSubmissions(forceRefresh = false) {
-        // Skip if already have data and not forcing refresh
-        if (!forceRefresh && inlineSubmissions.length > 0 && !inlineLoading) return
+        // Skip if already have data and not forcing refresh, or if a fetch is already in flight
+        if (!forceRefresh && inlineFetchedRoundRef.current === round.id && !inlineLoading) return
+        if (inlineFetchingRef.current && !forceRefresh) return
+        inlineFetchingRef.current = true
         setInlineLoading(true)
         
         // Timeout to prevent infinite loading
         const timeoutId = setTimeout(() => {
             console.warn('fetchInlineSubmissions timeout')
+            inlineFetchingRef.current = false
             setInlineLoading(false)
         }, 10000)
         
@@ -1129,6 +1149,7 @@ export default function RoundAccordionItem({
             
             clearTimeout(timeoutId)
             
+            inlineFetchedRoundRef.current = round.id
             setInlineSubmissions(subsResult.data || [])
 
             const defaultLimits = getDefaultLimitsForType(round.lottery_type)
@@ -1158,6 +1179,7 @@ export default function RoundAccordionItem({
             clearTimeout(timeoutId)
             console.error('Error fetching inline submissions:', error)
         } finally {
+            inlineFetchingRef.current = false
             setInlineLoading(false)
         }
     }
@@ -1396,19 +1418,11 @@ export default function RoundAccordionItem({
 
     const handleHeaderClick = () => {
         if (!isExpanded) {
-            // If using controlled state (onToggle), just call it
-            // If using internal state, set to true
+            // If using controlled state (onToggle), just call it; useEffect([isExpanded, round.id]) auto-loads submissions
             if (onToggle) {
                 onToggle()
             } else {
                 setInternalExpanded(true)
-            }
-            const shouldForceRefresh = needsExpandRefreshRef.current
-            needsExpandRefreshRef.current = false
-            // Auto-load submissions when expanding (force refresh if refreshed while collapsed)
-            fetchInlineSubmissions(shouldForceRefresh)
-            if (shouldForceRefresh && summaryData.submissions.length > 0) {
-                fetchSummaryData()
             }
         } else {
             if (onToggle) {
