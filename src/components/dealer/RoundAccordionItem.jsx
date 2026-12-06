@@ -1475,6 +1475,7 @@ export default function RoundAccordionItem({
     // Check if dealer can edit/delete a specific user's bill.
     // Gate solely by user's dealerCanSubmit permission for this round's lottery type.
     const canEditBillForUser = (userId) => {
+        if (isAuditLocked) return false
         const member = allMembers.find(m => m.id === userId)
         return canDealerKeyForMember(member)
     }
@@ -2936,6 +2937,10 @@ export default function RoundAccordionItem({
 
     // Delete selected submissions
     const handleDeleteSelectedItems = async (ids) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถลบรายการได้')
+            return
+        }
         const selectedIds = ids.filter(id => selectedItems[id])
         if (selectedIds.length === 0) {
             toast.warning('กรุณาเลือกรายการที่ต้องการลบ')
@@ -2965,6 +2970,10 @@ export default function RoundAccordionItem({
 
     // Delete single submission or group of submissions
     const handleDeleteSingleItem = async (idOrIds) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถลบรายการได้')
+            return
+        }
         if (!(await confirmDialog({ title: 'ยืนยันการลบ', message: 'ต้องการลบรายการนี้?', confirmText: 'ลบเลย' }))) return
 
         try {
@@ -3034,6 +3043,10 @@ export default function RoundAccordionItem({
 
     // Toggle paid status for entire bill
     const handleToggleBillPaid = async (billItems) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถแก้ไขสถานะชำระเงินได้')
+            return
+        }
         try {
             const currentPaid = billItems[0]?.is_paid || false
             const newPaid = !currentPaid
@@ -3163,6 +3176,10 @@ export default function RoundAccordionItem({
 
     // Delete multiple items by IDs (for deleting all user submissions)
     const handleDeleteMultipleItems = async (ids) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถลบรายการได้')
+            return
+        }
         setDeletingItems(true)
         try {
             await chunkedUpdate('submissions', { is_deleted: true }, ids)
@@ -3183,6 +3200,10 @@ export default function RoundAccordionItem({
 
     // Reclaim returned transfers back into the system (for sending dealer)
     const handleReclaimReturnedTransfers = async (transferItems) => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถเอาคืนรายการตีออกได้')
+            return
+        }
         if (transferItems.length === 0) {
             toast.warning('ไม่มีรายการที่ต้องการเอาคืน')
             return
@@ -5175,7 +5196,7 @@ export default function RoundAccordionItem({
                                                                                     />
                                                                                     <span style={{ fontSize: '0.85rem' }}>เลือกทั้งหมด</span>
                                                                                 </label>
-                                                                                {getSelectedItemsCount(preAllIds) > 0 && (
+                                                                                {!isAuditLocked && getSelectedItemsCount(preAllIds) > 0 && (
                                                                                     <button
                                                                                         className="btn btn-danger btn-sm"
                                                                                         onClick={() => handleDeleteSelectedItems(preAllIds)}
@@ -5630,7 +5651,7 @@ export default function RoundAccordionItem({
                                                                                             )
                                                                                         })()}
                                                                                     </div>
-                                                                                    {(isOpen || canEditBillForUser(userGroup.user_id)) && (
+                                                                                    {!isAuditLocked && (isOpen || canEditBillForUser(userGroup.user_id)) && (
                                                                                         <button
                                                                                             className="btn btn-icon btn-sm"
                                                                                             onClick={(e) => {
