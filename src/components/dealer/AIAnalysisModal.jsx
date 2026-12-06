@@ -322,17 +322,30 @@ export default function AIAnalysisModal({
                         {isLoadingSubmissions && submittedMembers.length === 0 ? (
                             <div style={{
                                 marginBottom: '1.1rem',
-                                padding: '0.85rem 1rem',
+                                padding: '0.9rem 1rem',
                                 borderRadius: '10px',
-                                background: 'rgba(255, 255, 255, 0.03)',
-                                border: '1px solid var(--color-border)',
+                                background: 'rgba(6, 182, 212, 0.08)',
+                                border: '1px solid rgba(6, 182, 212, 0.3)',
                                 display: 'flex',
                                 alignItems: 'center',
-                                gap: '0.6rem',
-                                fontSize: '0.82rem',
-                                color: 'var(--color-text-muted)'
+                                gap: '0.7rem',
+                                fontSize: '0.84rem',
+                                color: '#67e8f9',
+                                fontWeight: 500
                             }}>
-                                <span className="spinner-small"></span>
+                                <span
+                                    aria-hidden="true"
+                                    style={{
+                                        width: '18px',
+                                        height: '18px',
+                                        flexShrink: 0,
+                                        borderRadius: '50%',
+                                        border: '2.5px solid rgba(103, 232, 249, 0.25)',
+                                        borderTopColor: '#22d3ee',
+                                        display: 'inline-block',
+                                        animation: 'spin 0.8s linear infinite'
+                                    }}
+                                />
                                 <span>กำลังโหลดโพยและรายชื่อสมาชิกของงวดนี้... (สามารถกรอกวงเงินสู้รอไว้ได้เลย)</span>
                             </div>
                         ) : submittedMembers.length > 0 && (
@@ -475,7 +488,24 @@ export default function AIAnalysisModal({
                                     opacity: (budget && !isLoadingSubmissions && (submittedMembers.length === 0 || includedMembers.length > 0)) ? 1 : 0.5
                                 }}
                             >
-                                <FiZap /> {isLoadingSubmissions ? 'กำลังโหลดข้อมูลโพย...' : 'คำนวณตีออก'}
+                                {isLoadingSubmissions ? (
+                                    <span
+                                        aria-hidden="true"
+                                        style={{
+                                            width: '16px',
+                                            height: '16px',
+                                            flexShrink: 0,
+                                            borderRadius: '50%',
+                                            border: '2px solid rgba(255, 255, 255, 0.35)',
+                                            borderTopColor: '#ffffff',
+                                            display: 'inline-block',
+                                            animation: 'spin 0.8s linear infinite'
+                                        }}
+                                    />
+                                ) : (
+                                    <FiZap />
+                                )}
+                                <span>{isLoadingSubmissions ? 'กำลังโหลดข้อมูลโพย...' : 'คำนวณตีออก'}</span>
                             </button>
                         </div>
 

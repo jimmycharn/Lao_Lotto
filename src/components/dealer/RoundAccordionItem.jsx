@@ -6820,7 +6820,19 @@ export default function RoundAccordionItem({
                                                             fontWeight: 600,
                                                             fontSize: '0.88rem'
                                                         }}>
-                                                            <span className="spinner-small"></span>
+                                                            <span
+                                                                aria-hidden="true"
+                                                                style={{
+                                                                    width: '16px',
+                                                                    height: '16px',
+                                                                    flexShrink: 0,
+                                                                    borderRadius: '50%',
+                                                                    border: '2.5px solid rgba(251, 191, 36, 0.25)',
+                                                                    borderTopColor: '#fbbf24',
+                                                                    display: 'inline-block',
+                                                                    animation: 'spin 0.8s linear infinite'
+                                                                }}
+                                                            />
                                                             <span>กำลังดำเนินการตีออก {modalSelectedCount} รายการ กรุณารอสักครู่...</span>
                                                         </div>
                                                     )}
