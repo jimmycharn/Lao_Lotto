@@ -36,6 +36,7 @@ export default function AIAnalysisModal({
     user,
     submissions,
     transfers,
+    isLoadingSubmissions = false,
     userSettingsMap,
     onApplyRecommendations 
 }) {
@@ -318,7 +319,23 @@ export default function AIAnalysisModal({
                         </div>
 
                         {/* Member Chip Filter (Include all by default; click chip to exclude/include) */}
-                        {submittedMembers.length > 0 && (
+                        {isLoadingSubmissions && submittedMembers.length === 0 ? (
+                            <div style={{
+                                marginBottom: '1.1rem',
+                                padding: '0.85rem 1rem',
+                                borderRadius: '10px',
+                                background: 'rgba(255, 255, 255, 0.03)',
+                                border: '1px solid var(--color-border)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.6rem',
+                                fontSize: '0.82rem',
+                                color: 'var(--color-text-muted)'
+                            }}>
+                                <span className="spinner-small"></span>
+                                <span>กำลังโหลดโพยและรายชื่อสมาชิกของงวดนี้... (สามารถกรอกวงเงินสู้รอไว้ได้เลย)</span>
+                            </div>
+                        ) : submittedMembers.length > 0 && (
                             <div style={{
                                 marginBottom: '1.1rem',
                                 padding: '0.75rem 0.85rem',
@@ -449,16 +466,16 @@ export default function AIAnalysisModal({
                         <div style={{ display: 'flex' }}>
                             <button
                                 onClick={handleFormulaAnalyze}
-                                disabled={!budget || (submittedMembers.length > 0 && includedMembers.length === 0)}
+                                disabled={!budget || isLoadingSubmissions || (submittedMembers.length > 0 && includedMembers.length === 0)}
                                 style={{
-                                    width: '100%', padding: '0.9rem', borderRadius: '10px', cursor: (budget && (submittedMembers.length === 0 || includedMembers.length > 0)) ? 'pointer' : 'default',
+                                    width: '100%', padding: '0.9rem', borderRadius: '10px', cursor: (budget && !isLoadingSubmissions && (submittedMembers.length === 0 || includedMembers.length > 0)) ? 'pointer' : 'default',
                                     background: 'linear-gradient(135deg, #06b6d4, #0891b2)', color: '#fff',
                                     border: 'none', fontWeight: 600, fontSize: '0.95rem',
                                     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
-                                    opacity: (budget && (submittedMembers.length === 0 || includedMembers.length > 0)) ? 1 : 0.5
+                                    opacity: (budget && !isLoadingSubmissions && (submittedMembers.length === 0 || includedMembers.length > 0)) ? 1 : 0.5
                                 }}
                             >
-                                <FiZap /> คำนวณตีออก
+                                <FiZap /> {isLoadingSubmissions ? 'กำลังโหลดข้อมูลโพย...' : 'คำนวณตีออก'}
                             </button>
                         </div>
 

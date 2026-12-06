@@ -1190,12 +1190,12 @@ export default function RoundAccordionItem({
         }
     }
 
-    // Open AI analysis: ensure submissions are loaded first
-    async function handleOpenAIAnalysis() {
-        if (inlineSubmissions.length === 0 && !inlineLoading) {
-            await fetchInlineSubmissions(true)
-        }
+    // Open AI analysis modal immediately (0ms) and load submissions in background if not yet fetched
+    function handleOpenAIAnalysis() {
         setShowAIAnalysis(true)
+        if (inlineSubmissions.length === 0 && !inlineLoading && !inlineFetchingRef.current) {
+            fetchInlineSubmissions(true)
+        }
     }
 
     // Calculate commissions for inline transfers
@@ -6731,6 +6731,7 @@ export default function RoundAccordionItem({
                 user={user}
                 submissions={inlineSubmissions.filter(s => !s.is_deleted)}
                 transfers={inlineTransfers}
+                isLoadingSubmissions={inlineLoading}
                 userSettingsMap={Object.keys(summaryData.userSettings || {}).length > 0 ? summaryData.userSettings : allMemberSettings}
                 onApplyRecommendations={(recommendations) => {
                     const currentSetPrice = round?.set_prices?.['4_top'] || 120
