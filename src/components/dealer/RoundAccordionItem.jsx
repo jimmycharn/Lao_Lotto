@@ -158,23 +158,23 @@ async function chunkedDelete(table, ids) {
     }
 }
 
-export default function RoundAccordionItem({ 
-    round, 
-    isSelected, 
-    onSelect, 
-    onShowSubmissions, 
-    onCloseRound, 
+export default function RoundAccordionItem({
+    round,
+    isSelected,
+    onSelect,
+    onShowSubmissions,
+    onCloseRound,
     onToggleActive,
     onEditInactiveMessage,
-    onEditRound, 
-    onShowNumberLimits, 
-    onDeleteRound, 
+    onEditRound,
+    onShowNumberLimits,
+    onDeleteRound,
     onSyncRoundToHistory,
     isSyncingHistory = false,
-    onShowResults, 
-    getStatusBadge, 
-    formatDate, 
-    formatTime, 
+    onShowResults,
+    getStatusBadge,
+    formatDate,
+    formatTime,
     user,
     allMembers = [], // All members of the dealer
     onCreditUpdate, // Callback to refresh dealer credit after bet submission
@@ -187,7 +187,8 @@ export default function RoundAccordionItem({
     cachedHeaderSummary, // Pre-cached header summary from parent across tab switches
     onHeaderSummaryLoaded, // Callback to store header summary in parent cache
     cachedUpstreamSummary, // Pre-cached upstream summary from parent across tab switches
-    onUpstreamSummaryLoaded // Callback to store upstream summary in parent cache
+    onUpstreamSummaryLoaded, // Callback to store upstream summary in parent cache
+    onNavigateToUpstreamDealers // Navigate to upstream dealers tab to add external/linked dealers
 }) {
     const { toast } = useToast()
     // Use controlled state if provided, otherwise use internal state
@@ -320,7 +321,7 @@ export default function RoundAccordionItem({
     const [isConvertTodToTopActive, setIsConvertTodToTopActive] = useState(false)
     const [transferForm, setTransferForm] = useState({ target_dealer_name: '', target_dealer_contact: '', notes: '' })
     const [savingTransfer, setSavingTransfer] = useState(false)
-    
+
     // Inline remaining layoff states
     const [selectedRemainingItems, setSelectedRemainingItems] = useState({})
     const [isConvertTodToTopRemainingActive, setIsConvertTodToTopRemainingActive] = useState(false)
@@ -348,7 +349,7 @@ export default function RoundAccordionItem({
     const [excessSortOrder, setExcessSortOrder] = useState('asc') // 'asc' | 'desc'
     const [modalTransferSortBy, setModalTransferSortBy] = useState('number') // 'number' | 'amount'
     const [modalTransferSortOrder, setModalTransferSortOrder] = useState('asc') // 'asc' | 'desc'
-    
+
     // Graph-based Layoff states
     const [showGraphLayoffModal, setShowGraphLayoffModal] = useState(false)
     const [graphLayoffSource, setGraphLayoffSource] = useState('excess') // 'excess' | 'remaining'
@@ -365,7 +366,7 @@ export default function RoundAccordionItem({
     // Transfer tab: dealer filter and collapsible batches
     const [transferDealerFilter, setTransferDealerFilter] = useState('all')
     const [expandedTransferBatches, setExpandedTransferBatches] = useState([])
-    
+
     // Incoming transfer return states (for receiving dealer)
     const [selectedIncomingItems, setSelectedIncomingItems] = useState({})
     const [returningIncoming, setReturningIncoming] = useState(false)
@@ -444,7 +445,7 @@ export default function RoundAccordionItem({
 
         if (error) throw error
 
-        toast.success(ids.length === 1 
+        toast.success(ids.length === 1
             ? `ตั้งเวลาปิดรับให้ ${extensionInfos[primaryId]?.member_name || 'สมาชิก'} ถึง ${new Date(expiresAtISO).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.`
             : `ตั้งเวลาปิดรับให้สมาชิก ${ids.length} คน ถึง ${new Date(expiresAtISO).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.`
         )
@@ -636,11 +637,11 @@ export default function RoundAccordionItem({
                 .neq('dealer_id', user.id)
 
             let allDealers = []
-            
+
             if (!manualError && manualData) {
                 allDealers = [...manualData]
             }
-            
+
             // Add dealers from memberships (only role='dealer')
             if (!membershipError && membershipData) {
                 const membershipDealers = membershipData
@@ -655,13 +656,13 @@ export default function RoundAccordionItem({
                         is_linked: true,
                         is_from_membership: true
                     }))
-                
+
                 // Merge, avoiding duplicates
                 const existingIds = allDealers.map(d => d.upstream_dealer_id).filter(Boolean)
                 const newDealers = membershipDealers.filter(d => !existingIds.includes(d.upstream_dealer_id))
                 allDealers = [...allDealers, ...newDealers]
             }
-            
+
             setUpstreamDealers(allDealers)
         } catch (error) {
             console.error('Error fetching upstream dealers:', error)
@@ -672,14 +673,14 @@ export default function RoundAccordionItem({
     async function handleSelectUpstreamDealer(dealer) {
         setSelectedUpstreamDealer(dealer)
         setUpstreamRoundStatus(null)
-        
+
         if (dealer) {
             setTransferForm(prev => ({
                 ...prev,
                 target_dealer_name: dealer.upstream_name,
                 target_dealer_contact: dealer.upstream_contact || ''
             }))
-            
+
             // Check if linked dealer has an active round for same lottery type
             if (dealer.is_linked && dealer.upstream_dealer_id) {
                 setUpstreamRoundStatus('checking')
@@ -690,12 +691,12 @@ export default function RoundAccordionItem({
                         .eq('dealer_id', dealer.upstream_dealer_id)
                         .eq('lottery_type', round.lottery_type)
                         .in('status', ['open', 'active'])
-                    
+
                     // Filter for rounds that haven't closed yet
-                    const openRounds = upstreamRounds?.filter(r => 
+                    const openRounds = upstreamRounds?.filter(r =>
                         new Date(r.close_time) >= new Date()
                     )
-                    
+
                     if (!error && openRounds && openRounds.length > 0) {
                         setUpstreamRoundStatus('available')
                     } else {
@@ -778,7 +779,7 @@ export default function RoundAccordionItem({
             if (numLimitsRes.data) {
                 setInlineNumberLimits(numLimitsRes.data)
             }
-            
+
             const userIds = [...new Set((submissionsData || []).map(s => s.user_id))]
             const settingsMap = {}
 
@@ -839,7 +840,7 @@ export default function RoundAccordionItem({
                 .from('bet_transfers')
                 .select('*')
                 .eq('round_id', round.id)
-            
+
             // transfers fetched
             if (transferError) throw transferError
             if (!transfers || transfers.length === 0) {
@@ -856,7 +857,7 @@ export default function RoundAccordionItem({
             transfers.forEach(t => {
                 // Use upstream_dealer_id for linked, or target_dealer_name for external
                 const groupKey = t.upstream_dealer_id || `external_${t.target_dealer_name || 'ไม่ระบุ'}`
-                
+
                 if (!dealerTransfers[groupKey]) {
                     dealerTransfers[groupKey] = {
                         dealerId: t.upstream_dealer_id || groupKey,
@@ -878,7 +879,7 @@ export default function RoundAccordionItem({
             })
 
             const lotteryKey = getLotteryTypeKey(round.lottery_type)
-            
+
             // Helper to get settings key for bet type (with position mapping)
             const getBetSettingsKey = (betType, lKey) => {
                 const POSITION_MAP = {
@@ -897,7 +898,7 @@ export default function RoundAccordionItem({
             const groupKeys = Object.keys(dealerTransfers)
             await Promise.all(groupKeys.map(async (groupKey) => {
                 const dealer = dealerTransfers[groupKey]
-                
+
                 // For linked transfers: fetch upstream round info and win data
                 if (dealer.isLinked && dealer.targetRoundId) {
                     // Fetch the upstream round to check if announced
@@ -930,8 +931,8 @@ export default function RoundAccordionItem({
                             const commRate = betSettings?.commission !== undefined ? betSettings.commission : (DEFAULT_4_SET_SETTINGS.commission || 25)
                             dealer.totalCommission += numSets * commRate
                         } else {
-                            const commissionRate = betSettings?.commission !== undefined 
-                                ? betSettings.commission 
+                            const commissionRate = betSettings?.commission !== undefined
+                                ? betSettings.commission
                                 : getFallbackCommission(t.bet_type, round.lottery_type)
                             dealer.totalCommission += (t.amount || 0) * (commissionRate / 100)
                         }
@@ -971,7 +972,7 @@ export default function RoundAccordionItem({
                     // Non-linked (external) transfers: use our own round data
                     dealer.isExternal = true
                     dealer.currencySymbol = round.currency_symbol
-                    
+
                     // Fetch lottery_settings from dealer_upstream_connections for this external dealer
                     let extSettings = null
                     if (dealer.dealerName && dealer.dealerName !== 'ไม่ระบุชื่อ') {
@@ -983,7 +984,7 @@ export default function RoundAccordionItem({
                             .maybeSingle()
                         extSettings = connData?.lottery_settings
                     }
-                    
+
                     // Calculate commission using upstream connection settings, fallback to defaults
                     dealer.transfers.forEach(t => {
                         const settingsKey = getBetSettingsKey(t.bet_type, lotteryKey)
@@ -995,8 +996,8 @@ export default function RoundAccordionItem({
                             const commRate = betSettings?.commission !== undefined ? betSettings.commission : (DEFAULT_4_SET_SETTINGS.commission || 25)
                             dealer.totalCommission += numSets * commRate
                         } else {
-                            const commissionRate = betSettings?.commission !== undefined 
-                                ? betSettings.commission 
+                            const commissionRate = betSettings?.commission !== undefined
+                                ? betSettings.commission
                                 : getFallbackCommission(t.bet_type, round.lottery_type)
                             dealer.totalCommission += (t.amount || 0) * (commissionRate / 100)
                         }
@@ -1119,14 +1120,14 @@ export default function RoundAccordionItem({
         if (inlineFetchingRef.current && !forceRefresh) return
         inlineFetchingRef.current = true
         setInlineLoading(true)
-        
+
         // Timeout to prevent infinite loading
         const timeoutId = setTimeout(() => {
             console.warn('fetchInlineSubmissions timeout')
             inlineFetchingRef.current = false
             setInlineLoading(false)
         }, 10000)
-        
+
         try {
             const [subsResult, typeLimitsResult, numLimitsResult, transfersResult] = await Promise.all([
                 fetchAllRows(
@@ -1151,9 +1152,9 @@ export default function RoundAccordionItem({
                     .eq('round_id', round.id)
                     .order('created_at', { ascending: false })
             ])
-            
+
             clearTimeout(timeoutId)
-            
+
             inlineFetchedRoundRef.current = round.id
             setInlineSubmissions(subsResult.data || [])
 
@@ -1169,12 +1170,12 @@ export default function RoundAccordionItem({
 
             setInlineNumberLimits(numLimitsResult.data || [])
             setInlineTransfers(transfersResult.data || [])
-            
+
             // Calculate commissions for transfers
             if (transfersResult.data && transfersResult.data.length > 0) {
                 calculateInlineTransferCommissions(transfersResult.data)
             }
-            
+
             // Calculate commissions for incoming transfers (submissions with source='transfer')
             const incomingTransfers = subsResult.data?.filter(s => s.source === 'transfer') || []
             if (incomingTransfers.length > 0) {
@@ -1202,7 +1203,7 @@ export default function RoundAccordionItem({
         if (!user?.id || !transfersData || transfersData.length === 0) return
 
         const lotteryKey = getLotteryTypeKey(round.lottery_type)
-        
+
         // Helper to get settings key for bet type (with position mapping)
         const getBetSettingsKey = (betType, lKey) => {
             const POSITION_MAP = {
@@ -1274,8 +1275,8 @@ export default function RoundAccordionItem({
                     const commRate = betSettings?.commission !== undefined ? betSettings.commission : (DEFAULT_4_SET_SETTINGS.commission || 25)
                     totalCommission += numSets * commRate
                 } else {
-                    const commissionRate = betSettings?.commission !== undefined 
-                        ? betSettings.commission 
+                    const commissionRate = betSettings?.commission !== undefined
+                        ? betSettings.commission
                         : getFallbackCommission(t.bet_type, round.lottery_type)
                     totalCommission += (t.amount || 0) * (commissionRate / 100)
                 }
@@ -1296,7 +1297,7 @@ export default function RoundAccordionItem({
         if (!user?.id || !incomingData || incomingData.length === 0) return
 
         const lotteryKey = getLotteryTypeKey(round.lottery_type)
-        
+
         // Helper to get settings key for bet type
         const getBetSettingsKey = (betType, lKey) => {
             if (lKey === 'lao' || lKey === 'hanoi') {
@@ -1327,7 +1328,7 @@ export default function RoundAccordionItem({
         // For each downstream dealer, fetch their settings and calculate commission we pay them
         for (const billNote of Object.keys(dealerGroups)) {
             const dealerEmail = extractEmail(billNote)
-            
+
             // Find the downstream dealer's user_id and full_name from their email
             const { data: dealerProfile } = await supabase
                 .from('profiles')
@@ -1379,8 +1380,8 @@ export default function RoundAccordionItem({
                     const commRate = betSettings?.commission !== undefined ? betSettings.commission : (DEFAULT_4_SET_SETTINGS.commission || 25)
                     totalCommission += numSets * commRate
                 } else {
-                    const commissionRate = betSettings?.commission !== undefined 
-                        ? betSettings.commission 
+                    const commissionRate = betSettings?.commission !== undefined
+                        ? betSettings.commission
                         : getFallbackCommission(sub.bet_type, round.lottery_type)
                     totalCommission += (sub.amount || 0) * (commissionRate / 100)
                 }
@@ -1443,7 +1444,7 @@ export default function RoundAccordionItem({
         // Only allow when exactly 1 member is selected in 'include' mode
         if (inlineMemberSelectMode !== 'include' || inlineSelectedMembers.length !== 1) return
         const memberName = inlineSelectedMembers[0]
-        const member = allowedMembers.find(m => 
+        const member = allowedMembers.find(m =>
             (m.full_name || m.email || 'ไม่ระบุ') === memberName
         )
         if (member) {
@@ -1463,7 +1464,7 @@ export default function RoundAccordionItem({
         if (inlineMemberSelectMode !== 'include') return false
         if (inlineSelectedMembers.length !== 1) return false
         const memberName = inlineSelectedMembers[0]
-        const member = allowedMembers.find(m => 
+        const member = allowedMembers.find(m =>
             (m.full_name || m.email || 'ไม่ระบุ') === memberName
         )
         // Can write bet only if member exists, hasn't changed password, not blocked,
@@ -1499,7 +1500,7 @@ export default function RoundAccordionItem({
 
         // Sort items by created_at to maintain original order (only active items for lines reconstruction)
         const activeItems = billItems.filter(item => !item.is_deleted)
-        const sortedItems = [...activeItems].sort((a, b) => 
+        const sortedItems = [...activeItems].sort((a, b) =>
             new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
         )
 
@@ -1520,7 +1521,7 @@ export default function RoundAccordionItem({
         // Reconstruct original lines from grouped entries (Map preserves insertion order)
         const originalLines = Array.from(entryGroups.values()).map(group => {
             const firstItem = group.items[0]
-            
+
             // If we have the original line stored, use it directly
             if (group.originalLine) {
                 // Defensive check: if it's 4_set, verify setCount in originalLine matches actual amount
@@ -1533,7 +1534,7 @@ export default function RoundAccordionItem({
                 }
                 return group.originalLine
             }
-            
+
             // Fallback: reconstruct from individual fields
             const numbers = firstItem.numbers
             if (firstItem.bet_type === '4_set') {
@@ -1590,12 +1591,12 @@ export default function RoundAccordionItem({
         })
 
         const excessItems = []
-        
+
         // For Lao/Hanoi: Calculate 3_set excess (3 ตัวตรงชุด - last 3 digits match)
         if (isSetBasedLottery) {
             const limit3Set = inlineTypeLimits['3_set'] ?? 999999999
             const limit4Set = inlineTypeLimits['4_set'] ?? inlineTypeLimits['4_top'] ?? 999999999
-            
+
             // Group 4-digit submissions by their last 3 digits
             const groupedByLast3 = {}
             Object.values(grouped).forEach(group => {
@@ -1609,7 +1610,7 @@ export default function RoundAccordionItem({
                             submissions: []
                         }
                     }
-                    
+
                     if (!groupedByLast3[last3].exactMatches[group.numbers]) {
                         groupedByLast3[last3].exactMatches[group.numbers] = {
                             numbers: group.numbers,
@@ -1623,18 +1624,18 @@ export default function RoundAccordionItem({
                     groupedByLast3[last3].submissions.push(...group.submissions)
                 }
             })
-            
+
             // Process each last-3-digit group
             Object.values(groupedByLast3).forEach(group3 => {
                 const exactMatchGroups = Object.values(group3.exactMatches)
-                
+
                 // Sort by earliest submission (FIFO)
                 exactMatchGroups.sort((a, b) => {
                     const aTime = Math.min(...a.submissions.map(s => new Date(s.created_at).getTime()))
                     const bTime = Math.min(...b.submissions.map(s => new Date(s.created_at).getTime()))
                     return aTime - bTime
                 })
-                
+
                 // Calculate transferred sets
                 const transferred4Set = inlineTransfers
                     .filter(t => (t.bet_type === '4_set' || t.bet_type === '4_top'))
@@ -1644,20 +1645,20 @@ export default function RoundAccordionItem({
                         }
                         return sum
                     }, 0)
-                
+
                 // Note: transferred3Set is calculated per-number below, not used here anymore
                 const transferred3Set = 0 // Kept for reference, actual calculation is per-number
-                
+
                 // Process 4_set excess first
                 exactMatchGroups.forEach(exactGroup => {
                     exactGroup.submissions.sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
-                    
+
                     const exactTransferred = inlineTransfers
                         .filter(t => (t.bet_type === '4_set' || t.bet_type === '4_top') && t.numbers === exactGroup.numbers)
                         .reduce((sum, t) => sum + Math.floor((t.amount || 0) / setPrice), 0)
-                    
+
                     const effectiveLimit = limit4Set + exactTransferred
-                    
+
                     if (exactGroup.setCount > effectiveLimit) {
                         const excess4 = exactGroup.setCount - effectiveLimit
                         excessItems.push({
@@ -1674,43 +1675,43 @@ export default function RoundAccordionItem({
                         })
                     }
                 })
-                
+
                 // Calculate excess for numbers with same last 3 digits
                 // Rule: Total sets across ALL numbers with same last 3 digits must not exceed limit3Set
                 // If total exceeds limit3Set, the excess comes from later numbers (FIFO)
                 // NOTE: Must check all numbers regardless of count (including single-number groups)
                 // to match Line bot behavior
                 const uniqueNumbers = Object.keys(group3.exactMatches)
-                
+
                 const sortedNumbers = uniqueNumbers.sort((a, b) => {
                     const aTime = Math.min(...group3.exactMatches[a].submissions.map(s => new Date(s.created_at).getTime()))
                     const bTime = Math.min(...group3.exactMatches[b].submissions.map(s => new Date(s.created_at).getTime()))
                     return aTime - bTime
                 })
-                
+
                 // Calculate total transferred for all numbers with same last 3 digits
                 const totalTransferred3Set = inlineTransfers
                     .filter(t => (t.bet_type === '4_set' || t.bet_type === '3_set') && t.numbers?.slice(-3) === group3.last3Digits)
                     .reduce((sum, t) => sum + Math.floor((t.amount || 0) / setPrice), 0)
-                
+
                 // Remaining limit for 3-digit match = limit3Set + transferred
                 let remaining3SetLimit = limit3Set + totalTransferred3Set
-                
+
                 sortedNumbers.forEach((num) => {
                     const exactGroup = group3.exactMatches[num]
-                    
+
                     // Calculate transferred sets for this specific 4-digit number
                     const transferredForThisNum = inlineTransfers
                         .filter(t => (t.bet_type === '4_set' || t.bet_type === '3_set') && t.numbers === num)
                         .reduce((sum, t) => sum + Math.floor((t.amount || 0) / setPrice), 0)
-                    
+
                     // How many sets can we keep from this number?
                     const setsToKeep = Math.min(exactGroup.setCount, remaining3SetLimit)
                     remaining3SetLimit -= setsToKeep
-                    
+
                     // Excess = total sets - sets we can keep
                     const excessSets = exactGroup.setCount - setsToKeep
-                    
+
                     if (excessSets > 0) {
                         excessItems.push({
                             bet_type: '4_set', // Display as 4_set since it's still a 4-digit number
@@ -1730,7 +1731,7 @@ export default function RoundAccordionItem({
                 })
             })
         }
-        
+
         // Process non-4_set bets normally
         Object.values(grouped).forEach(group => {
             // Skip 4_set for Lao/Hanoi - already handled above
@@ -2371,13 +2372,13 @@ export default function RoundAccordionItem({
             toast.warning('กรุณากรอกชื่อเจ้ามือที่ต้องการตีออก')
             return
         }
-        
+
         // Check if still checking upstream round status
         if (upstreamRoundStatus === 'checking') {
             toast.warning('กรุณารอการตรวจสอบงวดหวยของเจ้ามือปลายทาง')
             return
         }
-        
+
         const selectedItems = sortedModalSelectedItems
         if (selectedItems.length === 0) {
             toast.warning('กรุณาเลือกประเภทเลขที่ต้องการตีออกอย่างน้อย 1 ประเภท')
@@ -2501,7 +2502,7 @@ export default function RoundAccordionItem({
                     // Error updating upstream pending deduction
                 }
             }
-            
+
             // NOTE: Do NOT update current dealer's pending deduction when transferring OUT
             // The dealer who transfers OUT does not get charged - only the RECEIVING dealer does
             // Just refresh the credit display to show updated values
@@ -2548,9 +2549,9 @@ export default function RoundAccordionItem({
             setSelectedUpstreamDealer(null)
             setTransferForm({ target_dealer_name: '', target_dealer_contact: '', notes: '' })
             setTransferModalBetTypes({})
-            
+
             setUpstreamRoundStatus(null)
-            
+
             if (canSendToUpstream && targetRoundId) {
                 toast.success(`ตีออกสำเร็จ ${selectedItems.length} รายการ! เลขถูกส่งไปยังงวดของ ${selectedUpstreamDealer.upstream_name} แล้ว`)
             } else if (isLinked && !canSendToUpstream) {
@@ -2627,7 +2628,7 @@ export default function RoundAccordionItem({
         try {
             // Get the submissions to be returned (to match with bet_transfers)
             const submissionsToReturn = inlineSubmissions.filter(s => selectedIds.includes(s.id))
-            
+
             // Soft delete the submissions (mark as deleted)
             await chunkedUpdate('submissions', { is_deleted: true }, selectedIds)
 
@@ -2651,7 +2652,7 @@ export default function RoundAccordionItem({
                         .eq('bet_type', sub.bet_type)
                         .eq('status', 'active')
                         .select()
-                    
+
                     // updated via target_round_id
                 } else {
                     // updated via target_submission_id
@@ -2711,7 +2712,7 @@ export default function RoundAccordionItem({
             const itemIds = sub.ids || [sub.id]
             return itemIds.some(id => selectedIds.includes(id))
         })
-        
+
         if (itemsToCopy.length === 0) {
             toast.warning('กรุณาเลือกรายการที่ต้องการคัดลอก')
             return
@@ -2720,7 +2721,7 @@ export default function RoundAccordionItem({
         const lotteryName = round.lottery_name || LOTTERY_TYPES[round.lottery_type] || 'หวย'
         const closeTime = new Date(round.close_time)
         const formattedCloseTime = closeTime.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + closeTime.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
-        
+
         // Determine sender name
         let senderName = 'ทั้งหมด'
         if (inlineSelectedMembers.length > 0) {
@@ -2728,16 +2729,16 @@ export default function RoundAccordionItem({
                 ? `ยกเว้น (${inlineSelectedMembers.join(', ')})`
                 : inlineSelectedMembers.join(', ')
         }
-        
+
         const grandTotal = itemsToCopy.reduce((sum, s) => sum + s.amount, 0)
-        
+
         let text = `📋 ${lotteryName}\n`
         text += `📅 งวดวันที่: ${formattedCloseTime}\n`
         text += `👤 ผู้ส่ง: ${senderName}\n`
         text += `📊 ทั้งหมด (${itemsToCopy.length} รายการ)\n`
         text += `💰 ยอดรวม: ${round.currency_symbol}${grandTotal.toLocaleString()}\n`
         text += `━━━━━━━━━━━━━━━━\n`
-        
+
         // Group by bet type with specific order
         const betTypeOrder = ['run_top', 'run_bottom', '2_bottom', '2_top', '2_run', '2_front', '2_spread', '2_have', '2_teng', '3_tod', '3_top', '3_front', '3_bottom', '4_set', '4_top', '4_float', '5_top', '5_float', '6_top']
         const byType = {}
@@ -2746,7 +2747,7 @@ export default function RoundAccordionItem({
             if (!byType[betType]) byType[betType] = []
             byType[betType].push(sub)
         })
-        
+
         // Sort bet types by order
         const sortedBetTypes = Object.keys(byType).sort((a, b) => {
             const indexA = betTypeOrder.indexOf(a)
@@ -2756,21 +2757,21 @@ export default function RoundAccordionItem({
             if (indexB === -1) return -1
             return indexA - indexB
         })
-        
+
         sortedBetTypes.forEach((betType, idx) => {
             const items = byType[betType]
             const label = BET_TYPES_BY_LOTTERY[round.lottery_type]?.[betType]?.label || BET_TYPES[betType] || betType
             text += `${label}\n`
-            
+
             items.forEach(sub => {
                 // Format: number=amount (NO bet type label or total)
                 // numbers field may contain display_numbers like "374=10*6 คูณชุด" or just "374"
                 // display_amount may contain "100*100 เต็งโต๊ด=200"
                 // We need to extract: just the number (e.g., "374") and just the amount (e.g., "10*6")
-                
+
                 let numberOnly = sub.numbers
                 let amountOnly = sub.amount
-                
+
                 // Extract number from numbers field (may be "374=10*6 คูณชุด" or "374")
                 if (sub.numbers && sub.numbers.includes('=')) {
                     // Format: "374=10*6 คูณชุด" -> extract "374" and "10*6"
@@ -2784,16 +2785,16 @@ export default function RoundAccordionItem({
                         }
                     }
                 }
-                
+
                 text += `${numberOnly}=${amountOnly}\n`
             })
-            
+
             // Add separator between bet types
             if (idx < sortedBetTypes.length - 1) {
                 text += `------------------\n`
             }
         })
-        
+
         text += `━━━━━━━━━━━━━━━━\n`
 
         try {
@@ -2968,7 +2969,7 @@ export default function RoundAccordionItem({
         try {
             // Support both single id and array of ids (for summary mode groups)
             const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds]
-            
+
             await chunkedUpdate('submissions', { is_deleted: true }, ids)
 
             toast.success('ลบรายการสำเร็จ')
@@ -3014,8 +3015,8 @@ export default function RoundAccordionItem({
 
     // Toggle bill expansion
     const toggleBillExpand = (billKey) => {
-        setExpandedBills(prev => 
-            prev.includes(billKey) 
+        setExpandedBills(prev =>
+            prev.includes(billKey)
                 ? prev.filter(k => k !== billKey)
                 : [...prev, billKey]
         )
@@ -3023,8 +3024,8 @@ export default function RoundAccordionItem({
 
     // Toggle user group expansion
     const toggleUserGroupExpand = (userKey) => {
-        setExpandedUserGroups(prev => 
-            prev.includes(userKey) 
+        setExpandedUserGroups(prev =>
+            prev.includes(userKey)
                 ? prev.filter(k => k !== userKey)
                 : [...prev, userKey]
         )
@@ -3209,7 +3210,7 @@ export default function RoundAccordionItem({
         const grandTotal = batchesToCopy.reduce((sum, b) => sum + b.totalAmount, 0)
         const targetDealer = batchesToCopy[0]?.target_dealer_name || ''
         const isSetBasedLottery = ['lao', 'hanoi'].includes(round.lottery_type)
-        
+
         // Get set price from target dealer's settings if available
         let setPrice = round?.set_prices?.['4_top'] || 120
         const targetDealerId = batchesToCopy[0]?.items?.[0]?.upstream_dealer_id
@@ -3220,7 +3221,7 @@ export default function RoundAccordionItem({
                     .select('lottery_settings')
                     .eq('user_id', targetDealerId)
                     .single()
-                
+
                 if (targetSettings?.lottery_settings) {
                     const lotteryKey = round.lottery_type
                     const targetSetPrice = targetSettings.lottery_settings[lotteryKey]?.['4_set']?.setPrice
@@ -3249,7 +3250,7 @@ export default function RoundAccordionItem({
                 const isSetType = betType === '4_set' || betType === '4_top' || betType === '3_set' || betType === '3_straight_set'
                 if (!byType[typeName]) byType[typeName] = { items: [], betType, isSetType }
                 byType[typeName].items.push(item)
-                
+
                 // Count sets for set-based types
                 if (isSetBasedLottery && isSetType) {
                     totalSetCount += Math.ceil((item.amount || 0) / setPrice)
@@ -3373,7 +3374,7 @@ export default function RoundAccordionItem({
             const isSetType = betType === '4_set' || betType === '4_top' || betType === '3_set' || betType === '3_straight_set'
             if (!byType[typeName]) byType[typeName] = { items: [], betType, isSetType }
             byType[typeName].items.push(item)
-            
+
             // Count sets for set-based types
             if (isSetBasedLottery && isSetType) {
                 totalSetCount += Math.ceil((item.amount || 0) / setPrice)
@@ -3449,7 +3450,7 @@ export default function RoundAccordionItem({
             const userName = s.profiles?.full_name || s.profiles?.email || 'ไม่ระบุ'
             return isMemberMatched(userName, inlineSelectedMembers, inlineMemberSelectMode)
         })
-        
+
         if (submissionsToCopy.length === 0) {
             toast.warning('ไม่มีรายการที่จะคัดลอก')
             return
@@ -3498,7 +3499,7 @@ export default function RoundAccordionItem({
         const lotteryKey = getLotteryTypeKey(round.lottery_type)
         const settingsKey = getSettingsKey(sub.bet_type, lotteryKey)
         const settings = summaryData.userSettings[sub.user_id]?.lottery_settings?.[lotteryKey]?.[settingsKey]
-        
+
         // Special handling for 4_set - commission is fixed amount per set
         if (sub.bet_type === '4_set' || sub.bet_type === '4_top') {
             if (settings?.isSet && settings?.commission !== undefined) {
@@ -3513,7 +3514,7 @@ export default function RoundAccordionItem({
             const numSets = Math.floor((sub.amount || 0) / defaultSetPrice)
             return numSets * 25 // Default 25 baht per set
         }
-        
+
         if (settings?.commission !== undefined) {
             return settings.isFixed ? settings.commission : sub.amount * (settings.commission / 100)
         }
@@ -3568,7 +3569,7 @@ export default function RoundAccordionItem({
             if (sub.prize_amount !== undefined && sub.prize_amount !== null && Number(sub.prize_amount) > 0) {
                 return Number(sub.prize_amount)
             }
-            
+
             const lotteryKey = getLotteryTypeKey(round.lottery_type)
             const settingsKey = getSettingsKey(sub.bet_type, lotteryKey)
             const settings = summaryData.userSettings[sub.user_id]?.lottery_settings?.[lotteryKey]?.[settingsKey]
@@ -3818,8 +3819,8 @@ export default function RoundAccordionItem({
                                             opacity: isSyncingHistory ? 0.8 : 1
                                         }}
                                     >
-                                        <FiRefreshCw 
-                                            className={isSyncingHistory ? 'spin' : ''} 
+                                        <FiRefreshCw
+                                            className={isSyncingHistory ? 'spin' : ''}
                                             style={{ animation: isSyncingHistory ? 'spin 1s linear infinite' : 'none' }}
                                         />
                                         {isSyncingHistory ? 'กำลังซิงค์...' : 'ซิงค์ยอดประวัติ'}
@@ -3827,7 +3828,7 @@ export default function RoundAccordionItem({
                                 )}
                             </div>
                         </div>
-                        
+
                         {/* Stats Section */}
                         {!isHeaderStatsLoading && (
                             <div className="closed-round-stats">
@@ -3857,7 +3858,7 @@ export default function RoundAccordionItem({
                                         </div>
                                     </div>
                                 </div>
-                                
+
                                 {/* ยอดส่ง Row - only show if there are outgoing transfers */}
                                 {outgoingTicketCount > 0 && (
                                     <div className="stats-row outgoing-stats">
@@ -3886,7 +3887,7 @@ export default function RoundAccordionItem({
                                         </div>
                                     </div>
                                 )}
-                                
+
                                 {/* กำไรรวม Row */}
                                 <div className="stats-row total-stats">
                                     <div className="total-profit-display">
@@ -3917,12 +3918,12 @@ export default function RoundAccordionItem({
                                 </div>
                                 <button className="icon-btn danger" onClick={(e) => { e.stopPropagation(); onDeleteRound(); }} title="ลบ" style={{ marginLeft: 'auto', flexShrink: 0 }}><FiTrash2 /></button>
                             </div>
-                            
+
                             {/* Row 2: Date/Time */}
                             <div className="open-round-datetime">
                                 <FiCalendar /> {formatDate(round.open_time)} {formatTime(round.open_time)} - {formatDate(round.close_time)} {formatTime(round.close_time)}
                             </div>
-                            
+
                             {/* Row 3: Icon actions + Chevron */}
                             <div className="open-round-actions-row">
                                 <div className="round-actions">
@@ -3949,9 +3950,9 @@ export default function RoundAccordionItem({
                                 {(() => {
                                     const isRoundActive = round.is_active === true
                                     return (
-                                        <button 
+                                        <button
                                             className={`extra-action-btn ${isRoundActive ? 'active-on' : 'active-off'}`}
-                                            onClick={(e) => { e.stopPropagation(); if (onToggleActive) onToggleActive(); }} 
+                                            onClick={(e) => { e.stopPropagation(); if (onToggleActive) onToggleActive(); }}
                                             title={isRoundActive ? 'ปิดใช้งาน (ซ่อนจากสมาชิก)' : 'เปิดใช้งาน (แสดงให้สมาชิกเห็น)'}
                                         >
                                             <FiPower /> {isRoundActive ? 'เปิดอยู่' : 'ปิดอยู่'}
@@ -3980,7 +3981,7 @@ export default function RoundAccordionItem({
                                     🤖 AI วิเคราะห์
                                 </button>
                             </div>
-                            
+
                             {/* Row 3: Stats - ยอดรับ/ยอดส่ง (แสดงเฉพาะเมื่อมีรายการ) */}
                             {!isHeaderStatsLoading && (headerIncomingCount > 0 || outgoingTicketCount > 0) && (
                                 <div className="open-round-stats">
@@ -4010,7 +4011,7 @@ export default function RoundAccordionItem({
                                             </div>
                                         </div>
                                     )}
-                                    
+
                                     {/* ยอดส่ง - only show if there are outgoing transfers */}
                                     {outgoingTicketCount > 0 && (
                                         <div className="stats-block outgoing">
@@ -4039,7 +4040,7 @@ export default function RoundAccordionItem({
                                     )}
                                 </div>
                             )}
-                            
+
                             {/* Per-round pending credit display — uses prop directly from parent */}
                             {roundPendingData && roundPendingData.pending_fee > 0 && (
                                 <div className="round-pending-credit" style={{
@@ -4187,17 +4188,17 @@ export default function RoundAccordionItem({
                                     <>
                                         <div className="user-summary-list">
                                             <h4 style={{ marginBottom: '0.75rem', color: 'var(--color-text-muted)' }}>รายละเอียดแต่ละคน</h4>
-                                            
+
                                             {/* Tabs for incoming/outgoing */}
                                             <div className="inline-tabs" style={{ marginBottom: '1rem' }}>
-                                                <button 
-                                                    className={`inline-tab ${summaryTab === 'incoming' ? 'active' : ''}`} 
+                                                <button
+                                                    className={`inline-tab ${summaryTab === 'incoming' ? 'active' : ''}`}
                                                     onClick={() => setSummaryTab('incoming')}
                                                 >
                                                     รับเข้า <span className="tab-count">{userSummaries.length}</span>
                                                 </button>
-                                                <button 
-                                                    className={`inline-tab ${summaryTab === 'outgoing' ? 'active' : ''}`} 
+                                                <button
+                                                    className={`inline-tab ${summaryTab === 'outgoing' ? 'active' : ''}`}
                                                     onClick={() => setSummaryTab('outgoing')}
                                                 >
                                                     ตีออก <span className="tab-count">{upstreamSummaries.dealers.length}</span>
@@ -4352,8 +4353,8 @@ export default function RoundAccordionItem({
                                                 >
                                                     + เพิ่ม
                                                 </button>
-                                                <button 
-                                                    className="search-clear-btn" 
+                                                <button
+                                                    className="search-clear-btn"
                                                     onClick={() => setInlineSearch('')}
                                                     style={{ position: 'static', transform: 'none', padding: '0 2px' }}
                                                 >
@@ -4445,7 +4446,7 @@ export default function RoundAccordionItem({
 
                                 {/* Active Number Search Chips */}
                                 {inlineSearchNumbers.length > 0 && (
-                                    <div 
+                                    <div
                                         style={{
                                             display: 'flex',
                                             flexWrap: 'wrap',
@@ -4457,9 +4458,9 @@ export default function RoundAccordionItem({
                                                 : '1px dashed rgba(255, 255, 255, 0.08)'
                                         }}
                                     >
-                                        <span 
-                                            style={{ 
-                                                fontSize: '0.73rem', 
+                                        <span
+                                            style={{
+                                                fontSize: '0.73rem',
                                                 color: isExcludeMode ? '#ef4444' : 'var(--color-text-muted, #94a3b8)',
                                                 display: 'inline-flex',
                                                 alignItems: 'center',
@@ -4576,7 +4577,7 @@ export default function RoundAccordionItem({
                                     ยอดตีออก <span className="tab-count">({inlineTransfers.length})</span>
                                 </button>
                             </div>
-                            
+
 
                             {inlineLoading ? (
                                 <div className="loading-state"><div className="spinner"></div></div>
@@ -4598,13 +4599,13 @@ export default function RoundAccordionItem({
                                                     { label: 'ทุกคน (ล้างการเลือก)', value: 'all' },
                                                     ...(memberFilterMode === 'all'
                                                         ? allowedMembers.map(member => {
-                                                              const name = member.full_name || member.email || 'ไม่ระบุ'
-                                                              return { label: name, value: name }
-                                                          })
+                                                            const name = member.full_name || member.email || 'ไม่ระบุ'
+                                                            return { label: name, value: name }
+                                                        })
                                                         : [...new Set(inlineSubmissions.map(s => s.profiles?.full_name || s.profiles?.email || 'ไม่ระบุ'))].map(name => ({
-                                                              label: name,
-                                                              value: name
-                                                          }))
+                                                            label: name,
+                                                            value: name
+                                                        }))
                                                     )
                                                 ]}
                                                 canWriteBet={canWriteBetForSelectedMember()}
@@ -4655,588 +4656,459 @@ export default function RoundAccordionItem({
                                                     onOpenTransferModal={handleOpenTotalTransferModal}
                                                 />
                                             ) : (
-                                            <>
-                                                {/* Row 1: View mode toggle (รวม/ใบโพย) + Display mode toggle */}
-                                                <div style={{ 
-                                                    display: 'flex', 
-                                                    justifyContent: 'space-between', 
-                                                    alignItems: 'center',
-                                                    gap: '0.5rem',
-                                                    flexWrap: 'wrap'
-                                                }}>
-                                                    {/* View mode toggle: รวม / ใบโพย */}
-                                                    <div style={{ 
-                                                        display: 'flex', 
-                                                        gap: '2px', 
-                                                        background: 'var(--color-surface)', 
-                                                        borderRadius: '8px', 
-                                                        padding: '3px'
+                                                <>
+                                                    {/* Row 1: View mode toggle (รวม/ใบโพย) + Display mode toggle */}
+                                                    <div style={{
+                                                        display: 'flex',
+                                                        justifyContent: 'space-between',
+                                                        alignItems: 'center',
+                                                        gap: '0.5rem',
+                                                        flexWrap: 'wrap'
                                                     }}>
-                                                        <button
-                                                            onClick={() => setTotalViewMode('all')}
-                                                            style={{
-                                                                padding: '0.4rem 0.75rem',
-                                                                borderRadius: '6px',
-                                                                border: 'none',
-                                                                background: totalViewMode === 'all' ? 'var(--color-primary)' : 'transparent',
-                                                                color: totalViewMode === 'all' ? '#000' : 'var(--color-text-muted)',
-                                                                fontSize: '0.8rem',
-                                                                fontWeight: '500',
-                                                                cursor: 'pointer',
-                                                                transition: 'all 0.2s ease',
-                                                                minWidth: '50px'
-                                                            }}
-                                                        >
-                                                            รวม
-                                                        </button>
-                                                        <button
-                                                            onClick={() => setTotalViewMode('bills')}
-                                                            style={{
-                                                                padding: '0.4rem 0.75rem',
-                                                                borderRadius: '6px',
-                                                                border: 'none',
-                                                                background: totalViewMode === 'bills' ? 'var(--color-primary)' : 'transparent',
-                                                                color: totalViewMode === 'bills' ? '#000' : 'var(--color-text-muted)',
-                                                                fontSize: '0.8rem',
-                                                                fontWeight: '500',
-                                                                cursor: 'pointer',
-                                                                transition: 'all 0.2s ease',
-                                                                minWidth: '50px'
-                                                            }}
-                                                        >
-                                                            ใบโพย
-                                                        </button>
-                                                    </div>
-                                                    
-                                                    {/* Display mode toggle - changes based on view mode */}
-                                                    <div style={{ 
-                                                        display: 'flex', 
-                                                        gap: '2px', 
-                                                        background: 'var(--color-surface)', 
-                                                        borderRadius: '8px', 
-                                                        padding: '3px'
-                                                    }}>
-                                                        {totalViewMode === 'all' ? (
-                                                            <>
-                                                                <button
-                                                                    onClick={() => setDisplayMode('summary')}
-                                                                    style={{
-                                                                        padding: '0.4rem 0.6rem',
-                                                                        borderRadius: '6px',
-                                                                        border: 'none',
-                                                                        background: displayMode === 'summary' ? 'var(--color-primary)' : 'transparent',
-                                                                        color: displayMode === 'summary' ? '#000' : 'var(--color-text-muted)',
-                                                                        fontSize: '0.8rem',
-                                                                        fontWeight: '500',
-                                                                        cursor: 'pointer',
-                                                                        transition: 'all 0.2s ease'
-                                                                    }}
-                                                                    title="แสดงแบบย่อตามที่ป้อน"
-                                                                >
-                                                                    ย่อ
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => setDisplayMode('detailed')}
-                                                                    style={{
-                                                                        padding: '0.4rem 0.6rem',
-                                                                        borderRadius: '6px',
-                                                                        border: 'none',
-                                                                        background: displayMode === 'detailed' ? 'var(--color-primary)' : 'transparent',
-                                                                        color: displayMode === 'detailed' ? '#000' : 'var(--color-text-muted)',
-                                                                        fontSize: '0.8rem',
-                                                                        fontWeight: '500',
-                                                                        cursor: 'pointer',
-                                                                        transition: 'all 0.2s ease'
-                                                                    }}
-                                                                    title="แสดงเต็มทุกรายการ"
-                                                                >
-                                                                    เต็ม
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => setDisplayMode('grouped')}
-                                                                    style={{
-                                                                        padding: '0.4rem 0.6rem',
-                                                                        borderRadius: '6px',
-                                                                        border: 'none',
-                                                                        background: displayMode === 'grouped' ? 'var(--color-primary)' : 'transparent',
-                                                                        color: displayMode === 'grouped' ? '#000' : 'var(--color-text-muted)',
-                                                                        fontSize: '0.8rem',
-                                                                        fontWeight: '500',
-                                                                        cursor: 'pointer',
-                                                                        transition: 'all 0.2s ease'
-                                                                    }}
-                                                                    title="รวมเลขที่เหมือนกัน"
-                                                                >
-                                                                    รวมเลข
-                                                                </button>
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <button
-                                                                    onClick={() => setBillDisplayMode('summary')}
-                                                                    style={{
-                                                                        padding: '0.4rem 0.75rem',
-                                                                        borderRadius: '6px',
-                                                                        border: 'none',
-                                                                        background: billDisplayMode === 'summary' ? 'var(--color-primary)' : 'transparent',
-                                                                        color: billDisplayMode === 'summary' ? '#000' : 'var(--color-text-muted)',
-                                                                        fontSize: '0.8rem',
-                                                                        fontWeight: '500',
-                                                                        cursor: 'pointer',
-                                                                        transition: 'all 0.2s ease',
-                                                                        minWidth: '50px'
-                                                                    }}
-                                                                    title="แสดงแบบย่อตามที่ป้อน"
-                                                                >
-                                                                    ย่อ
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => setBillDisplayMode('detailed')}
-                                                                    style={{
-                                                                        padding: '0.4rem 0.75rem',
-                                                                        borderRadius: '6px',
-                                                                        border: 'none',
-                                                                        background: billDisplayMode === 'detailed' ? 'var(--color-primary)' : 'transparent',
-                                                                        color: billDisplayMode === 'detailed' ? '#000' : 'var(--color-text-muted)',
-                                                                        fontSize: '0.8rem',
-                                                                        fontWeight: '500',
-                                                                        cursor: 'pointer',
-                                                                        transition: 'all 0.2s ease',
-                                                                        minWidth: '50px'
-                                                                    }}
-                                                                    title="แสดงเต็มทุกรายการ"
-                                                                >
-                                                                    เต็ม
-                                                                </button>
-                                                            </>
-                                                        )}
-                                                    </div>
-                                                    
-                                                    {/* Sort toggle - different for bills vs all view */}
-                                                    {totalViewMode === 'bills' ? (
-                                                        <>
-                                                            {/* Bill sort by time */}
-                                                            <div style={{ 
-                                                                display: 'flex', 
-                                                                gap: '2px', 
-                                                                background: 'var(--color-surface)', 
-                                                                borderRadius: '8px', 
-                                                                padding: '3px'
-                                                            }}>
-                                                                <button
-                                                                    onClick={() => setBillSortOrder(billSortOrder === 'desc' ? 'asc' : 'desc')}
-                                                                    style={{
-                                                                        padding: '0.4rem 0.6rem',
-                                                                        borderRadius: '6px',
-                                                                        border: 'none',
-                                                                        background: 'var(--color-primary)',
-                                                                        color: '#000',
-                                                                        fontSize: '0.8rem',
-                                                                        fontWeight: '500',
-                                                                        cursor: 'pointer',
-                                                                        transition: 'all 0.2s ease'
-                                                                    }}
-                                                                    title="เรียงใบโพยตามเวลา"
-                                                                >
-                                                                    เวลา {billSortOrder === 'desc' ? '↓' : '↑'}
-                                                                </button>
-                                                            </div>
-                                                            {/* Item sort inside bills - 2 toggle buttons */}
-                                                            <div style={{ 
-                                                                display: 'flex', 
-                                                                gap: '2px', 
-                                                                background: 'var(--color-surface)', 
-                                                                borderRadius: '8px', 
-                                                                padding: '3px'
-                                                            }}>
-                                                                <button
-                                                                    onClick={() => setItemSortMode(itemSortMode === 'asc' ? 'desc' : 'asc')}
-                                                                    style={{
-                                                                        padding: '0.4rem 0.5rem',
-                                                                        borderRadius: '6px',
-                                                                        border: 'none',
-                                                                        background: (itemSortMode === 'asc' || itemSortMode === 'desc') ? 'var(--color-primary)' : 'transparent',
-                                                                        color: (itemSortMode === 'asc' || itemSortMode === 'desc') ? '#000' : 'var(--color-text-muted)',
-                                                                        fontSize: '0.75rem',
-                                                                        fontWeight: '500',
-                                                                        cursor: 'pointer',
-                                                                        transition: 'all 0.2s ease'
-                                                                    }}
-                                                                    title={itemSortMode === 'asc' ? 'เรียงเลขน้อยไปมาก' : 'เรียงเลขมากไปน้อย'}
-                                                                >
-                                                                    เลข {(itemSortMode === 'asc' || itemSortMode === 'desc') ? (itemSortMode === 'asc' ? '↑' : '↓') : ''}
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => setItemSortMode(itemSortMode === 'original' ? 'original_rev' : 'original')}
-                                                                    style={{
-                                                                        padding: '0.4rem 0.5rem',
-                                                                        borderRadius: '6px',
-                                                                        border: 'none',
-                                                                        background: (itemSortMode === 'original' || itemSortMode === 'original_rev') ? 'var(--color-primary)' : 'transparent',
-                                                                        color: (itemSortMode === 'original' || itemSortMode === 'original_rev') ? '#000' : 'var(--color-text-muted)',
-                                                                        fontSize: '0.75rem',
-                                                                        fontWeight: '500',
-                                                                        cursor: 'pointer',
-                                                                        transition: 'all 0.2s ease'
-                                                                    }}
-                                                                    title={itemSortMode === 'original' ? 'เรียงตามที่ป้อน (บนลงล่าง)' : 'เรียงตามที่ป้อน (ล่างขึ้นบน)'}
-                                                                >
-                                                                    ป้อน {(itemSortMode === 'original' || itemSortMode === 'original_rev') ? (itemSortMode === 'original' ? '↓' : '↑') : ''}
-                                                                </button>
-                                                            </div>
-                                                        </>
-                                                    ) : (
-                                                        <div style={{ 
-                                                            display: 'flex', 
-                                                            gap: '2px', 
-                                                            background: 'var(--color-surface)', 
-                                                            borderRadius: '8px', 
+                                                        {/* View mode toggle: รวม / ใบโพย */}
+                                                        <div style={{
+                                                            display: 'flex',
+                                                            gap: '2px',
+                                                            background: 'var(--color-surface)',
+                                                            borderRadius: '8px',
                                                             padding: '3px'
                                                         }}>
                                                             <button
-                                                                onClick={() => {
-                                                                    if (allViewSortBy === 'time') {
-                                                                        setAllViewSortOrder(allViewSortOrder === 'desc' ? 'asc' : 'desc')
-                                                                    } else {
-                                                                        setAllViewSortBy('time')
-                                                                        setAllViewSortOrder('desc')
-                                                                    }
-                                                                }}
+                                                                onClick={() => setTotalViewMode('all')}
                                                                 style={{
-                                                                    padding: '0.4rem 0.6rem',
+                                                                    padding: '0.4rem 0.75rem',
                                                                     borderRadius: '6px',
                                                                     border: 'none',
-                                                                    background: allViewSortBy === 'time' ? 'var(--color-primary)' : 'transparent',
-                                                                    color: allViewSortBy === 'time' ? '#000' : 'var(--color-text-muted)',
+                                                                    background: totalViewMode === 'all' ? 'var(--color-primary)' : 'transparent',
+                                                                    color: totalViewMode === 'all' ? '#000' : 'var(--color-text-muted)',
                                                                     fontSize: '0.8rem',
                                                                     fontWeight: '500',
                                                                     cursor: 'pointer',
-                                                                    transition: 'all 0.2s ease'
+                                                                    transition: 'all 0.2s ease',
+                                                                    minWidth: '50px'
                                                                 }}
-                                                                title="เรียงตามเวลา"
                                                             >
-                                                                เวลา {allViewSortBy === 'time' && (allViewSortOrder === 'desc' ? '↓' : '↑')}
+                                                                รวม
                                                             </button>
                                                             <button
-                                                                onClick={() => {
-                                                                    if (allViewSortBy === 'number') {
-                                                                        setAllViewSortOrder(allViewSortOrder === 'asc' ? 'desc' : 'asc')
-                                                                    } else {
-                                                                        setAllViewSortBy('number')
-                                                                        setAllViewSortOrder('asc')
-                                                                    }
-                                                                }}
+                                                                onClick={() => setTotalViewMode('bills')}
                                                                 style={{
-                                                                    padding: '0.4rem 0.6rem',
+                                                                    padding: '0.4rem 0.75rem',
                                                                     borderRadius: '6px',
                                                                     border: 'none',
-                                                                    background: allViewSortBy === 'number' ? 'var(--color-primary)' : 'transparent',
-                                                                    color: allViewSortBy === 'number' ? '#000' : 'var(--color-text-muted)',
+                                                                    background: totalViewMode === 'bills' ? 'var(--color-primary)' : 'transparent',
+                                                                    color: totalViewMode === 'bills' ? '#000' : 'var(--color-text-muted)',
                                                                     fontSize: '0.8rem',
                                                                     fontWeight: '500',
                                                                     cursor: 'pointer',
-                                                                    transition: 'all 0.2s ease'
+                                                                    transition: 'all 0.2s ease',
+                                                                    minWidth: '50px'
                                                                 }}
-                                                                title="เรียงตามเลข"
                                                             >
-                                                                เลข {allViewSortBy === 'number' && (allViewSortOrder === 'asc' ? '↑' : '↓')}
-                                                            </button>
-                                                            <button
-                                                                onClick={() => {
-                                                                    if (allViewSortBy === 'amount') {
-                                                                        setAllViewSortOrder(allViewSortOrder === 'desc' ? 'asc' : 'desc')
-                                                                    } else {
-                                                                        setAllViewSortBy('amount')
-                                                                        setAllViewSortOrder('desc')
-                                                                    }
-                                                                }}
-                                                                style={{
-                                                                    padding: '0.4rem 0.6rem',
-                                                                    borderRadius: '6px',
-                                                                    border: 'none',
-                                                                    background: allViewSortBy === 'amount' ? 'var(--color-primary)' : 'transparent',
-                                                                    color: allViewSortBy === 'amount' ? '#000' : 'var(--color-text-muted)',
-                                                                    fontSize: '0.8rem',
-                                                                    fontWeight: '500',
-                                                                    cursor: 'pointer',
-                                                                    transition: 'all 0.2s ease'
-                                                                }}
-                                                                title="เรียงตามจำนวนเงิน"
-                                                            >
-                                                                เงิน {allViewSortBy === 'amount' && (allViewSortOrder === 'desc' ? '↓' : '↑')}
+                                                                ใบโพย
                                                             </button>
                                                         </div>
-                                                    )}
-                                                </div>
 
-                                            {/* แสดงผลแบบตาราง 2 แถว: หัวข้อ + ค่า */}
-                                            {(() => {
-                                                const filtered = inlineSubmissions.filter(s => {
-                                                    if (s.is_deleted) return false
-                                                    const userName = s.profiles?.full_name || s.profiles?.email || 'ไม่ระบุ'
-                                                    if (!isMemberMatched(userName, inlineSelectedMembers, inlineMemberSelectMode)) return false
-                                                    if (!isBetTypeMatched(s.bet_type, inlineSelectedBetTypes)) return false
-                                                    if (isSearchActive && !isSubmissionSearchMatched({
-                                                        numbers: s.numbers,
-                                                        note: s.bill_note,
-                                                        billId: s.bill_id,
-                                                        searchTargets: activeSearchNumbers,
-                                                        isComposite: inlineIsCompositeSearch,
-                                                        searchMode: inlineSearchMode
-                                                    })) return false
-                                                    return true
-                                                })
-                                                const currentMode = totalViewMode === 'bills' ? billDisplayMode : displayMode
-                                                let itemCount = filtered.length
-                                                if (currentMode === 'summary') {
-                                                    const entries = new Set()
-                                                    filtered.forEach(s => entries.add(s.entry_id || s.id))
-                                                    itemCount = entries.size
-                                                } else if (currentMode === 'grouped') {
-                                                    const grouped = {}
-                                                    filtered.forEach(s => {
-                                                        const key = `${normalizeNumber(s.numbers, s.bet_type)}|${s.bet_type}`
-                                                        if (!grouped[key]) grouped[key] = true
-                                                    })
-                                                    itemCount = Object.keys(grouped).length
-                                                }
-                                                const totalAmount = filtered.reduce((sum, s) => sum + s.amount, 0)
-                                                const totalCommission = filtered.reduce((sum, s) => sum + getCommission(s), 0)
-                                                let totalPayout = 0
-                                                if (isAnnounced) {
-                                                    filtered.forEach(s => {
-                                                        const wi = getWinInfo(s)
-                                                        if (wi) totalPayout += wi.payout
-                                                    })
-                                                }
-                                                const roundedTotalAmount = Math.round(totalAmount)
-                                                const roundedTotalCommission = Math.round(totalCommission)
-                                                const roundedNet = roundedTotalAmount - roundedTotalCommission
-                                                const roundedTotalPayout = Math.round(totalPayout)
-                                                const profit = roundedNet - roundedTotalPayout
-                                                const cellLeftStyle = { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', textAlign: 'left', gap: '0.15rem', minWidth: 0 }
-                                                const cellCenterStyle = { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: '0.15rem', minWidth: 0 }
-                                                const cellRightStyle = { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center', textAlign: 'right', gap: '0.15rem', minWidth: 0 }
-                                                const lblStyle = { fontSize: '0.78rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 500 }
-                                                const valStyle = { fontSize: '1rem', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
-                                                return (
-                                                    <div style={{ 
-                                                        display: 'flex',
-                                                        flexDirection: 'column',
-                                                        gap: '0.55rem',
-                                                        background: 'var(--color-surface)',
-                                                        border: '1px solid var(--color-border)',
-                                                        borderRadius: 'var(--radius-md)',
-                                                        padding: '0.75rem 0.75rem',
-                                                        marginBottom: '0.75rem'
-                                                    }}>
-                                                        {/* Row 1: ยอดรวม (ซ้าย) | ค่าคอม (กลาง) | เหลือรับ (ขวา) */}
-                                                        <div style={{
-                                                            display: 'grid',
-                                                            gridTemplateColumns: 'repeat(3, 1fr)',
-                                                            gap: '0.4rem',
-                                                            alignItems: 'center'
-                                                        }}>
-                                                            <div style={cellLeftStyle}>
-                                                                <span style={{ ...lblStyle, textAlign: 'left' }}>ยอดรวม</span>
-                                                                <span style={{ ...valStyle, textAlign: 'left', color: 'var(--color-success)' }}>
-                                                                    +{round.currency_symbol}{roundedTotalAmount.toLocaleString()}
-                                                                </span>
-                                                            </div>
-                                                            <div style={cellCenterStyle}>
-                                                                <span style={{ ...lblStyle, textAlign: 'center' }}>ค่าคอม</span>
-                                                                <span style={{ ...valStyle, textAlign: 'center', color: 'var(--color-danger)' }}>
-                                                                    -{round.currency_symbol}{roundedTotalCommission.toLocaleString()}
-                                                                </span>
-                                                            </div>
-                                                            <div style={cellRightStyle}>
-                                                                <span style={{ ...lblStyle, textAlign: 'right' }}>เหลือรับ</span>
-                                                                <span style={{ ...valStyle, textAlign: 'right', color: 'var(--color-success)' }}>
-                                                                    +{round.currency_symbol}{roundedNet.toLocaleString()}
-                                                                </span>
-                                                            </div>
-                                                        </div>
-
-                                                        {/* Row 2: ถูกรางวัล (เสมอซ้ายบน) | กำไร (เสมอขวาบน) */}
+                                                        {/* Display mode toggle - changes based on view mode */}
                                                         <div style={{
                                                             display: 'flex',
-                                                            justifyContent: 'space-between',
-                                                            alignItems: 'center',
-                                                            gap: '0.5rem',
-                                                            paddingTop: '0.55rem',
-                                                            borderTop: '1px dashed var(--color-border)'
+                                                            gap: '2px',
+                                                            background: 'var(--color-surface)',
+                                                            borderRadius: '8px',
+                                                            padding: '3px'
                                                         }}>
-                                                            <div style={cellLeftStyle}>
-                                                                <span style={{ ...lblStyle, textAlign: 'left' }}>ถูกรางวัล</span>
-                                                                <span style={{ ...valStyle, textAlign: 'left', color: roundedTotalPayout > 0 ? 'var(--color-danger)' : 'var(--color-text-muted)' }}>
-                                                                    {roundedTotalPayout > 0 ? `-${round.currency_symbol}${roundedTotalPayout.toLocaleString()}` : `${round.currency_symbol}0`}
-                                                                </span>
-                                                            </div>
-                                                            <div style={cellRightStyle}>
-                                                                <span style={{ ...lblStyle, textAlign: 'right' }}>กำไร</span>
-                                                                <span style={{ ...valStyle, textAlign: 'right', color: profit >= 0 ? 'var(--color-success)' : 'var(--color-danger)' }}>
-                                                                    {profit >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(profit).toLocaleString()}
-                                                                </span>
-                                                            </div>
+                                                            {totalViewMode === 'all' ? (
+                                                                <>
+                                                                    <button
+                                                                        onClick={() => setDisplayMode('summary')}
+                                                                        style={{
+                                                                            padding: '0.4rem 0.6rem',
+                                                                            borderRadius: '6px',
+                                                                            border: 'none',
+                                                                            background: displayMode === 'summary' ? 'var(--color-primary)' : 'transparent',
+                                                                            color: displayMode === 'summary' ? '#000' : 'var(--color-text-muted)',
+                                                                            fontSize: '0.8rem',
+                                                                            fontWeight: '500',
+                                                                            cursor: 'pointer',
+                                                                            transition: 'all 0.2s ease'
+                                                                        }}
+                                                                        title="แสดงแบบย่อตามที่ป้อน"
+                                                                    >
+                                                                        ย่อ
+                                                                    </button>
+                                                                    <button
+                                                                        onClick={() => setDisplayMode('detailed')}
+                                                                        style={{
+                                                                            padding: '0.4rem 0.6rem',
+                                                                            borderRadius: '6px',
+                                                                            border: 'none',
+                                                                            background: displayMode === 'detailed' ? 'var(--color-primary)' : 'transparent',
+                                                                            color: displayMode === 'detailed' ? '#000' : 'var(--color-text-muted)',
+                                                                            fontSize: '0.8rem',
+                                                                            fontWeight: '500',
+                                                                            cursor: 'pointer',
+                                                                            transition: 'all 0.2s ease'
+                                                                        }}
+                                                                        title="แสดงเต็มทุกรายการ"
+                                                                    >
+                                                                        เต็ม
+                                                                    </button>
+                                                                    <button
+                                                                        onClick={() => setDisplayMode('grouped')}
+                                                                        style={{
+                                                                            padding: '0.4rem 0.6rem',
+                                                                            borderRadius: '6px',
+                                                                            border: 'none',
+                                                                            background: displayMode === 'grouped' ? 'var(--color-primary)' : 'transparent',
+                                                                            color: displayMode === 'grouped' ? '#000' : 'var(--color-text-muted)',
+                                                                            fontSize: '0.8rem',
+                                                                            fontWeight: '500',
+                                                                            cursor: 'pointer',
+                                                                            transition: 'all 0.2s ease'
+                                                                        }}
+                                                                        title="รวมเลขที่เหมือนกัน"
+                                                                    >
+                                                                        รวมเลข
+                                                                    </button>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <button
+                                                                        onClick={() => setBillDisplayMode('summary')}
+                                                                        style={{
+                                                                            padding: '0.4rem 0.75rem',
+                                                                            borderRadius: '6px',
+                                                                            border: 'none',
+                                                                            background: billDisplayMode === 'summary' ? 'var(--color-primary)' : 'transparent',
+                                                                            color: billDisplayMode === 'summary' ? '#000' : 'var(--color-text-muted)',
+                                                                            fontSize: '0.8rem',
+                                                                            fontWeight: '500',
+                                                                            cursor: 'pointer',
+                                                                            transition: 'all 0.2s ease',
+                                                                            minWidth: '50px'
+                                                                        }}
+                                                                        title="แสดงแบบย่อตามที่ป้อน"
+                                                                    >
+                                                                        ย่อ
+                                                                    </button>
+                                                                    <button
+                                                                        onClick={() => setBillDisplayMode('detailed')}
+                                                                        style={{
+                                                                            padding: '0.4rem 0.75rem',
+                                                                            borderRadius: '6px',
+                                                                            border: 'none',
+                                                                            background: billDisplayMode === 'detailed' ? 'var(--color-primary)' : 'transparent',
+                                                                            color: billDisplayMode === 'detailed' ? '#000' : 'var(--color-text-muted)',
+                                                                            fontSize: '0.8rem',
+                                                                            fontWeight: '500',
+                                                                            cursor: 'pointer',
+                                                                            transition: 'all 0.2s ease',
+                                                                            minWidth: '50px'
+                                                                        }}
+                                                                        title="แสดงเต็มทุกรายการ"
+                                                                    >
+                                                                        เต็ม
+                                                                    </button>
+                                                                </>
+                                                            )}
                                                         </div>
-                                                    </div>
-                                                )
-                                            })()}
 
-                                            {/* View Mode: ทั้งหมด (รวมเลข) */}
-                                            {totalViewMode === 'all' && (
-                                                <div className="inline-table-wrap">
+                                                        {/* Sort toggle - different for bills vs all view */}
+                                                        {totalViewMode === 'bills' ? (
+                                                            <>
+                                                                {/* Bill sort by time */}
+                                                                <div style={{
+                                                                    display: 'flex',
+                                                                    gap: '2px',
+                                                                    background: 'var(--color-surface)',
+                                                                    borderRadius: '8px',
+                                                                    padding: '3px'
+                                                                }}>
+                                                                    <button
+                                                                        onClick={() => setBillSortOrder(billSortOrder === 'desc' ? 'asc' : 'desc')}
+                                                                        style={{
+                                                                            padding: '0.4rem 0.6rem',
+                                                                            borderRadius: '6px',
+                                                                            border: 'none',
+                                                                            background: 'var(--color-primary)',
+                                                                            color: '#000',
+                                                                            fontSize: '0.8rem',
+                                                                            fontWeight: '500',
+                                                                            cursor: 'pointer',
+                                                                            transition: 'all 0.2s ease'
+                                                                        }}
+                                                                        title="เรียงใบโพยตามเวลา"
+                                                                    >
+                                                                        เวลา {billSortOrder === 'desc' ? '↓' : '↑'}
+                                                                    </button>
+                                                                </div>
+                                                                {/* Item sort inside bills - 2 toggle buttons */}
+                                                                <div style={{
+                                                                    display: 'flex',
+                                                                    gap: '2px',
+                                                                    background: 'var(--color-surface)',
+                                                                    borderRadius: '8px',
+                                                                    padding: '3px'
+                                                                }}>
+                                                                    <button
+                                                                        onClick={() => setItemSortMode(itemSortMode === 'asc' ? 'desc' : 'asc')}
+                                                                        style={{
+                                                                            padding: '0.4rem 0.5rem',
+                                                                            borderRadius: '6px',
+                                                                            border: 'none',
+                                                                            background: (itemSortMode === 'asc' || itemSortMode === 'desc') ? 'var(--color-primary)' : 'transparent',
+                                                                            color: (itemSortMode === 'asc' || itemSortMode === 'desc') ? '#000' : 'var(--color-text-muted)',
+                                                                            fontSize: '0.75rem',
+                                                                            fontWeight: '500',
+                                                                            cursor: 'pointer',
+                                                                            transition: 'all 0.2s ease'
+                                                                        }}
+                                                                        title={itemSortMode === 'asc' ? 'เรียงเลขน้อยไปมาก' : 'เรียงเลขมากไปน้อย'}
+                                                                    >
+                                                                        เลข {(itemSortMode === 'asc' || itemSortMode === 'desc') ? (itemSortMode === 'asc' ? '↑' : '↓') : ''}
+                                                                    </button>
+                                                                    <button
+                                                                        onClick={() => setItemSortMode(itemSortMode === 'original' ? 'original_rev' : 'original')}
+                                                                        style={{
+                                                                            padding: '0.4rem 0.5rem',
+                                                                            borderRadius: '6px',
+                                                                            border: 'none',
+                                                                            background: (itemSortMode === 'original' || itemSortMode === 'original_rev') ? 'var(--color-primary)' : 'transparent',
+                                                                            color: (itemSortMode === 'original' || itemSortMode === 'original_rev') ? '#000' : 'var(--color-text-muted)',
+                                                                            fontSize: '0.75rem',
+                                                                            fontWeight: '500',
+                                                                            cursor: 'pointer',
+                                                                            transition: 'all 0.2s ease'
+                                                                        }}
+                                                                        title={itemSortMode === 'original' ? 'เรียงตามที่ป้อน (บนลงล่าง)' : 'เรียงตามที่ป้อน (ล่างขึ้นบน)'}
+                                                                    >
+                                                                        ป้อน {(itemSortMode === 'original' || itemSortMode === 'original_rev') ? (itemSortMode === 'original' ? '↓' : '↑') : ''}
+                                                                    </button>
+                                                                </div>
+                                                            </>
+                                                        ) : (
+                                                            <div style={{
+                                                                display: 'flex',
+                                                                gap: '2px',
+                                                                background: 'var(--color-surface)',
+                                                                borderRadius: '8px',
+                                                                padding: '3px'
+                                                            }}>
+                                                                <button
+                                                                    onClick={() => {
+                                                                        if (allViewSortBy === 'time') {
+                                                                            setAllViewSortOrder(allViewSortOrder === 'desc' ? 'asc' : 'desc')
+                                                                        } else {
+                                                                            setAllViewSortBy('time')
+                                                                            setAllViewSortOrder('desc')
+                                                                        }
+                                                                    }}
+                                                                    style={{
+                                                                        padding: '0.4rem 0.6rem',
+                                                                        borderRadius: '6px',
+                                                                        border: 'none',
+                                                                        background: allViewSortBy === 'time' ? 'var(--color-primary)' : 'transparent',
+                                                                        color: allViewSortBy === 'time' ? '#000' : 'var(--color-text-muted)',
+                                                                        fontSize: '0.8rem',
+                                                                        fontWeight: '500',
+                                                                        cursor: 'pointer',
+                                                                        transition: 'all 0.2s ease'
+                                                                    }}
+                                                                    title="เรียงตามเวลา"
+                                                                >
+                                                                    เวลา {allViewSortBy === 'time' && (allViewSortOrder === 'desc' ? '↓' : '↑')}
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => {
+                                                                        if (allViewSortBy === 'number') {
+                                                                            setAllViewSortOrder(allViewSortOrder === 'asc' ? 'desc' : 'asc')
+                                                                        } else {
+                                                                            setAllViewSortBy('number')
+                                                                            setAllViewSortOrder('asc')
+                                                                        }
+                                                                    }}
+                                                                    style={{
+                                                                        padding: '0.4rem 0.6rem',
+                                                                        borderRadius: '6px',
+                                                                        border: 'none',
+                                                                        background: allViewSortBy === 'number' ? 'var(--color-primary)' : 'transparent',
+                                                                        color: allViewSortBy === 'number' ? '#000' : 'var(--color-text-muted)',
+                                                                        fontSize: '0.8rem',
+                                                                        fontWeight: '500',
+                                                                        cursor: 'pointer',
+                                                                        transition: 'all 0.2s ease'
+                                                                    }}
+                                                                    title="เรียงตามเลข"
+                                                                >
+                                                                    เลข {allViewSortBy === 'number' && (allViewSortOrder === 'asc' ? '↑' : '↓')}
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => {
+                                                                        if (allViewSortBy === 'amount') {
+                                                                            setAllViewSortOrder(allViewSortOrder === 'desc' ? 'asc' : 'desc')
+                                                                        } else {
+                                                                            setAllViewSortBy('amount')
+                                                                            setAllViewSortOrder('desc')
+                                                                        }
+                                                                    }}
+                                                                    style={{
+                                                                        padding: '0.4rem 0.6rem',
+                                                                        borderRadius: '6px',
+                                                                        border: 'none',
+                                                                        background: allViewSortBy === 'amount' ? 'var(--color-primary)' : 'transparent',
+                                                                        color: allViewSortBy === 'amount' ? '#000' : 'var(--color-text-muted)',
+                                                                        fontSize: '0.8rem',
+                                                                        fontWeight: '500',
+                                                                        cursor: 'pointer',
+                                                                        transition: 'all 0.2s ease'
+                                                                    }}
+                                                                    title="เรียงตามจำนวนเงิน"
+                                                                >
+                                                                    เงิน {allViewSortBy === 'amount' && (allViewSortOrder === 'desc' ? '↓' : '↑')}
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* แสดงผลแบบตาราง 2 แถว: หัวข้อ + ค่า */}
                                                     {(() => {
-                                                        // Pre-calculate filteredData for action row - must match table display logic
-                                                        let preFilteredData = inlineSubmissions.filter(s => {
+                                                        const filtered = inlineSubmissions.filter(s => {
+                                                            if (s.is_deleted) return false
                                                             const userName = s.profiles?.full_name || s.profiles?.email || 'ไม่ระบุ'
                                                             if (!isMemberMatched(userName, inlineSelectedMembers, inlineMemberSelectMode)) return false
                                                             if (!isBetTypeMatched(s.bet_type, inlineSelectedBetTypes)) return false
                                                             if (isSearchActive && !isSubmissionSearchMatched({
-                                                        numbers: s.numbers,
-                                                        note: s.bill_note,
-                                                        billId: s.bill_id,
-                                                        searchTargets: activeSearchNumbers,
-                                                        isComposite: inlineIsCompositeSearch,
-                                                        searchMode: inlineSearchMode
-                                                    })) return false
+                                                                numbers: s.numbers,
+                                                                note: s.bill_note,
+                                                                billId: s.bill_id,
+                                                                searchTargets: activeSearchNumbers,
+                                                                isComposite: inlineIsCompositeSearch,
+                                                                searchMode: inlineSearchMode
+                                                            })) return false
                                                             return true
                                                         })
-                                                        
-                                                        // Apply same grouping logic as table display
-                                                        let processedData = preFilteredData
-                                                        if (displayMode === 'summary') {
-                                                            const byEntry = {}
-                                                            preFilteredData.forEach(s => {
-                                                                const entryId = s.entry_id || s.id
-                                                                if (!byEntry[entryId]) {
-                                                                    byEntry[entryId] = {
-                                                                        id: entryId,
-                                                                        numbers: s.display_numbers || s.numbers,
-                                                                        bet_type: s.bet_type,
-                                                                        display_bet_type: s.display_bet_type || BET_TYPES_BY_LOTTERY[round.lottery_type]?.[s.bet_type]?.label || BET_TYPES[s.bet_type] || s.bet_type,
-                                                                        amount: 0,
-                                                                        display_amount: s.display_amount,
-                                                                        count: 0,
-                                                                        ids: [],
-                                                                        created_at: s.created_at
-                                                                    }
-                                                                }
-                                                                byEntry[entryId].amount += s.amount
-                                                                byEntry[entryId].count += 1
-                                                                byEntry[entryId].ids.push(s.id)
-                                                            })
-                                                            processedData = Object.values(byEntry)
-                                                        } else if (displayMode === 'grouped') {
+                                                        const currentMode = totalViewMode === 'bills' ? billDisplayMode : displayMode
+                                                        let itemCount = filtered.length
+                                                        if (currentMode === 'summary') {
+                                                            const entries = new Set()
+                                                            filtered.forEach(s => entries.add(s.entry_id || s.id))
+                                                            itemCount = entries.size
+                                                        } else if (currentMode === 'grouped') {
                                                             const grouped = {}
-                                                            preFilteredData.forEach(s => {
-                                                                const normalizedNumbers = normalizeNumber(s.numbers, s.bet_type)
-                                                                const key = `${normalizedNumbers}|${s.bet_type}`
-                                                                if (!grouped[key]) {
-                                                                    grouped[key] = { numbers: normalizedNumbers, originalNumbers: [s.numbers], bet_type: s.bet_type, amount: 0, count: 0, id: key, ids: [], created_at: s.created_at }
-                                                                } else {
-                                                                    if (!grouped[key].originalNumbers.includes(s.numbers)) grouped[key].originalNumbers.push(s.numbers)
-                                                                }
-                                                                grouped[key].amount += s.amount
-                                                                grouped[key].count += 1
-                                                                grouped[key].ids.push(s.id)
+                                                            filtered.forEach(s => {
+                                                                const key = `${normalizeNumber(s.numbers, s.bet_type)}|${s.bet_type}`
+                                                                if (!grouped[key]) grouped[key] = true
                                                             })
-                                                            processedData = Object.values(grouped)
+                                                            itemCount = Object.keys(grouped).length
                                                         }
-                                                        
-                                                        const preUseGroupedIds = displayMode === 'summary' || displayMode === 'grouped'
-                                                        const preAllIds = preUseGroupedIds ? processedData.flatMap(g => g.ids) : processedData.map(s => s.id)
-                                                        const hasEditableMemberPre = !isOpen && preFilteredData.some(sub => canEditBillForUser(sub.user_id))
-                                                        const canBulkEditPre = isOpen || hasEditableMemberPre
-                                                        const displayCount = processedData.length
-
+                                                        const totalAmount = filtered.reduce((sum, s) => sum + s.amount, 0)
+                                                        const totalCommission = filtered.reduce((sum, s) => sum + getCommission(s), 0)
+                                                        let totalPayout = 0
+                                                        if (isAnnounced) {
+                                                            filtered.forEach(s => {
+                                                                const wi = getWinInfo(s)
+                                                                if (wi) totalPayout += wi.payout
+                                                            })
+                                                        }
+                                                        const roundedTotalAmount = Math.round(totalAmount)
+                                                        const roundedTotalCommission = Math.round(totalCommission)
+                                                        const roundedNet = roundedTotalAmount - roundedTotalCommission
+                                                        const roundedTotalPayout = Math.round(totalPayout)
+                                                        const profit = roundedNet - roundedTotalPayout
+                                                        const cellLeftStyle = { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', textAlign: 'left', gap: '0.15rem', minWidth: 0 }
+                                                        const cellCenterStyle = { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: '0.15rem', minWidth: 0 }
+                                                        const cellRightStyle = { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center', textAlign: 'right', gap: '0.15rem', minWidth: 0 }
+                                                        const lblStyle = { fontSize: '0.78rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 500 }
+                                                        const valStyle = { fontSize: '1rem', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
                                                         return (
-                                                            <>
-                                                                {/* Action Row - เลือกทั้งหมด/ลบ/คัดลอก (moved above table) */}
-                                                                {processedData.length > 0 && (
-                                                                    <div style={{ 
-                                                                        display: 'flex', 
-                                                                        alignItems: 'center', 
-                                                                        gap: '0.75rem', 
-                                                                        padding: '0.5rem 0.75rem',
-                                                                        background: 'var(--color-surface)',
-                                                                        borderRadius: '0.5rem 0.5rem 0 0',
-                                                                        borderBottom: '1px solid var(--color-border)',
-                                                                        flexWrap: 'wrap'
-                                                                    }}>
-                                                                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
-                                                                            <input 
-                                                                                type="checkbox" 
-                                                                                checked={preAllIds.length > 0 && preAllIds.every(id => selectedItems[id])}
-                                                                                onChange={() => toggleSelectAllItems(preAllIds)}
-                                                                                style={{ width: '16px', height: '16px' }}
-                                                                            />
-                                                                            <span style={{ fontSize: '0.85rem' }}>เลือกทั้งหมด</span>
-                                                                        </label>
-                                                                        {getSelectedItemsCount(preAllIds) > 0 && (
-                                                                            <button 
-                                                                                className="btn btn-danger btn-sm"
-                                                                                onClick={() => handleDeleteSelectedItems(preAllIds)}
-                                                                                disabled={deletingItems}
-                                                                                style={{ fontSize: '0.8rem', padding: '0.25rem 0.5rem' }}
-                                                                            >
-                                                                                <FiTrash2 /> ลบ ({getSelectedItemsCount(preAllIds)})
-                                                                            </button>
-                                                                        )}
-                                                                        {/* Copy button - always visible */}
-                                                                        <button 
-                                                                            className="btn btn-sm"
-                                                                            onClick={() => handleCopySelectedItems(processedData, getSelectedItemsCount(preAllIds) > 0 ? preAllIds.filter(id => selectedItems[id]) : preAllIds)}
-                                                                            style={{ 
-                                                                                fontSize: '0.8rem', 
-                                                                                padding: '0.25rem 0.5rem',
-                                                                                background: 'var(--color-primary)',
-                                                                                color: 'white'
-                                                                            }}
-                                                                        >
-                                                                            <FiCopy /> คัดลอก ({getSelectedItemsCount(preAllIds) > 0 ? getSelectedItemsCount(preAllIds) : displayCount})
-                                                                        </button>
+                                                            <div style={{
+                                                                display: 'flex',
+                                                                flexDirection: 'column',
+                                                                gap: '0.55rem',
+                                                                background: 'var(--color-surface)',
+                                                                border: '1px solid var(--color-border)',
+                                                                borderRadius: 'var(--radius-md)',
+                                                                padding: '0.75rem 0.75rem',
+                                                                marginBottom: '0.75rem'
+                                                            }}>
+                                                                {/* Row 1: ยอดรวม (ซ้าย) | ค่าคอม (กลาง) | เหลือรับ (ขวา) */}
+                                                                <div style={{
+                                                                    display: 'grid',
+                                                                    gridTemplateColumns: 'repeat(3, 1fr)',
+                                                                    gap: '0.4rem',
+                                                                    alignItems: 'center'
+                                                                }}>
+                                                                    <div style={cellLeftStyle}>
+                                                                        <span style={{ ...lblStyle, textAlign: 'left' }}>ยอดรวม</span>
+                                                                        <span style={{ ...valStyle, textAlign: 'left', color: 'var(--color-success)' }}>
+                                                                            +{round.currency_symbol}{roundedTotalAmount.toLocaleString()}
+                                                                        </span>
                                                                     </div>
-                                                                )}
-                                                            </>
+                                                                    <div style={cellCenterStyle}>
+                                                                        <span style={{ ...lblStyle, textAlign: 'center' }}>ค่าคอม</span>
+                                                                        <span style={{ ...valStyle, textAlign: 'center', color: 'var(--color-danger)' }}>
+                                                                            -{round.currency_symbol}{roundedTotalCommission.toLocaleString()}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div style={cellRightStyle}>
+                                                                        <span style={{ ...lblStyle, textAlign: 'right' }}>เหลือรับ</span>
+                                                                        <span style={{ ...valStyle, textAlign: 'right', color: 'var(--color-success)' }}>
+                                                                            +{round.currency_symbol}{roundedNet.toLocaleString()}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Row 2: ถูกรางวัล (เสมอซ้ายบน) | กำไร (เสมอขวาบน) */}
+                                                                <div style={{
+                                                                    display: 'flex',
+                                                                    justifyContent: 'space-between',
+                                                                    alignItems: 'center',
+                                                                    gap: '0.5rem',
+                                                                    paddingTop: '0.55rem',
+                                                                    borderTop: '1px dashed var(--color-border)'
+                                                                }}>
+                                                                    <div style={cellLeftStyle}>
+                                                                        <span style={{ ...lblStyle, textAlign: 'left' }}>ถูกรางวัล</span>
+                                                                        <span style={{ ...valStyle, textAlign: 'left', color: roundedTotalPayout > 0 ? 'var(--color-danger)' : 'var(--color-text-muted)' }}>
+                                                                            {roundedTotalPayout > 0 ? `-${round.currency_symbol}${roundedTotalPayout.toLocaleString()}` : `${round.currency_symbol}0`}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div style={cellRightStyle}>
+                                                                        <span style={{ ...lblStyle, textAlign: 'right' }}>กำไร</span>
+                                                                        <span style={{ ...valStyle, textAlign: 'right', color: profit >= 0 ? 'var(--color-success)' : 'var(--color-danger)' }}>
+                                                                            {profit >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(profit).toLocaleString()}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
                                                         )
                                                     })()}
-                                                    <table className="inline-table">
-                                                        <thead>
-                                                            <tr>
-                                                                <th style={{ width: '30px' }}></th>
-                                                                <th>เลข</th>
-                                                                {displayMode !== 'summary' && <th>ประเภท</th>}
-                                                                <th style={{ textAlign: 'right' }}>จำนวน</th>
-                                                                {displayMode === 'detailed' && <th style={{ textAlign: 'right' }}>จ่าย</th>}
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
+
+                                                    {/* View Mode: ทั้งหมด (รวมเลข) */}
+                                                    {totalViewMode === 'all' && (
+                                                        <div className="inline-table-wrap">
                                                             {(() => {
-                                                                let filteredData = inlineSubmissions.filter(s => {
+                                                                // Pre-calculate filteredData for action row - must match table display logic
+                                                                let preFilteredData = inlineSubmissions.filter(s => {
                                                                     const userName = s.profiles?.full_name || s.profiles?.email || 'ไม่ระบุ'
                                                                     if (!isMemberMatched(userName, inlineSelectedMembers, inlineMemberSelectMode)) return false
                                                                     if (!isBetTypeMatched(s.bet_type, inlineSelectedBetTypes)) return false
                                                                     if (isSearchActive && !isSubmissionSearchMatched({
-                                                        numbers: s.numbers,
-                                                        note: s.bill_note,
-                                                        billId: s.bill_id,
-                                                        searchTargets: activeSearchNumbers,
-                                                        isComposite: inlineIsCompositeSearch,
-                                                        searchMode: inlineSearchMode
-                                                    })) return false
+                                                                        numbers: s.numbers,
+                                                                        note: s.bill_note,
+                                                                        billId: s.bill_id,
+                                                                        searchTargets: activeSearchNumbers,
+                                                                        isComposite: inlineIsCompositeSearch,
+                                                                        searchMode: inlineSearchMode
+                                                                    })) return false
                                                                     return true
                                                                 })
 
-                                                                // Display mode logic:
-                                                                // 'summary' = แสดงแบบย่อตาม entry_id (ตามที่ป้อน)
-                                                                // 'detailed' = แสดงเต็มทุกรายการไม่รวม
-                                                                // 'grouped' = แสดงเต็มรวมเลขที่เหมือนกัน
-                                                                
+                                                                // Apply same grouping logic as table display
+                                                                let processedData = preFilteredData
                                                                 if (displayMode === 'summary') {
-                                                                    // Group by entry_id to show as entered
                                                                     const byEntry = {}
-                                                                    filteredData.forEach(s => {
+                                                                    preFilteredData.forEach(s => {
                                                                         const entryId = s.entry_id || s.id
                                                                         if (!byEntry[entryId]) {
                                                                             byEntry[entryId] = {
@@ -5255,819 +5127,949 @@ export default function RoundAccordionItem({
                                                                         byEntry[entryId].count += 1
                                                                         byEntry[entryId].ids.push(s.id)
                                                                     })
-                                                                    // Sort by created_at to maintain original order
-                                                                    filteredData = Object.values(byEntry).sort((a, b) => 
-                                                                        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-                                                                    )
+                                                                    processedData = Object.values(byEntry)
                                                                 } else if (displayMode === 'grouped') {
-                                                                    // Group by normalized numbers + bet_type
                                                                     const grouped = {}
-                                                                    filteredData.forEach(s => {
+                                                                    preFilteredData.forEach(s => {
                                                                         const normalizedNumbers = normalizeNumber(s.numbers, s.bet_type)
                                                                         const key = `${normalizedNumbers}|${s.bet_type}`
                                                                         if (!grouped[key]) {
-                                                                            grouped[key] = { numbers: normalizedNumbers, originalNumbers: [s.numbers], bet_type: s.bet_type, amount: 0, count: 0, id: key, ids: [], created_at: s.created_at, min_payout_percent: null }
+                                                                            grouped[key] = { numbers: normalizedNumbers, originalNumbers: [s.numbers], bet_type: s.bet_type, amount: 0, count: 0, id: key, ids: [], created_at: s.created_at }
                                                                         } else {
                                                                             if (!grouped[key].originalNumbers.includes(s.numbers)) grouped[key].originalNumbers.push(s.numbers)
                                                                         }
                                                                         grouped[key].amount += s.amount
                                                                         grouped[key].count += 1
                                                                         grouped[key].ids.push(s.id)
-                                                                        if (s.actual_payout_percent != null && s.actual_payout_percent < 100) {
-                                                                            if (grouped[key].min_payout_percent == null || s.actual_payout_percent < grouped[key].min_payout_percent) {
-                                                                                grouped[key].min_payout_percent = s.actual_payout_percent
-                                                                            }
-                                                                        }
                                                                     })
-                                                                    filteredData = Object.values(grouped)
+                                                                    processedData = Object.values(grouped)
                                                                 }
-                                                                // 'detailed' mode: keep filteredData as-is (individual submissions)
-                                                                
-                                                                // Sort based on allViewSortBy and allViewSortOrder
-                                                                filteredData = [...filteredData].sort((a, b) => {
-                                                                    if (allViewSortBy === 'time') {
-                                                                        const timeA = new Date(a.created_at).getTime()
-                                                                        const timeB = new Date(b.created_at).getTime()
-                                                                        return allViewSortOrder === 'desc' ? timeB - timeA : timeA - timeB
-                                                                    } else if (allViewSortBy === 'number') {
-                                                                        const numA = a.numbers || ''
-                                                                        const numB = b.numbers || ''
-                                                                        // Group by digit count first, then sort within groups
-                                                                        const digitDiff = numA.length - numB.length
-                                                                        if (digitDiff !== 0) {
-                                                                            return allViewSortOrder === 'asc' ? digitDiff : -digitDiff
-                                                                        }
-                                                                        // Same digit count, sort by number value
-                                                                        const comparison = numA.localeCompare(numB, undefined, { numeric: true })
-                                                                        return allViewSortOrder === 'asc' ? comparison : -comparison
-                                                                    } else if (allViewSortBy === 'amount') {
-                                                                        const amtA = a.amount || 0
-                                                                        const amtB = b.amount || 0
-                                                                        return allViewSortOrder === 'desc' ? amtB - amtA : amtA - amtB
-                                                                    }
-                                                                    return 0
-                                                                })
 
-                                                                const isSetBasedLottery = ['lao', 'hanoi'].includes(round.lottery_type)
-                                                                const setPrice = round?.set_prices?.['4_top'] || 120
-                                                                const useGroupedIds = displayMode === 'summary' || displayMode === 'grouped'
-                                                                const allIds = useGroupedIds ? filteredData.flatMap(g => g.ids) : filteredData.map(s => s.id)
-
-                                                                // Check if any member in the filtered data hasn't changed password (for closed/announced rounds)
-                                                                const hasEditableMember = !isOpen && filteredData.some(sub => canEditBillForUser(sub.user_id))
-                                                                const canBulkEdit = isOpen || hasEditableMember
+                                                                const preUseGroupedIds = displayMode === 'summary' || displayMode === 'grouped'
+                                                                const preAllIds = preUseGroupedIds ? processedData.flatMap(g => g.ids) : processedData.map(s => s.id)
+                                                                const hasEditableMemberPre = !isOpen && preFilteredData.some(sub => canEditBillForUser(sub.user_id))
+                                                                const canBulkEditPre = isOpen || hasEditableMemberPre
+                                                                const displayCount = processedData.length
 
                                                                 return (
                                                                     <>
-                                                                        {filteredData.map(sub => {
-                                                                            const isSet4Digit = sub.bet_type === '4_set' || sub.bet_type === '4_top'
-                                                                            const setCount = isSetBasedLottery && isSet4Digit ? Math.ceil(sub.amount / setPrice) : 0
-                                                                            const itemIds = useGroupedIds ? sub.ids : [sub.id]
-                                                                            const isSelected = itemIds.some(id => selectedItems[id])
-
-                                                                            // Display label based on mode
-                                                                            let displayLabel = BET_TYPES_BY_LOTTERY[round.lottery_type]?.[sub.bet_type]?.label || BET_TYPES[sub.bet_type] || sub.bet_type
-                                                                            if (displayMode === 'summary' && sub.display_bet_type) {
-                                                                                displayLabel = sub.display_bet_type
-                                                                            }
-
-                                                                            const isCancelled = sub.is_deleted
-                                                                            return (
-                                                                                <tr key={sub.id} style={{ background: isSelected ? 'rgba(239, 68, 68, 0.1)' : (isCancelled ? 'rgba(239, 68, 68, 0.06)' : 'transparent'), opacity: isCancelled ? 0.65 : 1 }}>
-                                                                                    <td>
-                                                                                        <input 
-                                                                                            type="checkbox" 
-                                                                                            checked={itemIds.every(id => selectedItems[id])}
-                                                                                            onChange={() => itemIds.forEach(id => toggleSelectItem(id))}
-                                                                                            style={{ width: '16px', height: '16px' }}
-                                                                                        />
-                                                                                    </td>
-                                                                                    <td className="number-cell">
-                                                                                        <div className="number-value" style={{ textDecoration: isCancelled ? 'line-through' : 'none' }}>
-                                                                                            {sub.numbers}
-                                                                                            {isCancelled && <span style={{ color: '#ef4444', fontSize: '0.75rem', marginLeft: '0.3rem', fontWeight: 600 }}>[🚫 ยกเลิก]</span>}
-                                                                                        </div>
-                                                                                        {(displayMode === 'summary' || displayMode === 'grouped') && sub.count > 1 && (
-                                                                                            <div className="count-sub-label">({sub.count})</div>
-                                                                                        )}
-                                                                                    </td>
-                                                                                    {displayMode !== 'summary' && (
-                                                                                        <td style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', textDecoration: isCancelled ? 'line-through' : 'none' }}>
-                                                                                            {displayLabel}
-                                                                                        </td>
-                                                                                    )}
-                                                                                    <td style={{ textAlign: 'right', textDecoration: isCancelled ? 'line-through' : 'none' }}>
-                                                                                        {displayMode === 'summary' && sub.display_amount ? (
-                                                                                            <>{round.currency_symbol}{sub.display_amount}</>
-                                                                                        ) : (
-                                                                                            <>{round.currency_symbol}{sub.amount.toLocaleString()}</>
-                                                                                        )}
-                                                                                        {isSetBasedLottery && isSet4Digit && setCount > 0 && displayMode !== 'summary' && (
-                                                                                            <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>({setCount} ชุด)</div>
-                                                                                        )}
-                                                                                    </td>
-                                                                                    {displayMode === 'detailed' && (() => {
-                                                                                        const effectivePct = resolveEffectivePayoutPercent(sub, inlineNumberLimits)
-                                                                                        return (
-                                                                                            <td style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--color-danger)' }}>
-                                                                                                {effectivePct < 100 ? `${effectivePct}%` : ''}
-                                                                                            </td>
-                                                                                        )
-                                                                                    })()}
-                                                                                </tr>
-                                                                            )
-                                                                        })}
+                                                                        {/* Action Row - เลือกทั้งหมด/ลบ/คัดลอก (moved above table) */}
+                                                                        {processedData.length > 0 && (
+                                                                            <div style={{
+                                                                                display: 'flex',
+                                                                                alignItems: 'center',
+                                                                                gap: '0.75rem',
+                                                                                padding: '0.5rem 0.75rem',
+                                                                                background: 'var(--color-surface)',
+                                                                                borderRadius: '0.5rem 0.5rem 0 0',
+                                                                                borderBottom: '1px solid var(--color-border)',
+                                                                                flexWrap: 'wrap'
+                                                                            }}>
+                                                                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                                                                                    <input
+                                                                                        type="checkbox"
+                                                                                        checked={preAllIds.length > 0 && preAllIds.every(id => selectedItems[id])}
+                                                                                        onChange={() => toggleSelectAllItems(preAllIds)}
+                                                                                        style={{ width: '16px', height: '16px' }}
+                                                                                    />
+                                                                                    <span style={{ fontSize: '0.85rem' }}>เลือกทั้งหมด</span>
+                                                                                </label>
+                                                                                {getSelectedItemsCount(preAllIds) > 0 && (
+                                                                                    <button
+                                                                                        className="btn btn-danger btn-sm"
+                                                                                        onClick={() => handleDeleteSelectedItems(preAllIds)}
+                                                                                        disabled={deletingItems}
+                                                                                        style={{ fontSize: '0.8rem', padding: '0.25rem 0.5rem' }}
+                                                                                    >
+                                                                                        <FiTrash2 /> ลบ ({getSelectedItemsCount(preAllIds)})
+                                                                                    </button>
+                                                                                )}
+                                                                                {/* Copy button - always visible */}
+                                                                                <button
+                                                                                    className="btn btn-sm"
+                                                                                    onClick={() => handleCopySelectedItems(processedData, getSelectedItemsCount(preAllIds) > 0 ? preAllIds.filter(id => selectedItems[id]) : preAllIds)}
+                                                                                    style={{
+                                                                                        fontSize: '0.8rem',
+                                                                                        padding: '0.25rem 0.5rem',
+                                                                                        background: 'var(--color-primary)',
+                                                                                        color: 'white'
+                                                                                    }}
+                                                                                >
+                                                                                    <FiCopy /> คัดลอก ({getSelectedItemsCount(preAllIds) > 0 ? getSelectedItemsCount(preAllIds) : displayCount})
+                                                                                </button>
+                                                                            </div>
+                                                                        )}
                                                                     </>
                                                                 )
                                                             })()}
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            )}
+                                                            <table className="inline-table">
+                                                                <thead>
+                                                                    <tr>
+                                                                        <th style={{ width: '30px' }}></th>
+                                                                        <th>เลข</th>
+                                                                        {displayMode !== 'summary' && <th>ประเภท</th>}
+                                                                        <th style={{ textAlign: 'right' }}>จำนวน</th>
+                                                                        {displayMode === 'detailed' && <th style={{ textAlign: 'right' }}>จ่าย</th>}
+                                                                    </tr>
+                                                                </thead>
+                                                                <tbody>
+                                                                    {(() => {
+                                                                        let filteredData = inlineSubmissions.filter(s => {
+                                                                            const userName = s.profiles?.full_name || s.profiles?.email || 'ไม่ระบุ'
+                                                                            if (!isMemberMatched(userName, inlineSelectedMembers, inlineMemberSelectMode)) return false
+                                                                            if (!isBetTypeMatched(s.bet_type, inlineSelectedBetTypes)) return false
+                                                                            if (isSearchActive && !isSubmissionSearchMatched({
+                                                                                numbers: s.numbers,
+                                                                                note: s.bill_note,
+                                                                                billId: s.bill_id,
+                                                                                searchTargets: activeSearchNumbers,
+                                                                                isComposite: inlineIsCompositeSearch,
+                                                                                searchMode: inlineSearchMode
+                                                                            })) return false
+                                                                            return true
+                                                                        })
 
-                                            {/* View Mode: แยกใบโพย */}
-                                            {totalViewMode === 'bills' && (
-                                                <div className="bills-view" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                                                    {(() => {
-                                                        const bills = getSubmissionsByBills()
-                                                        // Filter by user, bet types, and search text
-                                                        const filteredBills = bills.filter(b => {
-                                                            if (!isMemberMatched(b.user_name, inlineSelectedMembers, inlineMemberSelectMode)) return false
-                                                            const isBillCancelled = b.items.length > 0 && b.items.every(item => item.is_deleted)
-                                                            const hasMatchingNote = checkNoteMatch(b.bill_note)
-                                                            const hasMatchingBillId = isSearchBillIdMatched(b.bill_id, activeSearchNumbers)
-                                                            
-                                                            // Each bill must contain at least one item matching BOTH betType and search filter
-                                                            const hasMatchingItem = b.items.some(item => {
-                                                                if (!isBillCancelled && item.is_deleted) return false
-                                                                const betTypeMatch = inlineSelectedBetTypes.length === 0 || isBetTypeMatched(item.bet_type, inlineSelectedBetTypes)
-                                                                const searchMatch = !isSearchActive || isBillItemSearchMatched({
-                                                                    numbers: item.numbers,
-                                                                    hasBillNoteMatch: hasMatchingNote,
-                                                                    hasBillIdMatch: hasMatchingBillId,
-                                                                    searchTargets: activeSearchNumbers,
-                                                                    isComposite: inlineIsCompositeSearch,
-                                                                    searchMode: inlineSearchMode
-                                                                })
-                                                                return betTypeMatch && searchMatch
-                                                            })
-                                                            
-                                                            return hasMatchingItem
-                                                        })
-                                                        
-                                                        // Sort bills by time only
-                                                        const sortedBills = [...filteredBills].sort((a, b) => {
-                                                            const timeA = new Date(a.created_at).getTime()
-                                                            const timeB = new Date(b.created_at).getTime()
-                                                            return billSortOrder === 'desc' ? timeB - timeA : timeA - timeB
-                                                        })
-                                                        
-                                                        // Group bills by user
-                                                        const billsByUser = {}
-                                                        sortedBills.forEach(bill => {
-                                                            if (!billsByUser[bill.user_name]) {
-                                                                billsByUser[bill.user_name] = { user_name: bill.user_name, user_id: bill.user_id, bills: [], total: 0, totalCommission: 0 }
-                                                            }
-                                                            billsByUser[bill.user_name].bills.push(bill)
-                                                            billsByUser[bill.user_name].total += bill.activeTotal
-                                                            billsByUser[bill.user_name].totalCommission += bill.items.filter(item => !item.is_deleted).reduce((sum, item) => sum + getCommission(item), 0)
-                                                        })
+                                                                        // Display mode logic:
+                                                                        // 'summary' = แสดงแบบย่อตาม entry_id (ตามที่ป้อน)
+                                                                        // 'detailed' = แสดงเต็มทุกรายการไม่รวม
+                                                                        // 'grouped' = แสดงเต็มรวมเลขที่เหมือนกัน
 
-                                                        if (Object.keys(billsByUser).length === 0) {
-                                                            return <div className="empty-state" style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>ไม่มีข้อมูล</div>
-                                                        }
-
-                                                        return Object.values(billsByUser).map(userGroup => {
-                                                            const userKey = userGroup.user_id || userGroup.user_name
-                                                            const hasBillIdAutoExpand = !isExcludeMode && isSearchActive && userGroup.bills.some(b => isSearchBillIdMatched(b.bill_id, activeSearchNumbers))
-                                                            const isUserExpanded = expandedUserGroups.includes(userKey) || hasBillIdAutoExpand
-                                                            // Check if this user has any winning items and calculate total win payout
-                                                            let userTotalWinPayout = 0
-                                                            if (round.is_result_announced && round.winning_numbers) {
-                                                                userGroup.bills.forEach(bill => bill.items.forEach(sub => {
-                                                                    const wi = getWinInfo(sub)
-                                                                    if (wi) userTotalWinPayout += wi.payout
-                                                                }))
-                                                            }
-                                                            const userHasWin = userTotalWinPayout > 0
-                                                            // Calculate total items, bills count, total amount and commission based on billDisplayMode and filter
-                                                            let filteredBillsCount = 0
-                                                            let filteredTotal = 0
-                                                            let filteredCommission = 0
-                                                            const totalItems = userGroup.bills.reduce((sum, bill) => {
-                                                                const isBillCancelled = bill.items.length > 0 && bill.items.every(i => i.is_deleted)
-                                                                // Filter items by bet type if selected
-                                                                let filteredItems = bill.items
-                                                                if (!isBillCancelled) {
-                                                                    filteredItems = filteredItems.filter(item => !item.is_deleted)
-                                                                }
-                                                                if (inlineSelectedBetTypes.length > 0) {
-                                                                    filteredItems = filteredItems.filter(item => isBetTypeMatched(item.bet_type, inlineSelectedBetTypes))
-                                                                }
-                                                                const hasBillNoteMatch = checkNoteMatch(bill.bill_note)
-                                                                const hasBillIdMatch = isSearchBillIdMatched(bill.bill_id, activeSearchNumbers)
-                                                                if (isSearchActive) {
-                                                                    filteredItems = filteredItems.filter(item => isBillItemSearchMatched({
-                                                                        numbers: item.numbers,
-                                                                        hasBillNoteMatch,
-                                                                        hasBillIdMatch,
-                                                                        searchTargets: activeSearchNumbers,
-                                                                        isComposite: inlineIsCompositeSearch,
-                                                                        searchMode: inlineSearchMode
-                                                                    }))
-                                                                }
-                                                                // Only count bill if it has filtered items
-                                                                if (filteredItems.length > 0) {
-                                                                    filteredBillsCount++
-                                                                    filteredTotal += filteredItems.reduce((s, item) => s + item.amount, 0)
-                                                                    filteredCommission += filteredItems.reduce((s, item) => s + getCommission(item), 0)
-                                                                }
-                                                                if (billDisplayMode === 'summary') {
-                                                                    const byEntry = {}
-                                                                    filteredItems.forEach(item => {
-                                                                        const entryId = item.entry_id || item.id
-                                                                        if (!byEntry[entryId]) byEntry[entryId] = true
-                                                                    })
-                                                                    return sum + Object.keys(byEntry).length
-                                                                }
-                                                                return sum + filteredItems.length
-                                                            }, 0)
-
-                                                            if ((inlineSelectedBetTypes.length > 0 || isSearchActive) && filteredBillsCount === 0) {
-                                                                return null
-                                                            }
-
-                                                            return (
-                                                            <div key={userKey} style={{ marginBottom: '0.5rem' }}>
-                                                                {/* User header - clickable to expand/collapse */}
-                                                                <div 
-                                                                    onClick={() => toggleUserGroupExpand(userKey)}
-                                                                    style={{ 
-                                                                        padding: '0.5rem 0.6rem',
-                                                                        background: userHasWin ? '#a8c090' : 'var(--color-primary)',
-                                                                        color: '#000',
-                                                                        borderRadius: isUserExpanded ? '8px 8px 0 0' : '8px',
-                                                                        fontWeight: '600',
-                                                                        cursor: 'pointer',
-                                                                        transition: 'all 0.2s ease'
-                                                                    }}
-                                                                >
-                                                                    {/* Row 1: name + N ใบโพย (M) + delete button */}
-                                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.15rem' }}>
-                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                                                            <span style={{ transition: 'transform 0.2s', transform: isUserExpanded ? 'rotate(90deg)' : 'rotate(0deg)', flexShrink: 0 }}>
-                                                                                <FiChevronRight size={14} />
-                                                                            </span>
-                                                                            <span style={{ fontSize: '0.9rem' }}>👤 {userGroup.user_name}</span>
-                                                                            <span style={{ fontSize: '0.8rem', fontWeight: '400', opacity: 0.8 }}>
-                                                                                {filteredBillsCount} ใบโพย ({totalItems})
-                                                                            </span>
-                                                                            {!isAnnounced && (() => {
-                                                                                const ext = round.temp_open_members?.[userGroup.user_id] || (
-                                                                                    round.temp_open_member_id === userGroup.user_id && round.temp_open_expires_at
-                                                                                        ? { expires_at: round.temp_open_expires_at }
-                                                                                        : null
-                                                                                )
-                                                                                const isExtActive = ext?.expires_at && new Date(ext.expires_at) > new Date()
-                                                                                const isRoundPastClose = round?.close_time && new Date() > new Date(round.close_time)
-
-                                                                                if (isExtActive) {
-                                                                                    if (isRoundPastClose) {
-                                                                                        const diffSecs = Math.max(0, Math.floor((new Date(ext.expires_at).getTime() - Date.now()) / 1000))
-                                                                                        const m = Math.floor(diffSecs / 60)
-                                                                                        const s = diffSecs % 60
-                                                                                        const timeStr = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-                                                                                        return (
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                onClick={(e) => {
-                                                                                                    e.stopPropagation()
-                                                                                                    setTimeExtensionModal({
-                                                                                                        isOpen: true,
-                                                                                                        member: { id: userGroup.user_id, name: userGroup.user_name }
-                                                                                                    })
-                                                                                                }}
-                                                                                                title={`กำลังเปิดรับชั่วคราวถึง ${new Date(ext.expires_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น. (คลิกเพื่อแก้ไขเวลาหรือยกเลิก)`}
-                                                                                                style={{
-                                                                                                    padding: '1px 8px',
-                                                                                                    borderRadius: '12px',
-                                                                                                    background: '#047857',
-                                                                                                    color: '#fff',
-                                                                                                    border: '1px solid #10b981',
-                                                                                                    fontSize: '0.72rem',
-                                                                                                    fontWeight: '700',
-                                                                                                    display: 'inline-flex',
-                                                                                                    alignItems: 'center',
-                                                                                                    gap: '3px',
-                                                                                                    cursor: 'pointer',
-                                                                                                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
-                                                                                                }}
-                                                                                            >
-                                                                                                <FiClock size={11} /> เหลือ {timeStr}
-                                                                                            </button>
-                                                                                        )
-                                                                                    } else {
-                                                                                        const extTimeStr = new Date(ext.expires_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
-                                                                                        return (
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                onClick={(e) => {
-                                                                                                    e.stopPropagation()
-                                                                                                    setTimeExtensionModal({
-                                                                                                        isOpen: true,
-                                                                                                        member: { id: userGroup.user_id, name: userGroup.user_name }
-                                                                                                    })
-                                                                                                }}
-                                                                                                title={`ตั้งเวลาปิดรับพิเศษไว้ถึง ${extTimeStr} น. (คลิกเพื่อแก้ไขเวลาหรือยกเลิก)`}
-                                                                                                style={{
-                                                                                                    padding: '1px 8px',
-                                                                                                    borderRadius: '12px',
-                                                                                                    background: '#047857',
-                                                                                                    color: '#fff',
-                                                                                                    border: '1px solid #10b981',
-                                                                                                    fontSize: '0.72rem',
-                                                                                                    fontWeight: '700',
-                                                                                                    display: 'inline-flex',
-                                                                                                    alignItems: 'center',
-                                                                                                    gap: '3px',
-                                                                                                    cursor: 'pointer',
-                                                                                                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
-                                                                                                }}
-                                                                                            >
-                                                                                                <FiClock size={11} /> ปิด {extTimeStr}
-                                                                                            </button>
-                                                                                        )
+                                                                        if (displayMode === 'summary') {
+                                                                            // Group by entry_id to show as entered
+                                                                            const byEntry = {}
+                                                                            filteredData.forEach(s => {
+                                                                                const entryId = s.entry_id || s.id
+                                                                                if (!byEntry[entryId]) {
+                                                                                    byEntry[entryId] = {
+                                                                                        id: entryId,
+                                                                                        numbers: s.display_numbers || s.numbers,
+                                                                                        bet_type: s.bet_type,
+                                                                                        display_bet_type: s.display_bet_type || BET_TYPES_BY_LOTTERY[round.lottery_type]?.[s.bet_type]?.label || BET_TYPES[s.bet_type] || s.bet_type,
+                                                                                        amount: 0,
+                                                                                        display_amount: s.display_amount,
+                                                                                        count: 0,
+                                                                                        ids: [],
+                                                                                        created_at: s.created_at
                                                                                     }
                                                                                 }
-                                                                                return (
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        onClick={(e) => {
-                                                                                            e.stopPropagation()
-                                                                                            setTimeExtensionModal({
-                                                                                                isOpen: true,
-                                                                                                member: { id: userGroup.user_id, name: userGroup.user_name }
-                                                                                            })
-                                                                                        }}
-                                                                                        title="ตั้งเวลาปิดรับ หรือยืดเวลาเฉพาะสมาชิกท่านนี้"
-                                                                                        style={{
-                                                                                            padding: '2px 5px',
-                                                                                            borderRadius: '8px',
-                                                                                            background: 'rgba(0, 0, 0, 0.15)',
-                                                                                            color: '#000',
-                                                                                            border: '1px dashed rgba(0, 0, 0, 0.35)',
-                                                                                            display: 'inline-flex',
-                                                                                            alignItems: 'center',
-                                                                                            justifyContent: 'center',
-                                                                                            cursor: 'pointer',
-                                                                                            flexShrink: 0
-                                                                                        }}
-                                                                                    >
-                                                                                        <FiClock size={13} />
-                                                                                    </button>
-                                                                                )
-                                                                            })()}
-                                                                        </div>
-                                                                        {(isOpen || canEditBillForUser(userGroup.user_id)) && (
-                                                                            <button 
-                                                                                className="btn btn-icon btn-sm"
-                                                                                onClick={(e) => {
-                                                                                    e.stopPropagation()
-                                                                                    const allItemIds = userGroup.bills.flatMap(bill => bill.items.map(item => item.id))
-                                                                                    confirmDialog({ title: 'ยืนยันการลบ', message: `ต้องการลบข้อมูลทั้งหมดของ ${userGroup.user_name} (${allItemIds.length}) หรือไม่?`, confirmText: 'ลบเลย' }).then((ok) => {
-                                                                                        if (ok) handleDeleteMultipleItems(allItemIds)
-                                                                                    })
-                                                                                }}
-                                                                                title={`ลบข้อมูลทั้งหมดของ ${userGroup.user_name}`}
-                                                                                style={{ padding: '0.2rem 0.35rem', background: 'rgba(0,0,0,0.2)', border: 'none', borderRadius: '4px' }}
-                                                                            >
-                                                                                <FiTrash2 size={14} style={{ color: '#000' }} />
-                                                                            </button>
-                                                                        )}
-                                                                    </div>
-                                                                    {/* Row 2: amount + commission + (leftover or winning total) */}
-                                                                    {(() => {
-                                                                        const userAmount = (inlineSelectedBetTypes.length === 0 && !isSearchActive) ? userGroup.total : filteredTotal
-                                                                        const userCom = (inlineSelectedBetTypes.length === 0 && !isSearchActive) ? userGroup.totalCommission : filteredCommission
-                                                                        const userLeftover = userAmount - userCom
-                                                                        const userProfit = userAmount - userCom - userTotalWinPayout
+                                                                                byEntry[entryId].amount += s.amount
+                                                                                byEntry[entryId].count += 1
+                                                                                byEntry[entryId].ids.push(s.id)
+                                                                            })
+                                                                            // Sort by created_at to maintain original order
+                                                                            filteredData = Object.values(byEntry).sort((a, b) =>
+                                                                                new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+                                                                            )
+                                                                        } else if (displayMode === 'grouped') {
+                                                                            // Group by normalized numbers + bet_type
+                                                                            const grouped = {}
+                                                                            filteredData.forEach(s => {
+                                                                                const normalizedNumbers = normalizeNumber(s.numbers, s.bet_type)
+                                                                                const key = `${normalizedNumbers}|${s.bet_type}`
+                                                                                if (!grouped[key]) {
+                                                                                    grouped[key] = { numbers: normalizedNumbers, originalNumbers: [s.numbers], bet_type: s.bet_type, amount: 0, count: 0, id: key, ids: [], created_at: s.created_at, min_payout_percent: null }
+                                                                                } else {
+                                                                                    if (!grouped[key].originalNumbers.includes(s.numbers)) grouped[key].originalNumbers.push(s.numbers)
+                                                                                }
+                                                                                grouped[key].amount += s.amount
+                                                                                grouped[key].count += 1
+                                                                                grouped[key].ids.push(s.id)
+                                                                                if (s.actual_payout_percent != null && s.actual_payout_percent < 100) {
+                                                                                    if (grouped[key].min_payout_percent == null || s.actual_payout_percent < grouped[key].min_payout_percent) {
+                                                                                        grouped[key].min_payout_percent = s.actual_payout_percent
+                                                                                    }
+                                                                                }
+                                                                            })
+                                                                            filteredData = Object.values(grouped)
+                                                                        }
+                                                                        // 'detailed' mode: keep filteredData as-is (individual submissions)
+
+                                                                        // Sort based on allViewSortBy and allViewSortOrder
+                                                                        filteredData = [...filteredData].sort((a, b) => {
+                                                                            if (allViewSortBy === 'time') {
+                                                                                const timeA = new Date(a.created_at).getTime()
+                                                                                const timeB = new Date(b.created_at).getTime()
+                                                                                return allViewSortOrder === 'desc' ? timeB - timeA : timeA - timeB
+                                                                            } else if (allViewSortBy === 'number') {
+                                                                                const numA = a.numbers || ''
+                                                                                const numB = b.numbers || ''
+                                                                                // Group by digit count first, then sort within groups
+                                                                                const digitDiff = numA.length - numB.length
+                                                                                if (digitDiff !== 0) {
+                                                                                    return allViewSortOrder === 'asc' ? digitDiff : -digitDiff
+                                                                                }
+                                                                                // Same digit count, sort by number value
+                                                                                const comparison = numA.localeCompare(numB, undefined, { numeric: true })
+                                                                                return allViewSortOrder === 'asc' ? comparison : -comparison
+                                                                            } else if (allViewSortBy === 'amount') {
+                                                                                const amtA = a.amount || 0
+                                                                                const amtB = b.amount || 0
+                                                                                return allViewSortOrder === 'desc' ? amtB - amtA : amtA - amtB
+                                                                            }
+                                                                            return 0
+                                                                        })
+
+                                                                        const isSetBasedLottery = ['lao', 'hanoi'].includes(round.lottery_type)
+                                                                        const setPrice = round?.set_prices?.['4_top'] || 120
+                                                                        const useGroupedIds = displayMode === 'summary' || displayMode === 'grouped'
+                                                                        const allIds = useGroupedIds ? filteredData.flatMap(g => g.ids) : filteredData.map(s => s.id)
+
+                                                                        // Check if any member in the filtered data hasn't changed password (for closed/announced rounds)
+                                                                        const hasEditableMember = !isOpen && filteredData.some(sub => canEditBillForUser(sub.user_id))
+                                                                        const canBulkEdit = isOpen || hasEditableMember
+
                                                                         return (
                                                                             <>
-                                                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: '1.3rem' }}>
-                                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                                                                        <span>{round.currency_symbol}{userAmount.toLocaleString()}</span>
-                                                                                        <span style={{ fontSize: '0.8rem', fontWeight: '400', opacity: 0.8 }}>
-                                                                                            คอม {round.currency_symbol}{Math.round(userCom).toLocaleString()}
-                                                                                        </span>
-                                                                                    </div>
-                                                                                    <span style={{ fontSize: '0.85rem', fontWeight: '600' }}>
-                                                                                        เหลือ {round.currency_symbol}{Math.round(userLeftover).toLocaleString()}
-                                                                                    </span>
-                                                                                </div>
-                                                                                {/* Row 3: payout & profit for winning users */}
-                                                                                {userHasWin && (
-                                                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: '1.3rem', marginTop: '0.15rem' }}>
-                                                                                        <span style={{ fontSize: '0.85rem', fontWeight: '600', color: '#842029' }}>
-                                                                                            จ่าย -{round.currency_symbol}{Math.round(userTotalWinPayout).toLocaleString()}
-                                                                                        </span>
-                                                                                        <span style={{ fontSize: '0.9rem', fontWeight: '700', color: userProfit >= 0 ? '#0f5132' : '#842029' }}>
-                                                                                            กำไร {userProfit >= 0 ? '+' : '-'}{round.currency_symbol}{Math.round(Math.abs(userProfit)).toLocaleString()}
-                                                                                        </span>
-                                                                                    </div>
-                                                                                )}
+                                                                                {filteredData.map(sub => {
+                                                                                    const isSet4Digit = sub.bet_type === '4_set' || sub.bet_type === '4_top'
+                                                                                    const setCount = isSetBasedLottery && isSet4Digit ? Math.ceil(sub.amount / setPrice) : 0
+                                                                                    const itemIds = useGroupedIds ? sub.ids : [sub.id]
+                                                                                    const isSelected = itemIds.some(id => selectedItems[id])
+
+                                                                                    // Display label based on mode
+                                                                                    let displayLabel = BET_TYPES_BY_LOTTERY[round.lottery_type]?.[sub.bet_type]?.label || BET_TYPES[sub.bet_type] || sub.bet_type
+                                                                                    if (displayMode === 'summary' && sub.display_bet_type) {
+                                                                                        displayLabel = sub.display_bet_type
+                                                                                    }
+
+                                                                                    const isCancelled = sub.is_deleted
+                                                                                    return (
+                                                                                        <tr key={sub.id} style={{ background: isSelected ? 'rgba(239, 68, 68, 0.1)' : (isCancelled ? 'rgba(239, 68, 68, 0.06)' : 'transparent'), opacity: isCancelled ? 0.65 : 1 }}>
+                                                                                            <td>
+                                                                                                <input
+                                                                                                    type="checkbox"
+                                                                                                    checked={itemIds.every(id => selectedItems[id])}
+                                                                                                    onChange={() => itemIds.forEach(id => toggleSelectItem(id))}
+                                                                                                    style={{ width: '16px', height: '16px' }}
+                                                                                                />
+                                                                                            </td>
+                                                                                            <td className="number-cell">
+                                                                                                <div className="number-value" style={{ textDecoration: isCancelled ? 'line-through' : 'none' }}>
+                                                                                                    {sub.numbers}
+                                                                                                    {isCancelled && <span style={{ color: '#ef4444', fontSize: '0.75rem', marginLeft: '0.3rem', fontWeight: 600 }}>[🚫 ยกเลิก]</span>}
+                                                                                                </div>
+                                                                                                {(displayMode === 'summary' || displayMode === 'grouped') && sub.count > 1 && (
+                                                                                                    <div className="count-sub-label">({sub.count})</div>
+                                                                                                )}
+                                                                                            </td>
+                                                                                            {displayMode !== 'summary' && (
+                                                                                                <td style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', textDecoration: isCancelled ? 'line-through' : 'none' }}>
+                                                                                                    {displayLabel}
+                                                                                                </td>
+                                                                                            )}
+                                                                                            <td style={{ textAlign: 'right', textDecoration: isCancelled ? 'line-through' : 'none' }}>
+                                                                                                {displayMode === 'summary' && sub.display_amount ? (
+                                                                                                    <>{round.currency_symbol}{sub.display_amount}</>
+                                                                                                ) : (
+                                                                                                    <>{round.currency_symbol}{sub.amount.toLocaleString()}</>
+                                                                                                )}
+                                                                                                {isSetBasedLottery && isSet4Digit && setCount > 0 && displayMode !== 'summary' && (
+                                                                                                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>({setCount} ชุด)</div>
+                                                                                                )}
+                                                                                            </td>
+                                                                                            {displayMode === 'detailed' && (() => {
+                                                                                                const effectivePct = resolveEffectivePayoutPercent(sub, inlineNumberLimits)
+                                                                                                return (
+                                                                                                    <td style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--color-danger)' }}>
+                                                                                                        {effectivePct < 100 ? `${effectivePct}%` : ''}
+                                                                                                    </td>
+                                                                                                )
+                                                                                            })()}
+                                                                                        </tr>
+                                                                                    )
+                                                                                })}
                                                                             </>
                                                                         )
                                                                     })()}
-                                                                </div>
-                                                                
-                                                                {/* Bills for this user - Collapsible cards */}
-                                                                {isUserExpanded && (
-                                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.5rem', background: 'rgba(255,255,255,0.02)', borderRadius: '0 0 8px 8px', border: '1px solid var(--color-border)', borderTop: 'none' }}>
-                                                                    {userGroup.bills.map((bill, billIdx) => {
-                                                                        const billKey = `${bill.user_id}|${bill.bill_id}`
+                                                                </tbody>
+                                                            </table>
+                                                        </div>
+                                                    )}
+
+                                                    {/* View Mode: แยกใบโพย */}
+                                                    {totalViewMode === 'bills' && (
+                                                        <div className="bills-view" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                                            {(() => {
+                                                                const bills = getSubmissionsByBills()
+                                                                // Filter by user, bet types, and search text
+                                                                const filteredBills = bills.filter(b => {
+                                                                    if (!isMemberMatched(b.user_name, inlineSelectedMembers, inlineMemberSelectMode)) return false
+                                                                    const isBillCancelled = b.items.length > 0 && b.items.every(item => item.is_deleted)
+                                                                    const hasMatchingNote = checkNoteMatch(b.bill_note)
+                                                                    const hasMatchingBillId = isSearchBillIdMatched(b.bill_id, activeSearchNumbers)
+
+                                                                    // Each bill must contain at least one item matching BOTH betType and search filter
+                                                                    const hasMatchingItem = b.items.some(item => {
+                                                                        if (!isBillCancelled && item.is_deleted) return false
+                                                                        const betTypeMatch = inlineSelectedBetTypes.length === 0 || isBetTypeMatched(item.bet_type, inlineSelectedBetTypes)
+                                                                        const searchMatch = !isSearchActive || isBillItemSearchMatched({
+                                                                            numbers: item.numbers,
+                                                                            hasBillNoteMatch: hasMatchingNote,
+                                                                            hasBillIdMatch: hasMatchingBillId,
+                                                                            searchTargets: activeSearchNumbers,
+                                                                            isComposite: inlineIsCompositeSearch,
+                                                                            searchMode: inlineSearchMode
+                                                                        })
+                                                                        return betTypeMatch && searchMatch
+                                                                    })
+
+                                                                    return hasMatchingItem
+                                                                })
+
+                                                                // Sort bills by time only
+                                                                const sortedBills = [...filteredBills].sort((a, b) => {
+                                                                    const timeA = new Date(a.created_at).getTime()
+                                                                    const timeB = new Date(b.created_at).getTime()
+                                                                    return billSortOrder === 'desc' ? timeB - timeA : timeA - timeB
+                                                                })
+
+                                                                // Group bills by user
+                                                                const billsByUser = {}
+                                                                sortedBills.forEach(bill => {
+                                                                    if (!billsByUser[bill.user_name]) {
+                                                                        billsByUser[bill.user_name] = { user_name: bill.user_name, user_id: bill.user_id, bills: [], total: 0, totalCommission: 0 }
+                                                                    }
+                                                                    billsByUser[bill.user_name].bills.push(bill)
+                                                                    billsByUser[bill.user_name].total += bill.activeTotal
+                                                                    billsByUser[bill.user_name].totalCommission += bill.items.filter(item => !item.is_deleted).reduce((sum, item) => sum + getCommission(item), 0)
+                                                                })
+
+                                                                if (Object.keys(billsByUser).length === 0) {
+                                                                    return <div className="empty-state" style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>ไม่มีข้อมูล</div>
+                                                                }
+
+                                                                return Object.values(billsByUser).map(userGroup => {
+                                                                    const userKey = userGroup.user_id || userGroup.user_name
+                                                                    const hasBillIdAutoExpand = !isExcludeMode && isSearchActive && userGroup.bills.some(b => isSearchBillIdMatched(b.bill_id, activeSearchNumbers))
+                                                                    const isUserExpanded = expandedUserGroups.includes(userKey) || hasBillIdAutoExpand
+                                                                    // Check if this user has any winning items and calculate total win payout
+                                                                    let userTotalWinPayout = 0
+                                                                    if (round.is_result_announced && round.winning_numbers) {
+                                                                        userGroup.bills.forEach(bill => bill.items.forEach(sub => {
+                                                                            const wi = getWinInfo(sub)
+                                                                            if (wi) userTotalWinPayout += wi.payout
+                                                                        }))
+                                                                    }
+                                                                    const userHasWin = userTotalWinPayout > 0
+                                                                    // Calculate total items, bills count, total amount and commission based on billDisplayMode and filter
+                                                                    let filteredBillsCount = 0
+                                                                    let filteredTotal = 0
+                                                                    let filteredCommission = 0
+                                                                    const totalItems = userGroup.bills.reduce((sum, bill) => {
+                                                                        const isBillCancelled = bill.items.length > 0 && bill.items.every(i => i.is_deleted)
+                                                                        // Filter items by bet type if selected
+                                                                        let filteredItems = bill.items
+                                                                        if (!isBillCancelled) {
+                                                                            filteredItems = filteredItems.filter(item => !item.is_deleted)
+                                                                        }
+                                                                        if (inlineSelectedBetTypes.length > 0) {
+                                                                            filteredItems = filteredItems.filter(item => isBetTypeMatched(item.bet_type, inlineSelectedBetTypes))
+                                                                        }
                                                                         const hasBillNoteMatch = checkNoteMatch(bill.bill_note)
                                                                         const hasBillIdMatch = isSearchBillIdMatched(bill.bill_id, activeSearchNumbers)
-                                                                        const isExpanded = expandedBills.includes(billKey) || (!isExcludeMode && isSearchActive && hasBillIdMatch)
-                                                                        const billDate = new Date(bill.created_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })
-                                                                        const billTime = new Date(bill.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
-                                                                        const isBillAllCancelled = bill.items.length > 0 && bill.items.every(item => item.is_deleted)
-                                                                        const isFilterActive = inlineSelectedBetTypes.length > 0 || isSearchActive
-                                                                        const matchingCount = bill.items.filter(item => {
-                                                                            if (!isBillAllCancelled && item.is_deleted) return false
-                                                                            const btMatch = inlineSelectedBetTypes.length === 0 || isBetTypeMatched(item.bet_type, inlineSelectedBetTypes)
-                                                                            const sMatch = !isSearchActive || isBillItemSearchMatched({
+                                                                        if (isSearchActive) {
+                                                                            filteredItems = filteredItems.filter(item => isBillItemSearchMatched({
                                                                                 numbers: item.numbers,
                                                                                 hasBillNoteMatch,
                                                                                 hasBillIdMatch,
                                                                                 searchTargets: activeSearchNumbers,
                                                                                 isComposite: inlineIsCompositeSearch,
                                                                                 searchMode: inlineSearchMode
-                                                                            })
-                                                                            return btMatch && sMatch
-                                                                        }).length
-                                                                        if (isFilterActive && matchingCount === 0) return null
-                                                                        // Check if this bill has any winning items and calculate total win payout
-                                                                        let billTotalWinPayout = 0
-                                                                        if (round.is_result_announced && round.winning_numbers) {
-                                                                            bill.items.forEach(sub => {
-                                                                                const wi = getWinInfo(sub)
-                                                                                if (wi) billTotalWinPayout += wi.payout
-                                                                            })
+                                                                            }))
                                                                         }
-                                                                        const billHasWin = billTotalWinPayout > 0 && !isBillAllCancelled
-                                                                        
-                                                                        return (
-                                                                            <div key={bill.bill_id} className={`bill-card-new ${isExpanded ? 'expanded' : ''} ${isBillAllCancelled ? 'is-cancelled' : ''}`} style={{ 
-                                                                                border: isBillAllCancelled ? '1.5px dashed #ef4444' : (billHasWin ? '2px solid var(--color-success)' : '1px solid var(--color-border)'),
-                                                                                borderRadius: '8px',
-                                                                                background: isBillAllCancelled ? 'rgba(239, 68, 68, 0.05)' : 'var(--color-surface)',
-                                                                                overflow: 'hidden'
-                                                                            }}>
-                                                                                {/* Bill header - clickable to expand/collapse */}
-                                                                                <div 
-                                                                                    onClick={() => toggleBillExpand(billKey)}
-                                                                                    style={{ 
-                                                                                        padding: '0.6rem 0.75rem',
-                                                                                        background: isBillAllCancelled
-                                                                                            ? 'rgba(239, 68, 68, 0.12)'
-                                                                                            : (billHasWin 
-                                                                                                ? (isExpanded ? 'rgba(0, 210, 106, 0.2)' : 'rgba(0, 210, 106, 0.12)') 
-                                                                                                : (isExpanded ? 'rgba(255,193,7,0.15)' : 'rgba(255,193,7,0.08)')),
-                                                                                        cursor: 'pointer',
-                                                                                        transition: 'background 0.2s ease'
-                                                                                    }}
-                                                                                >
-                                                                                    {/* Line 1: [note] date time (N items) ฿✓ + edit/delete buttons */}
-                                                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
-                                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}>
-                                                                                            <span style={{ color: isBillAllCancelled ? '#ef4444' : (billHasWin ? 'var(--color-success)' : 'var(--color-text-muted)'), transition: 'transform 0.2s', transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)', flexShrink: 0 }}>
-                                                                                                <FiChevronRight size={14} />
-                                                                                            </span>
-                                                                                            {bill.bill_id && (() => {
-                                                                                                const billCode = getDisplayBillCode(bill.bill_id)
-                                                                                                return billCode ? (
-                                                                                                    <span
-                                                                                                        title={`เลขที่ใบโพย: ${bill.bill_id} (คลิกเพื่อคัดลอกรหัส)`}
-                                                                                                        onClick={(e) => {
-                                                                                                            e.stopPropagation()
-                                                                                                            navigator.clipboard?.writeText(billCode)
-                                                                                                            toast.success(`คัดลอกเลขใบโพย ${billCode} แล้ว`)
-                                                                                                        }}
-                                                                                                        style={{
-                                                                                                            fontFamily: "'Monaco', 'Menlo', monospace",
-                                                                                                            fontSize: '0.72rem',
-                                                                                                            fontWeight: '700',
-                                                                                                            padding: '1px 6px',
-                                                                                                            borderRadius: '4px',
-                                                                                                            background: hasBillIdMatch ? 'rgba(245, 158, 11, 0.28)' : 'rgba(245, 158, 11, 0.14)',
-                                                                                                            color: '#f59e0b',
-                                                                                                            border: hasBillIdMatch ? '1px solid rgba(245, 158, 11, 0.7)' : '1px solid rgba(245, 158, 11, 0.3)',
-                                                                                                            flexShrink: 0,
-                                                                                                            textDecoration: isBillAllCancelled ? 'line-through' : 'none'
-                                                                                                        }}
-                                                                                                    >
-                                                                                                        #{billCode}
-                                                                                                    </span>
-                                                                                                ) : null
-                                                                                            })()}
-                                                                                            {bill.bill_note && (
-                                                                                                <span style={{ fontWeight: '600', color: 'var(--color-text)', textDecoration: isBillAllCancelled ? 'line-through' : 'none' }}>{bill.bill_note}</span>
-                                                                                            )}
-                                                                                            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textDecoration: isBillAllCancelled ? 'line-through' : 'none' }}>
-                                                                                                {billDate} {billTime}
-                                                                                            </span>
-                                                                                            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>
-                                                                                                ({(() => {
-                                                                                                     let filteredItems = bill.items
-                                                                                                     if (!isBillAllCancelled) {
-                                                                                                         filteredItems = filteredItems.filter(item => !item.is_deleted)
-                                                                                                     }
-                                                                                                     if (inlineSelectedBetTypes.length > 0) {
-                                                                                                         filteredItems = filteredItems.filter(item => isBetTypeMatched(item.bet_type, inlineSelectedBetTypes))
-                                                                                                     }
-                                                                                                     if (isSearchActive) {
-                                                                                                         filteredItems = filteredItems.filter(item => isBillItemSearchMatched({
-                                                                                                             numbers: item.numbers,
-                                                                                                             hasBillNoteMatch,
-                                                                                                             hasBillIdMatch,
-                                                                                                             searchTargets: activeSearchNumbers,
-                                                                                                             isComposite: inlineIsCompositeSearch,
-                                                                                                             searchMode: inlineSearchMode
-                                                                                                         }))
-                                                                                                     }
-                                                                                                     if (billDisplayMode === 'summary') {
-                                                                                                         const byEntry = {}
-                                                                                                         filteredItems.forEach(item => {
-                                                                                                             const entryId = item.entry_id || item.id
-                                                                                                             if (!byEntry[entryId]) byEntry[entryId] = true
-                                                                                                         })
-                                                                                                         return Object.keys(byEntry).length
-                                                                                                     }
-                                                                                                     return filteredItems.length
-                                                                                                 })()})
-                                                                                            </span>
-                                                                                            {bill.is_paid && <span title="ชำระเงินแล้ว" style={{ color: 'var(--color-success)', fontSize: '0.85rem', fontWeight: '700' }}>฿✓</span>}
-                                                                                        </div>
-                                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                                                                                            {!isAuditLocked && (isOpen || canEditBillForUser(bill.user_id) || isBillAllCancelled) && (
-                                                                                                <>
-                                                                                                    {!isBillAllCancelled && (
-                                                                                                        <button 
-                                                                                                            className="btn btn-icon btn-sm"
+                                                                        // Only count bill if it has filtered items
+                                                                        if (filteredItems.length > 0) {
+                                                                            filteredBillsCount++
+                                                                            filteredTotal += filteredItems.reduce((s, item) => s + item.amount, 0)
+                                                                            filteredCommission += filteredItems.reduce((s, item) => s + getCommission(item), 0)
+                                                                        }
+                                                                        if (billDisplayMode === 'summary') {
+                                                                            const byEntry = {}
+                                                                            filteredItems.forEach(item => {
+                                                                                const entryId = item.entry_id || item.id
+                                                                                if (!byEntry[entryId]) byEntry[entryId] = true
+                                                                            })
+                                                                            return sum + Object.keys(byEntry).length
+                                                                        }
+                                                                        return sum + filteredItems.length
+                                                                    }, 0)
+
+                                                                    if ((inlineSelectedBetTypes.length > 0 || isSearchActive) && filteredBillsCount === 0) {
+                                                                        return null
+                                                                    }
+
+                                                                    return (
+                                                                        <div key={userKey} style={{ marginBottom: '0.5rem' }}>
+                                                                            {/* User header - clickable to expand/collapse */}
+                                                                            <div
+                                                                                onClick={() => toggleUserGroupExpand(userKey)}
+                                                                                style={{
+                                                                                    padding: '0.5rem 0.6rem',
+                                                                                    background: userHasWin ? '#a8c090' : 'var(--color-primary)',
+                                                                                    color: '#000',
+                                                                                    borderRadius: isUserExpanded ? '8px 8px 0 0' : '8px',
+                                                                                    fontWeight: '600',
+                                                                                    cursor: 'pointer',
+                                                                                    transition: 'all 0.2s ease'
+                                                                                }}
+                                                                            >
+                                                                                {/* Row 1: name + N ใบโพย (M) + delete button */}
+                                                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.15rem' }}>
+                                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                                                        <span style={{ transition: 'transform 0.2s', transform: isUserExpanded ? 'rotate(90deg)' : 'rotate(0deg)', flexShrink: 0 }}>
+                                                                                            <FiChevronRight size={14} />
+                                                                                        </span>
+                                                                                        <span style={{ fontSize: '0.9rem' }}>👤 {userGroup.user_name}</span>
+                                                                                        <span style={{ fontSize: '0.8rem', fontWeight: '400', opacity: 0.8 }}>
+                                                                                            {filteredBillsCount} ใบโพย ({totalItems})
+                                                                                        </span>
+                                                                                        {!isAnnounced && (() => {
+                                                                                            const ext = round.temp_open_members?.[userGroup.user_id] || (
+                                                                                                round.temp_open_member_id === userGroup.user_id && round.temp_open_expires_at
+                                                                                                    ? { expires_at: round.temp_open_expires_at }
+                                                                                                    : null
+                                                                                            )
+                                                                                            const isExtActive = ext?.expires_at && new Date(ext.expires_at) > new Date()
+                                                                                            const isRoundPastClose = round?.close_time && new Date() > new Date(round.close_time)
+
+                                                                                            if (isExtActive) {
+                                                                                                if (isRoundPastClose) {
+                                                                                                    const diffSecs = Math.max(0, Math.floor((new Date(ext.expires_at).getTime() - Date.now()) / 1000))
+                                                                                                    const m = Math.floor(diffSecs / 60)
+                                                                                                    const s = diffSecs % 60
+                                                                                                    const timeStr = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+                                                                                                    return (
+                                                                                                        <button
+                                                                                                            type="button"
                                                                                                             onClick={(e) => {
                                                                                                                 e.stopPropagation()
-                                                                                                                handleEditBill(bill.bill_id, bill.items, bill.user_id)
+                                                                                                                setTimeExtensionModal({
+                                                                                                                    isOpen: true,
+                                                                                                                    member: { id: userGroup.user_id, name: userGroup.user_name }
+                                                                                                                })
                                                                                                             }}
-                                                                                                            title="แก้ไขใบโพย"
-                                                                                                            style={{ padding: '0.25rem 0.4rem', color: 'var(--color-primary)' }}
+                                                                                                            title={`กำลังเปิดรับชั่วคราวถึง ${new Date(ext.expires_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น. (คลิกเพื่อแก้ไขเวลาหรือยกเลิก)`}
+                                                                                                            style={{
+                                                                                                                padding: '1px 8px',
+                                                                                                                borderRadius: '12px',
+                                                                                                                background: '#047857',
+                                                                                                                color: '#fff',
+                                                                                                                border: '1px solid #10b981',
+                                                                                                                fontSize: '0.72rem',
+                                                                                                                fontWeight: '700',
+                                                                                                                display: 'inline-flex',
+                                                                                                                alignItems: 'center',
+                                                                                                                gap: '3px',
+                                                                                                                cursor: 'pointer',
+                                                                                                                boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
+                                                                                                            }}
                                                                                                         >
-                                                                                                            <FiEdit2 size={14} />
+                                                                                                            <FiClock size={11} /> เหลือ {timeStr}
                                                                                                         </button>
-                                                                                                    )}
-                                                                                                    <button 
-                                                                                                        className="btn btn-icon btn-sm btn-danger"
-                                                                                                        onClick={(e) => {
-                                                                                                            e.stopPropagation()
-                                                                                                            handleDeleteBill(bill.items, bill)
-                                                                                                        }}
-                                                                                                        title={isBillAllCancelled ? "ลบใบโพยออกจากฐานข้อมูล" : "ลบหรือยกเลิกใบโพย"}
-                                                                                                        style={{ padding: '0.25rem 0.4rem' }}
-                                                                                                    >
-                                                                                                        <FiTrash2 size={14} />
-                                                                                                    </button>
-                                                                                                </>
-                                                                                            )}
-                                                                                        </div>
-                                                                                    </div>
-                                                                                    {/* Line 2: amount, commission + winning total */}
-                                                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: '1.4rem' }}>
-                                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                                                                                            <span style={{ fontWeight: '600', fontSize: '0.95rem', textDecoration: isBillAllCancelled ? 'line-through' : 'none', color: isBillAllCancelled ? '#ef4444' : 'inherit' }}>
-                                                                                                {round.currency_symbol}{(() => {
-                                                                                                    if (!isFilterActive) return (isBillAllCancelled ? bill.originalTotal : bill.activeTotal).toLocaleString()
-                                                                                                    return bill.items.filter(item => (isBillAllCancelled || !item.is_deleted) && isBetTypeMatched(item.bet_type, inlineSelectedBetTypes) && (!isSearchActive || isBillItemSearchMatched({
-                                                                                                        numbers: item.numbers,
-                                                                                                        hasBillNoteMatch,
-                                                                                                        hasBillIdMatch,
-                                                                                                        searchTargets: activeSearchNumbers,
-                                                                                                        isComposite: inlineIsCompositeSearch,
-                                                                                                        searchMode: inlineSearchMode
-                                                                                                    }))).reduce((sum, item) => sum + item.amount, 0).toLocaleString()
-                                                                                                })()}
-                                                                                            </span>
-                                                                                            <span style={{ fontSize: '0.8rem', color: isBillAllCancelled ? '#ef4444' : 'var(--color-warning)', textDecoration: isBillAllCancelled ? 'line-through' : 'none' }}>
-                                                                                                คอม {round.currency_symbol}{(() => {
-                                                                                                    if (!isFilterActive) return Math.round(bill.items.filter(item => isBillAllCancelled || !item.is_deleted).reduce((sum, item) => sum + getCommission(item), 0)).toLocaleString()
-                                                                                                    return Math.round(bill.items.filter(item => (isBillAllCancelled || !item.is_deleted) && isBetTypeMatched(item.bet_type, inlineSelectedBetTypes) && (!isSearchActive || isBillItemSearchMatched({
-                                                                                                        numbers: item.numbers,
-                                                                                                        hasBillNoteMatch,
-                                                                                                        hasBillIdMatch,
-                                                                                                        searchTargets: activeSearchNumbers,
-                                                                                                        isComposite: inlineIsCompositeSearch,
-                                                                                                        searchMode: inlineSearchMode
-                                                                                                    }))).reduce((sum, item) => sum + getCommission(item), 0)).toLocaleString()
-                                                                                                })()}
-                                                                                            </span>
-                                                                                        </div>
-                                                                                        {billHasWin && (
-                                                                                            <span style={{ fontWeight: '700', color: 'var(--color-success)', fontSize: '0.9rem' }}>
-                                                                                                ถูก {round.currency_symbol}{billTotalWinPayout.toLocaleString()}
-                                                                                            </span>
-                                                                                        )}
-                                                                                    </div>
-                                                                                </div>
-                                                                                
-                                                                                {/* Bill items - Collapsible */}
-                                                                                {isExpanded && (
-                                                                                    <div style={{ borderTop: '1px solid var(--color-border)' }}>
-                                                                                        {/* Table Header */}
-                                                                                        <div style={{ 
-                                                                                            display: 'flex', 
-                                                                                            justifyContent: 'space-between', 
-                                                                                            alignItems: 'center',
-                                                                                            padding: '0.4rem 0.75rem',
-                                                                                            background: 'var(--color-surface-light)',
-                                                                                            borderBottom: '1px solid var(--color-border)',
-                                                                                            fontSize: '0.75rem',
-                                                                                            color: 'var(--color-text-muted)',
-                                                                                            fontWeight: '600'
-                                                                                        }}>
-                                                                                            <div style={{ display: 'flex', gap: '1rem' }}>
-                                                                                                <span style={{ minWidth: '60px' }}>เลข</span>
-                                                                                                {billDisplayMode !== 'summary' && <span>ประเภท</span>}
-                                                                                            </div>
-                                                                                            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                                                                                                <span>จำนวน</span>
-                                                                                                {billDisplayMode === 'detailed' && <span style={{ width: '45px', textAlign: 'right' }}>จ่าย</span>}
-                                                                                            </div>
-                                                                                        </div>
-                                                                                        {(() => {
-                                                                                            // Sort items by created_at first to ensure correct order
-                                                                                            let displayItems = [...bill.items]
-                                                                                                .filter(item => isBillAllCancelled || !item.is_deleted)
-                                                                                                .sort((a, b) => 
-                                                                                                    new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-                                                                                                )
-                                                                                            // Filter items by bet type if selected
-                                                                                            if (inlineSelectedBetTypes.length > 0) {
-                                                                                                displayItems = displayItems.filter(item => isBetTypeMatched(item.bet_type, inlineSelectedBetTypes))
-                                                                                            }
-                                                                                            if (isSearchActive) {
-                                                                                                displayItems = displayItems.filter(item => isBillItemSearchMatched({
-                                                                                                    numbers: item.numbers,
-                                                                                                    hasBillNoteMatch,
-                                                                                                    hasBillIdMatch,
-                                                                                                    searchTargets: activeSearchNumbers,
-                                                                                                    isComposite: inlineIsCompositeSearch,
-                                                                                                    searchMode: inlineSearchMode
-                                                                                                }))
-                                                                                            }
-                                                                                            // Group items by entry_id for summary mode
-                                                                                            if (billDisplayMode === 'summary') {
-                                                                                                const byEntry = {}
-                                                                                                displayItems.forEach(item => {
-                                                                                                    const entryId = item.entry_id || item.id
-                                                                                                    if (!byEntry[entryId]) {
-                                                                                                        byEntry[entryId] = {
-                                                                                                            id: entryId,
-                                                                                                            numbers: (() => {
-                                                                                                                if (item.bet_type === '4_set') {
-                                                                                                                    const setPrice = round?.set_prices?.['4_set'] || round?.set_prices?.['4_top'] || 120
-                                                                                                                    const sets = Math.round((item.amount || 0) / setPrice)
-                                                                                                                    if (sets > 0) return `${item.numbers}=${sets} 4ตัวชุด`
-                                                                                                                }
-                                                                                                                return item.display_numbers || item.numbers
-                                                                                                            })(),
-                                                                                                            bet_type: item.bet_type,
-                                                                                                            display_bet_type: item.display_bet_type || BET_TYPES_BY_LOTTERY[round.lottery_type]?.[item.bet_type]?.label || BET_TYPES[item.bet_type] || item.bet_type,
-                                                                                                            amount: 0,
-                                                                                                            display_amount: item.display_amount,
-                                                                                                            count: 0,
-                                                                                                            ids: [],
-                                                                                                            created_at: item.created_at
-                                                                                                        }
-                                                                                                    }
-                                                                                                    byEntry[entryId].amount += item.amount
-                                                                                                    byEntry[entryId].count += 1
-                                                                                                    byEntry[entryId].ids.push(item.id)
-                                                                                                })
-                                                                                                // Sort by created_at to maintain original order
-                                                                                                displayItems = Object.values(byEntry).sort((a, b) => 
-                                                                                                    new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-                                                                                                )
-                                                                                            }
-                                                                                            
-                                                                                            // Sort items based on itemSortMode
-                                                                                            const sortedItems = (() => {
-                                                                                                if (itemSortMode === 'original') {
-                                                                                                    // Sort by created_at ascending (oldest first)
-                                                                                                    return [...displayItems].sort((a, b) => 
-                                                                                                        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-                                                                                                    )
-                                                                                                } else if (itemSortMode === 'original_rev') {
-                                                                                                    // Sort by created_at descending (newest first)
-                                                                                                    return [...displayItems].sort((a, b) => 
-                                                                                                        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
                                                                                                     )
                                                                                                 } else {
-                                                                                                    // asc or desc - sort by number
-                                                                                                    return [...displayItems].sort((a, b) => {
-                                                                                                        const numA = a.numbers || ''
-                                                                                                        const numB = b.numbers || ''
-                                                                                                        const comparison = numA.localeCompare(numB, undefined, { numeric: true })
-                                                                                                        return itemSortMode === 'asc' ? comparison : -comparison
-                                                                                                    })
+                                                                                                    const extTimeStr = new Date(ext.expires_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+                                                                                                    return (
+                                                                                                        <button
+                                                                                                            type="button"
+                                                                                                            onClick={(e) => {
+                                                                                                                e.stopPropagation()
+                                                                                                                setTimeExtensionModal({
+                                                                                                                    isOpen: true,
+                                                                                                                    member: { id: userGroup.user_id, name: userGroup.user_name }
+                                                                                                                })
+                                                                                                            }}
+                                                                                                            title={`ตั้งเวลาปิดรับพิเศษไว้ถึง ${extTimeStr} น. (คลิกเพื่อแก้ไขเวลาหรือยกเลิก)`}
+                                                                                                            style={{
+                                                                                                                padding: '1px 8px',
+                                                                                                                borderRadius: '12px',
+                                                                                                                background: '#047857',
+                                                                                                                color: '#fff',
+                                                                                                                border: '1px solid #10b981',
+                                                                                                                fontSize: '0.72rem',
+                                                                                                                fontWeight: '700',
+                                                                                                                display: 'inline-flex',
+                                                                                                                alignItems: 'center',
+                                                                                                                gap: '3px',
+                                                                                                                cursor: 'pointer',
+                                                                                                                boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
+                                                                                                            }}
+                                                                                                        >
+                                                                                                            <FiClock size={11} /> ปิด {extTimeStr}
+                                                                                                        </button>
+                                                                                                    )
                                                                                                 }
-                                                                                            })()
-                                                                                            
-                                                                                            return sortedItems.map((item, itemIdx) => {
-                                                                                                // Check if this item is a winner
-                                                                                                const winInfo = (() => {
-                                                                                                    if (!round.is_result_announced || !round.winning_numbers) return null
-                                                                                                    if (billDisplayMode === 'summary' && item.ids) {
-                                                                                                        // Summary mode: check original sub-items
-                                                                                                        const origItems = bill.items.filter(s => item.ids.includes(s.id))
-                                                                                                        let totalPayout = 0
-                                                                                                        let totalWinAmount = 0
-                                                                                                        for (const sub of origItems) {
-                                                                                                            const wi = getWinInfo(sub)
-                                                                                                            if (wi) { totalWinAmount += wi.amount; totalPayout += wi.payout }
-                                                                                                        }
-                                                                                                        return totalPayout > 0 ? { amount: totalWinAmount, payout: totalPayout } : null
-                                                                                                    }
-                                                                                                    return getWinInfo(item)
-                                                                                                })()
-                                                                                                return (
-                                                                                                <div key={item.id} style={{ 
-                                                                                                    borderBottom: itemIdx < sortedItems.length - 1 ? '1px dashed var(--color-border)' : 'none',
-                                                                                                    background: winInfo ? 'rgba(0, 210, 106, 0.08)' : 'var(--color-surface)'
-                                                                                                }}>
-                                                                                                    <div style={{ 
-                                                                                                        display: 'flex', 
-                                                                                                        justifyContent: 'space-between', 
+                                                                                            }
+                                                                                            return (
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={(e) => {
+                                                                                                        e.stopPropagation()
+                                                                                                        setTimeExtensionModal({
+                                                                                                            isOpen: true,
+                                                                                                            member: { id: userGroup.user_id, name: userGroup.user_name }
+                                                                                                        })
+                                                                                                    }}
+                                                                                                    title="ตั้งเวลาปิดรับ หรือยืดเวลาเฉพาะสมาชิกท่านนี้"
+                                                                                                    style={{
+                                                                                                        padding: '2px 5px',
+                                                                                                        borderRadius: '8px',
+                                                                                                        background: 'rgba(0, 0, 0, 0.15)',
+                                                                                                        color: '#000',
+                                                                                                        border: '1px dashed rgba(0, 0, 0, 0.35)',
+                                                                                                        display: 'inline-flex',
                                                                                                         alignItems: 'center',
-                                                                                                        padding: '0.5rem 0.75rem'
-                                                                                                    }}>
-                                                                                                        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                                                                                                            <span style={{ fontWeight: '600', fontSize: '0.95rem', minWidth: '60px', fontFamily: "'Monaco', 'Menlo', monospace", color: winInfo ? 'var(--color-success)' : 'var(--color-primary)', letterSpacing: '0.1em' }}>
-                                                                                                                {item.numbers}
-                                                                                                            </span>
-                                                                                                            {billDisplayMode !== 'summary' && (
-                                                                                                                <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                                                                                                                    {BET_TYPES_BY_LOTTERY[round.lottery_type]?.[item.bet_type]?.label || BET_TYPES[item.bet_type] || item.bet_type}
-                                                                                                                </span>
-                                                                                                            )}
-                                                                                                            {billDisplayMode === 'summary' && item.count > 1 && (
-                                                                                                                <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
-                                                                                                                    ({item.count})
-                                                                                                                </span>
-                                                                                                            )}
-                                                                                                        </div>
-                                                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                                                                                            <span style={{ fontWeight: '500' }}>
-                                                                                                                {round.currency_symbol}{item.amount.toLocaleString()}
-                                                                                                            </span>
-                                                                                                            {billDisplayMode === 'detailed' && (() => {
-                                                                                                                const effectivePct = resolveEffectivePayoutPercent(item, inlineNumberLimits)
-                                                                                                                return (
-                                                                                                                    <span style={{ width: '45px', textAlign: 'right', fontSize: '0.75rem', color: 'var(--color-danger)', flexShrink: 0 }}>
-                                                                                                                        {effectivePct < 100 ? `${effectivePct}%` : ''}
-                                                                                                                    </span>
-                                                                                                                )
-                                                                                                            })()}
-                                                                                                        </div>
-                                                                                                    </div>
-                                                                                                    {winInfo && (
-                                                                                                        <div style={{ 
-                                                                                                            padding: '0.15rem 0.75rem 0.4rem',
-                                                                                                            fontSize: '0.8rem',
-                                                                                                            fontWeight: '600',
-                                                                                                            color: 'var(--color-success)'
-                                                                                                        }}>
-                                                                                                            {item.bet_type === '4_set' ? (
-                                                                                                                <>ถูก {Math.max(1, Math.floor(winInfo.amount / (round?.set_prices?.['4_top'] || 120)))} ชุด → {round.currency_symbol}{winInfo.payout.toLocaleString()}</>
-                                                                                                            ) : (
-                                                                                                                <>ถูก {round.currency_symbol}{winInfo.amount.toLocaleString()} → {round.currency_symbol}{winInfo.payout.toLocaleString()}</>
-                                                                                                            )}
-                                                                                                        </div>
-                                                                                                    )}
-                                                                                                </div>
-                                                                                            )})
+                                                                                                        justifyContent: 'center',
+                                                                                                        cursor: 'pointer',
+                                                                                                        flexShrink: 0
+                                                                                                    }}
+                                                                                                >
+                                                                                                    <FiClock size={13} />
+                                                                                                </button>
+                                                                                            )
                                                                                         })()}
                                                                                     </div>
-                                                                                )}
+                                                                                    {(isOpen || canEditBillForUser(userGroup.user_id)) && (
+                                                                                        <button
+                                                                                            className="btn btn-icon btn-sm"
+                                                                                            onClick={(e) => {
+                                                                                                e.stopPropagation()
+                                                                                                const allItemIds = userGroup.bills.flatMap(bill => bill.items.map(item => item.id))
+                                                                                                confirmDialog({ title: 'ยืนยันการลบ', message: `ต้องการลบข้อมูลทั้งหมดของ ${userGroup.user_name} (${allItemIds.length}) หรือไม่?`, confirmText: 'ลบเลย' }).then((ok) => {
+                                                                                                    if (ok) handleDeleteMultipleItems(allItemIds)
+                                                                                                })
+                                                                                            }}
+                                                                                            title={`ลบข้อมูลทั้งหมดของ ${userGroup.user_name}`}
+                                                                                            style={{ padding: '0.2rem 0.35rem', background: 'rgba(0,0,0,0.2)', border: 'none', borderRadius: '4px' }}
+                                                                                        >
+                                                                                            <FiTrash2 size={14} style={{ color: '#000' }} />
+                                                                                        </button>
+                                                                                    )}
+                                                                                </div>
+                                                                                {/* Row 2: amount + commission + (leftover or winning total) */}
+                                                                                {(() => {
+                                                                                    const userAmount = (inlineSelectedBetTypes.length === 0 && !isSearchActive) ? userGroup.total : filteredTotal
+                                                                                    const userCom = (inlineSelectedBetTypes.length === 0 && !isSearchActive) ? userGroup.totalCommission : filteredCommission
+                                                                                    const userLeftover = userAmount - userCom
+                                                                                    const userProfit = userAmount - userCom - userTotalWinPayout
+                                                                                    return (
+                                                                                        <>
+                                                                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: '1.3rem' }}>
+                                                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                                                                                    <span>{round.currency_symbol}{userAmount.toLocaleString()}</span>
+                                                                                                    <span style={{ fontSize: '0.8rem', fontWeight: '400', opacity: 0.8 }}>
+                                                                                                        คอม {round.currency_symbol}{Math.round(userCom).toLocaleString()}
+                                                                                                    </span>
+                                                                                                </div>
+                                                                                                <span style={{ fontSize: '0.85rem', fontWeight: '600' }}>
+                                                                                                    เหลือ {round.currency_symbol}{Math.round(userLeftover).toLocaleString()}
+                                                                                                </span>
+                                                                                            </div>
+                                                                                            {/* Row 3: payout & profit for winning users */}
+                                                                                            {userHasWin && (
+                                                                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: '1.3rem', marginTop: '0.15rem' }}>
+                                                                                                    <span style={{ fontSize: '0.85rem', fontWeight: '600', color: '#842029' }}>
+                                                                                                        จ่าย -{round.currency_symbol}{Math.round(userTotalWinPayout).toLocaleString()}
+                                                                                                    </span>
+                                                                                                    <span style={{ fontSize: '0.9rem', fontWeight: '700', color: userProfit >= 0 ? '#0f5132' : '#842029' }}>
+                                                                                                        กำไร {userProfit >= 0 ? '+' : '-'}{round.currency_symbol}{Math.round(Math.abs(userProfit)).toLocaleString()}
+                                                                                                    </span>
+                                                                                                </div>
+                                                                                            )}
+                                                                                        </>
+                                                                                    )
+                                                                                })()}
                                                                             </div>
-                                                                        )
-                                                                    })}
-                                                                </div>
-                                                                )}
-                                                            </div>
-                                                        )
-                                                        })
-                                                    })()}
-                                                </div>
-                                            )}
-                                            </>
+
+                                                                            {/* Bills for this user - Collapsible cards */}
+                                                                            {isUserExpanded && (
+                                                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.5rem', background: 'rgba(255,255,255,0.02)', borderRadius: '0 0 8px 8px', border: '1px solid var(--color-border)', borderTop: 'none' }}>
+                                                                                    {userGroup.bills.map((bill, billIdx) => {
+                                                                                        const billKey = `${bill.user_id}|${bill.bill_id}`
+                                                                                        const hasBillNoteMatch = checkNoteMatch(bill.bill_note)
+                                                                                        const hasBillIdMatch = isSearchBillIdMatched(bill.bill_id, activeSearchNumbers)
+                                                                                        const isExpanded = expandedBills.includes(billKey) || (!isExcludeMode && isSearchActive && hasBillIdMatch)
+                                                                                        const billDate = new Date(bill.created_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })
+                                                                                        const billTime = new Date(bill.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+                                                                                        const isBillAllCancelled = bill.items.length > 0 && bill.items.every(item => item.is_deleted)
+                                                                                        const isFilterActive = inlineSelectedBetTypes.length > 0 || isSearchActive
+                                                                                        const matchingCount = bill.items.filter(item => {
+                                                                                            if (!isBillAllCancelled && item.is_deleted) return false
+                                                                                            const btMatch = inlineSelectedBetTypes.length === 0 || isBetTypeMatched(item.bet_type, inlineSelectedBetTypes)
+                                                                                            const sMatch = !isSearchActive || isBillItemSearchMatched({
+                                                                                                numbers: item.numbers,
+                                                                                                hasBillNoteMatch,
+                                                                                                hasBillIdMatch,
+                                                                                                searchTargets: activeSearchNumbers,
+                                                                                                isComposite: inlineIsCompositeSearch,
+                                                                                                searchMode: inlineSearchMode
+                                                                                            })
+                                                                                            return btMatch && sMatch
+                                                                                        }).length
+                                                                                        if (isFilterActive && matchingCount === 0) return null
+                                                                                        // Check if this bill has any winning items and calculate total win payout
+                                                                                        let billTotalWinPayout = 0
+                                                                                        if (round.is_result_announced && round.winning_numbers) {
+                                                                                            bill.items.forEach(sub => {
+                                                                                                const wi = getWinInfo(sub)
+                                                                                                if (wi) billTotalWinPayout += wi.payout
+                                                                                            })
+                                                                                        }
+                                                                                        const billHasWin = billTotalWinPayout > 0 && !isBillAllCancelled
+
+                                                                                        return (
+                                                                                            <div key={bill.bill_id} className={`bill-card-new ${isExpanded ? 'expanded' : ''} ${isBillAllCancelled ? 'is-cancelled' : ''}`} style={{
+                                                                                                border: isBillAllCancelled ? '1.5px dashed #ef4444' : (billHasWin ? '2px solid var(--color-success)' : '1px solid var(--color-border)'),
+                                                                                                borderRadius: '8px',
+                                                                                                background: isBillAllCancelled ? 'rgba(239, 68, 68, 0.05)' : 'var(--color-surface)',
+                                                                                                overflow: 'hidden'
+                                                                                            }}>
+                                                                                                {/* Bill header - clickable to expand/collapse */}
+                                                                                                <div
+                                                                                                    onClick={() => toggleBillExpand(billKey)}
+                                                                                                    style={{
+                                                                                                        padding: '0.6rem 0.75rem',
+                                                                                                        background: isBillAllCancelled
+                                                                                                            ? 'rgba(239, 68, 68, 0.12)'
+                                                                                                            : (billHasWin
+                                                                                                                ? (isExpanded ? 'rgba(0, 210, 106, 0.2)' : 'rgba(0, 210, 106, 0.12)')
+                                                                                                                : (isExpanded ? 'rgba(255,193,7,0.15)' : 'rgba(255,193,7,0.08)')),
+                                                                                                        cursor: 'pointer',
+                                                                                                        transition: 'background 0.2s ease'
+                                                                                                    }}
+                                                                                                >
+                                                                                                    {/* Line 1: [note] date time (N items) ฿✓ + edit/delete buttons */}
+                                                                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
+                                                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}>
+                                                                                                            <span style={{ color: isBillAllCancelled ? '#ef4444' : (billHasWin ? 'var(--color-success)' : 'var(--color-text-muted)'), transition: 'transform 0.2s', transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)', flexShrink: 0 }}>
+                                                                                                                <FiChevronRight size={14} />
+                                                                                                            </span>
+                                                                                                            {bill.bill_id && (() => {
+                                                                                                                const billCode = getDisplayBillCode(bill.bill_id)
+                                                                                                                return billCode ? (
+                                                                                                                    <span
+                                                                                                                        title={`เลขที่ใบโพย: ${bill.bill_id} (คลิกเพื่อคัดลอกรหัส)`}
+                                                                                                                        onClick={(e) => {
+                                                                                                                            e.stopPropagation()
+                                                                                                                            navigator.clipboard?.writeText(billCode)
+                                                                                                                            toast.success(`คัดลอกเลขใบโพย ${billCode} แล้ว`)
+                                                                                                                        }}
+                                                                                                                        style={{
+                                                                                                                            fontFamily: "'Monaco', 'Menlo', monospace",
+                                                                                                                            fontSize: '0.72rem',
+                                                                                                                            fontWeight: '700',
+                                                                                                                            padding: '1px 6px',
+                                                                                                                            borderRadius: '4px',
+                                                                                                                            background: hasBillIdMatch ? 'rgba(245, 158, 11, 0.28)' : 'rgba(245, 158, 11, 0.14)',
+                                                                                                                            color: '#f59e0b',
+                                                                                                                            border: hasBillIdMatch ? '1px solid rgba(245, 158, 11, 0.7)' : '1px solid rgba(245, 158, 11, 0.3)',
+                                                                                                                            flexShrink: 0,
+                                                                                                                            textDecoration: isBillAllCancelled ? 'line-through' : 'none'
+                                                                                                                        }}
+                                                                                                                    >
+                                                                                                                        #{billCode}
+                                                                                                                    </span>
+                                                                                                                ) : null
+                                                                                                            })()}
+                                                                                                            {bill.bill_note && (
+                                                                                                                <span style={{ fontWeight: '600', color: 'var(--color-text)', textDecoration: isBillAllCancelled ? 'line-through' : 'none' }}>{bill.bill_note}</span>
+                                                                                                            )}
+                                                                                                            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', textDecoration: isBillAllCancelled ? 'line-through' : 'none' }}>
+                                                                                                                {billDate} {billTime}
+                                                                                                            </span>
+                                                                                                            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>
+                                                                                                                ({(() => {
+                                                                                                                    let filteredItems = bill.items
+                                                                                                                    if (!isBillAllCancelled) {
+                                                                                                                        filteredItems = filteredItems.filter(item => !item.is_deleted)
+                                                                                                                    }
+                                                                                                                    if (inlineSelectedBetTypes.length > 0) {
+                                                                                                                        filteredItems = filteredItems.filter(item => isBetTypeMatched(item.bet_type, inlineSelectedBetTypes))
+                                                                                                                    }
+                                                                                                                    if (isSearchActive) {
+                                                                                                                        filteredItems = filteredItems.filter(item => isBillItemSearchMatched({
+                                                                                                                            numbers: item.numbers,
+                                                                                                                            hasBillNoteMatch,
+                                                                                                                            hasBillIdMatch,
+                                                                                                                            searchTargets: activeSearchNumbers,
+                                                                                                                            isComposite: inlineIsCompositeSearch,
+                                                                                                                            searchMode: inlineSearchMode
+                                                                                                                        }))
+                                                                                                                    }
+                                                                                                                    if (billDisplayMode === 'summary') {
+                                                                                                                        const byEntry = {}
+                                                                                                                        filteredItems.forEach(item => {
+                                                                                                                            const entryId = item.entry_id || item.id
+                                                                                                                            if (!byEntry[entryId]) byEntry[entryId] = true
+                                                                                                                        })
+                                                                                                                        return Object.keys(byEntry).length
+                                                                                                                    }
+                                                                                                                    return filteredItems.length
+                                                                                                                })()})
+                                                                                                            </span>
+                                                                                                            {bill.is_paid && <span title="ชำระเงินแล้ว" style={{ color: 'var(--color-success)', fontSize: '0.85rem', fontWeight: '700' }}>฿✓</span>}
+                                                                                                        </div>
+                                                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                                                                                                            {!isAuditLocked && (isOpen || canEditBillForUser(bill.user_id) || isBillAllCancelled) && (
+                                                                                                                <>
+                                                                                                                    {!isBillAllCancelled && (
+                                                                                                                        <button
+                                                                                                                            className="btn btn-icon btn-sm"
+                                                                                                                            onClick={(e) => {
+                                                                                                                                e.stopPropagation()
+                                                                                                                                handleEditBill(bill.bill_id, bill.items, bill.user_id)
+                                                                                                                            }}
+                                                                                                                            title="แก้ไขใบโพย"
+                                                                                                                            style={{ padding: '0.25rem 0.4rem', color: 'var(--color-primary)' }}
+                                                                                                                        >
+                                                                                                                            <FiEdit2 size={14} />
+                                                                                                                        </button>
+                                                                                                                    )}
+                                                                                                                    <button
+                                                                                                                        className="btn btn-icon btn-sm btn-danger"
+                                                                                                                        onClick={(e) => {
+                                                                                                                            e.stopPropagation()
+                                                                                                                            handleDeleteBill(bill.items, bill)
+                                                                                                                        }}
+                                                                                                                        title={isBillAllCancelled ? "ลบใบโพยออกจากฐานข้อมูล" : "ลบหรือยกเลิกใบโพย"}
+                                                                                                                        style={{ padding: '0.25rem 0.4rem' }}
+                                                                                                                    >
+                                                                                                                        <FiTrash2 size={14} />
+                                                                                                                    </button>
+                                                                                                                </>
+                                                                                                            )}
+                                                                                                        </div>
+                                                                                                    </div>
+                                                                                                    {/* Line 2: amount, commission + winning total */}
+                                                                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: '1.4rem' }}>
+                                                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                                                                                                            <span style={{ fontWeight: '600', fontSize: '0.95rem', textDecoration: isBillAllCancelled ? 'line-through' : 'none', color: isBillAllCancelled ? '#ef4444' : 'inherit' }}>
+                                                                                                                {round.currency_symbol}{(() => {
+                                                                                                                    if (!isFilterActive) return (isBillAllCancelled ? bill.originalTotal : bill.activeTotal).toLocaleString()
+                                                                                                                    return bill.items.filter(item => (isBillAllCancelled || !item.is_deleted) && isBetTypeMatched(item.bet_type, inlineSelectedBetTypes) && (!isSearchActive || isBillItemSearchMatched({
+                                                                                                                        numbers: item.numbers,
+                                                                                                                        hasBillNoteMatch,
+                                                                                                                        hasBillIdMatch,
+                                                                                                                        searchTargets: activeSearchNumbers,
+                                                                                                                        isComposite: inlineIsCompositeSearch,
+                                                                                                                        searchMode: inlineSearchMode
+                                                                                                                    }))).reduce((sum, item) => sum + item.amount, 0).toLocaleString()
+                                                                                                                })()}
+                                                                                                            </span>
+                                                                                                            <span style={{ fontSize: '0.8rem', color: isBillAllCancelled ? '#ef4444' : 'var(--color-warning)', textDecoration: isBillAllCancelled ? 'line-through' : 'none' }}>
+                                                                                                                คอม {round.currency_symbol}{(() => {
+                                                                                                                    if (!isFilterActive) return Math.round(bill.items.filter(item => isBillAllCancelled || !item.is_deleted).reduce((sum, item) => sum + getCommission(item), 0)).toLocaleString()
+                                                                                                                    return Math.round(bill.items.filter(item => (isBillAllCancelled || !item.is_deleted) && isBetTypeMatched(item.bet_type, inlineSelectedBetTypes) && (!isSearchActive || isBillItemSearchMatched({
+                                                                                                                        numbers: item.numbers,
+                                                                                                                        hasBillNoteMatch,
+                                                                                                                        hasBillIdMatch,
+                                                                                                                        searchTargets: activeSearchNumbers,
+                                                                                                                        isComposite: inlineIsCompositeSearch,
+                                                                                                                        searchMode: inlineSearchMode
+                                                                                                                    }))).reduce((sum, item) => sum + getCommission(item), 0)).toLocaleString()
+                                                                                                                })()}
+                                                                                                            </span>
+                                                                                                        </div>
+                                                                                                        {billHasWin && (
+                                                                                                            <span style={{ fontWeight: '700', color: 'var(--color-success)', fontSize: '0.9rem' }}>
+                                                                                                                ถูก {round.currency_symbol}{billTotalWinPayout.toLocaleString()}
+                                                                                                            </span>
+                                                                                                        )}
+                                                                                                    </div>
+                                                                                                </div>
+
+                                                                                                {/* Bill items - Collapsible */}
+                                                                                                {isExpanded && (
+                                                                                                    <div style={{ borderTop: '1px solid var(--color-border)' }}>
+                                                                                                        {/* Table Header */}
+                                                                                                        <div style={{
+                                                                                                            display: 'flex',
+                                                                                                            justifyContent: 'space-between',
+                                                                                                            alignItems: 'center',
+                                                                                                            padding: '0.4rem 0.75rem',
+                                                                                                            background: 'var(--color-surface-light)',
+                                                                                                            borderBottom: '1px solid var(--color-border)',
+                                                                                                            fontSize: '0.75rem',
+                                                                                                            color: 'var(--color-text-muted)',
+                                                                                                            fontWeight: '600'
+                                                                                                        }}>
+                                                                                                            <div style={{ display: 'flex', gap: '1rem' }}>
+                                                                                                                <span style={{ minWidth: '60px' }}>เลข</span>
+                                                                                                                {billDisplayMode !== 'summary' && <span>ประเภท</span>}
+                                                                                                            </div>
+                                                                                                            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                                                                                                                <span>จำนวน</span>
+                                                                                                                {billDisplayMode === 'detailed' && <span style={{ width: '45px', textAlign: 'right' }}>จ่าย</span>}
+                                                                                                            </div>
+                                                                                                        </div>
+                                                                                                        {(() => {
+                                                                                                            // Sort items by created_at first to ensure correct order
+                                                                                                            let displayItems = [...bill.items]
+                                                                                                                .filter(item => isBillAllCancelled || !item.is_deleted)
+                                                                                                                .sort((a, b) =>
+                                                                                                                    new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+                                                                                                                )
+                                                                                                            // Filter items by bet type if selected
+                                                                                                            if (inlineSelectedBetTypes.length > 0) {
+                                                                                                                displayItems = displayItems.filter(item => isBetTypeMatched(item.bet_type, inlineSelectedBetTypes))
+                                                                                                            }
+                                                                                                            if (isSearchActive) {
+                                                                                                                displayItems = displayItems.filter(item => isBillItemSearchMatched({
+                                                                                                                    numbers: item.numbers,
+                                                                                                                    hasBillNoteMatch,
+                                                                                                                    hasBillIdMatch,
+                                                                                                                    searchTargets: activeSearchNumbers,
+                                                                                                                    isComposite: inlineIsCompositeSearch,
+                                                                                                                    searchMode: inlineSearchMode
+                                                                                                                }))
+                                                                                                            }
+                                                                                                            // Group items by entry_id for summary mode
+                                                                                                            if (billDisplayMode === 'summary') {
+                                                                                                                const byEntry = {}
+                                                                                                                displayItems.forEach(item => {
+                                                                                                                    const entryId = item.entry_id || item.id
+                                                                                                                    if (!byEntry[entryId]) {
+                                                                                                                        byEntry[entryId] = {
+                                                                                                                            id: entryId,
+                                                                                                                            numbers: (() => {
+                                                                                                                                if (item.bet_type === '4_set') {
+                                                                                                                                    const setPrice = round?.set_prices?.['4_set'] || round?.set_prices?.['4_top'] || 120
+                                                                                                                                    const sets = Math.round((item.amount || 0) / setPrice)
+                                                                                                                                    if (sets > 0) return `${item.numbers}=${sets} 4ตัวชุด`
+                                                                                                                                }
+                                                                                                                                return item.display_numbers || item.numbers
+                                                                                                                            })(),
+                                                                                                                            bet_type: item.bet_type,
+                                                                                                                            display_bet_type: item.display_bet_type || BET_TYPES_BY_LOTTERY[round.lottery_type]?.[item.bet_type]?.label || BET_TYPES[item.bet_type] || item.bet_type,
+                                                                                                                            amount: 0,
+                                                                                                                            display_amount: item.display_amount,
+                                                                                                                            count: 0,
+                                                                                                                            ids: [],
+                                                                                                                            created_at: item.created_at
+                                                                                                                        }
+                                                                                                                    }
+                                                                                                                    byEntry[entryId].amount += item.amount
+                                                                                                                    byEntry[entryId].count += 1
+                                                                                                                    byEntry[entryId].ids.push(item.id)
+                                                                                                                })
+                                                                                                                // Sort by created_at to maintain original order
+                                                                                                                displayItems = Object.values(byEntry).sort((a, b) =>
+                                                                                                                    new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+                                                                                                                )
+                                                                                                            }
+
+                                                                                                            // Sort items based on itemSortMode
+                                                                                                            const sortedItems = (() => {
+                                                                                                                if (itemSortMode === 'original') {
+                                                                                                                    // Sort by created_at ascending (oldest first)
+                                                                                                                    return [...displayItems].sort((a, b) =>
+                                                                                                                        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+                                                                                                                    )
+                                                                                                                } else if (itemSortMode === 'original_rev') {
+                                                                                                                    // Sort by created_at descending (newest first)
+                                                                                                                    return [...displayItems].sort((a, b) =>
+                                                                                                                        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+                                                                                                                    )
+                                                                                                                } else {
+                                                                                                                    // asc or desc - sort by number
+                                                                                                                    return [...displayItems].sort((a, b) => {
+                                                                                                                        const numA = a.numbers || ''
+                                                                                                                        const numB = b.numbers || ''
+                                                                                                                        const comparison = numA.localeCompare(numB, undefined, { numeric: true })
+                                                                                                                        return itemSortMode === 'asc' ? comparison : -comparison
+                                                                                                                    })
+                                                                                                                }
+                                                                                                            })()
+
+                                                                                                            return sortedItems.map((item, itemIdx) => {
+                                                                                                                // Check if this item is a winner
+                                                                                                                const winInfo = (() => {
+                                                                                                                    if (!round.is_result_announced || !round.winning_numbers) return null
+                                                                                                                    if (billDisplayMode === 'summary' && item.ids) {
+                                                                                                                        // Summary mode: check original sub-items
+                                                                                                                        const origItems = bill.items.filter(s => item.ids.includes(s.id))
+                                                                                                                        let totalPayout = 0
+                                                                                                                        let totalWinAmount = 0
+                                                                                                                        for (const sub of origItems) {
+                                                                                                                            const wi = getWinInfo(sub)
+                                                                                                                            if (wi) { totalWinAmount += wi.amount; totalPayout += wi.payout }
+                                                                                                                        }
+                                                                                                                        return totalPayout > 0 ? { amount: totalWinAmount, payout: totalPayout } : null
+                                                                                                                    }
+                                                                                                                    return getWinInfo(item)
+                                                                                                                })()
+                                                                                                                return (
+                                                                                                                    <div key={item.id} style={{
+                                                                                                                        borderBottom: itemIdx < sortedItems.length - 1 ? '1px dashed var(--color-border)' : 'none',
+                                                                                                                        background: winInfo ? 'rgba(0, 210, 106, 0.08)' : 'var(--color-surface)'
+                                                                                                                    }}>
+                                                                                                                        <div style={{
+                                                                                                                            display: 'flex',
+                                                                                                                            justifyContent: 'space-between',
+                                                                                                                            alignItems: 'center',
+                                                                                                                            padding: '0.5rem 0.75rem'
+                                                                                                                        }}>
+                                                                                                                            <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                                                                                                                                <span style={{ fontWeight: '600', fontSize: '0.95rem', minWidth: '60px', fontFamily: "'Monaco', 'Menlo', monospace", color: winInfo ? 'var(--color-success)' : 'var(--color-primary)', letterSpacing: '0.1em' }}>
+                                                                                                                                    {item.numbers}
+                                                                                                                                </span>
+                                                                                                                                {billDisplayMode !== 'summary' && (
+                                                                                                                                    <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                                                                                                                                        {BET_TYPES_BY_LOTTERY[round.lottery_type]?.[item.bet_type]?.label || BET_TYPES[item.bet_type] || item.bet_type}
+                                                                                                                                    </span>
+                                                                                                                                )}
+                                                                                                                                {billDisplayMode === 'summary' && item.count > 1 && (
+                                                                                                                                    <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
+                                                                                                                                        ({item.count})
+                                                                                                                                    </span>
+                                                                                                                                )}
+                                                                                                                            </div>
+                                                                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                                                                                                <span style={{ fontWeight: '500' }}>
+                                                                                                                                    {round.currency_symbol}{item.amount.toLocaleString()}
+                                                                                                                                </span>
+                                                                                                                                {billDisplayMode === 'detailed' && (() => {
+                                                                                                                                    const effectivePct = resolveEffectivePayoutPercent(item, inlineNumberLimits)
+                                                                                                                                    return (
+                                                                                                                                        <span style={{ width: '45px', textAlign: 'right', fontSize: '0.75rem', color: 'var(--color-danger)', flexShrink: 0 }}>
+                                                                                                                                            {effectivePct < 100 ? `${effectivePct}%` : ''}
+                                                                                                                                        </span>
+                                                                                                                                    )
+                                                                                                                                })()}
+                                                                                                                            </div>
+                                                                                                                        </div>
+                                                                                                                        {winInfo && (
+                                                                                                                            <div style={{
+                                                                                                                                padding: '0.15rem 0.75rem 0.4rem',
+                                                                                                                                fontSize: '0.8rem',
+                                                                                                                                fontWeight: '600',
+                                                                                                                                color: 'var(--color-success)'
+                                                                                                                            }}>
+                                                                                                                                {item.bet_type === '4_set' ? (
+                                                                                                                                    <>ถูก {Math.max(1, Math.floor(winInfo.amount / (round?.set_prices?.['4_top'] || 120)))} ชุด → {round.currency_symbol}{winInfo.payout.toLocaleString()}</>
+                                                                                                                                ) : (
+                                                                                                                                    <>ถูก {round.currency_symbol}{winInfo.amount.toLocaleString()} → {round.currency_symbol}{winInfo.payout.toLocaleString()}</>
+                                                                                                                                )}
+                                                                                                                            </div>
+                                                                                                                        )}
+                                                                                                                    </div>
+                                                                                                                )
+                                                                                                            })
+                                                                                                        })()}
+                                                                                                    </div>
+                                                                                                )}
+                                                                                            </div>
+                                                                                        )
+                                                                                    })}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    )
+                                                                })
+                                                            })()}
+                                                        </div>
+                                                    )}
+                                                </>
                                             )}
                                         </div>
                                     )}
@@ -6381,88 +6383,115 @@ export default function RoundAccordionItem({
                                                             </div>
                                                         </div>
                                                     )}
-                                                    
-                                                    {/* Upstream Dealer Selection */}
-                                                    {upstreamDealers.length > 0 && (
-                                                        <div className="form-group">
-                                                            <label className="form-label">เลือกเจ้ามือตีออก</label>
-                                                            <div className="upstream-dealer-select">
+
+                                                    {/* Upstream Dealer Selection (registered upstream dealers only) */}
+                                                    <div className="form-group" style={{ marginBottom: 0 }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.45rem' }}>
+                                                            <label className="form-label" style={{ marginBottom: 0 }}>เลือกเจ้ามือตีออก</label>
+                                                            {typeof onNavigateToUpstreamDealers === 'function' && (
                                                                 <button
                                                                     type="button"
-                                                                    className={`dealer-select-btn ${!selectedUpstreamDealer ? 'active' : ''}`}
-                                                                    onClick={() => handleSelectUpstreamDealer(null)}
+                                                                    onClick={() => {
+                                                                        setShowTransferModal(false)
+                                                                        setGraphTransferItems(null)
+                                                                        onNavigateToUpstreamDealers()
+                                                                    }}
+                                                                    style={{
+                                                                        background: 'transparent',
+                                                                        border: 'none',
+                                                                        color: 'var(--color-primary, #f59e0b)',
+                                                                        fontSize: '0.78rem',
+                                                                        fontWeight: 600,
+                                                                        cursor: 'pointer',
+                                                                        padding: '0.1rem 0.25rem',
+                                                                        textDecoration: 'underline'
+                                                                    }}
                                                                 >
-                                                                    <FiEdit2 /> กรอกเอง
+                                                                    + เพิ่มเจ้ามือตีออก
                                                                 </button>
-                                                                {upstreamDealers.map(dealer => (
-                                                                    <button
-                                                                        key={dealer.id}
-                                                                        type="button"
-                                                                        className={`dealer-select-btn ${selectedUpstreamDealer?.id === dealer.id ? 'active' : ''} ${dealer.is_linked ? 'linked' : ''}`}
-                                                                        onClick={() => handleSelectUpstreamDealer(dealer)}
-                                                                    >
-                                                                        {dealer.is_linked && <FiCheck style={{ color: 'var(--color-success)' }} />}
-                                                                        {dealer.upstream_name}
-                                                                    </button>
-                                                                ))}
-                                                            </div>
-                                                            {selectedUpstreamDealer?.is_linked && (
-                                                                <>
-                                                                    {upstreamRoundStatus === 'checking' && (
-                                                                        <p className="form-hint" style={{ color: 'var(--color-text-muted)' }}>
-                                                                            <span className="spinner-small"></span> กำลังตรวจสอบงวดหวย...
-                                                                        </p>
-                                                                    )}
-                                                                    {upstreamRoundStatus === 'available' && (
-                                                                        <p className="form-hint success">
-                                                                            <FiCheck /> เจ้ามือมีงวดหวยเปิดรับอยู่ - เลขจะถูกส่งไปโดยอัตโนมัติ
-                                                                        </p>
-                                                                    )}
-                                                                    {upstreamRoundStatus === 'unavailable' && (
-                                                                        <p className="form-hint" style={{ color: 'var(--color-danger)' }}>
-                                                                            <FiAlertCircle /> เจ้ามือไม่มีงวดหวยประเภทนี้เปิดรับอยู่ - จะบันทึกเป็นยอดตีออกเท่านั้น
-                                                                        </p>
-                                                                    )}
-                                                                </>
                                                             )}
                                                         </div>
-                                                    )}
-                                                    
-                                                    <div className="form-group">
-                                                        <label className="form-label">ชื่อเจ้ามือ *</label>
-                                                        <input 
-                                                            type="text" 
-                                                            className="form-input" 
-                                                            value={transferForm.target_dealer_name} 
-                                                            onChange={e => setTransferForm({ ...transferForm, target_dealer_name: e.target.value })} 
-                                                            placeholder="ชื่อเจ้ามือที่ต้องการตีออก"
-                                                            disabled={selectedUpstreamDealer !== null}
-                                                        />
-                                                    </div>
-                                                    <div className="form-group">
-                                                        <label className="form-label">เบอร์ติดต่อ</label>
-                                                        <input 
-                                                            type="text" 
-                                                            className="form-input" 
-                                                            value={transferForm.target_dealer_contact} 
-                                                            onChange={e => setTransferForm({ ...transferForm, target_dealer_contact: e.target.value })} 
-                                                            placeholder="เบอร์โทรหรือ Line ID"
-                                                            disabled={selectedUpstreamDealer !== null}
-                                                        />
-                                                    </div>
-                                                    <div className="form-group">
-                                                        <label className="form-label">หมายเหตุ</label>
-                                                        <textarea className="form-input" rows="2" value={transferForm.notes} onChange={e => setTransferForm({ ...transferForm, notes: e.target.value })} placeholder="หมายเหตุเพิ่มเติม (ถ้ามี)"></textarea>
+
+                                                        {upstreamDealers.length > 0 ? (
+                                                            <>
+                                                                <div className="upstream-dealer-select">
+                                                                    {upstreamDealers.map(dealer => (
+                                                                        <button
+                                                                            key={dealer.id}
+                                                                            type="button"
+                                                                            className={`dealer-select-btn ${selectedUpstreamDealer?.id === dealer.id ? 'active' : ''} ${dealer.is_linked ? 'linked' : ''}`}
+                                                                            onClick={() => handleSelectUpstreamDealer(dealer)}
+                                                                        >
+                                                                            {dealer.is_linked && <FiCheck style={{ color: 'var(--color-success)' }} />}
+                                                                            {dealer.upstream_name}
+                                                                        </button>
+                                                                    ))}
+                                                                </div>
+                                                                {!selectedUpstreamDealer && (
+                                                                    <p className="form-hint" style={{ color: 'var(--color-text-muted)', marginTop: '0.45rem' }}>
+                                                                        กรุณาเลือกเจ้ามือที่ต้องการตีออกด้านบน
+                                                                    </p>
+                                                                )}
+                                                                {selectedUpstreamDealer?.is_linked && (
+                                                                    <>
+                                                                        {upstreamRoundStatus === 'checking' && (
+                                                                            <p className="form-hint" style={{ color: 'var(--color-text-muted)' }}>
+                                                                                <span className="spinner-small"></span> กำลังตรวจสอบงวดหวย...
+                                                                            </p>
+                                                                        )}
+                                                                        {upstreamRoundStatus === 'available' && (
+                                                                            <p className="form-hint success">
+                                                                                <FiCheck /> เจ้ามือมีงวดหวยเปิดรับอยู่ - เลขจะถูกส่งไปโดยอัตโนมัติ
+                                                                            </p>
+                                                                        )}
+                                                                        {upstreamRoundStatus === 'unavailable' && (
+                                                                            <p className="form-hint" style={{ color: 'var(--color-danger)' }}>
+                                                                                <FiAlertCircle /> เจ้ามือไม่มีงวดหวยประเภทนี้เปิดรับอยู่ - จะบันทึกเป็นยอดตีออกเท่านั้น
+                                                                            </p>
+                                                                        )}
+                                                                    </>
+                                                                )}
+                                                            </>
+                                                        ) : (
+                                                            <div style={{
+                                                                padding: '1rem',
+                                                                borderRadius: '10px',
+                                                                background: 'rgba(245, 158, 11, 0.08)',
+                                                                border: '1px dashed rgba(245, 158, 11, 0.35)',
+                                                                textAlign: 'center',
+                                                                display: 'flex',
+                                                                flexDirection: 'column',
+                                                                alignItems: 'center',
+                                                                gap: '0.6rem'
+                                                            }}>
+                                                                <span style={{ fontSize: '0.84rem', color: 'var(--color-text-muted)' }}>
+                                                                    ยังไม่มีรายชื่อเจ้ามือตีออกในระบบ
+                                                                </span>
+                                                                {typeof onNavigateToUpstreamDealers === 'function' && (
+                                                                    <button
+                                                                        type="button"
+                                                                        className="btn btn-primary btn-sm"
+                                                                        onClick={() => {
+                                                                            setShowTransferModal(false)
+                                                                            setGraphTransferItems(null)
+                                                                            onNavigateToUpstreamDealers()
+                                                                        }}
+                                                                    >
+                                                                        + ไปเพิ่มเจ้ามือตีออก (นอกระบบ / ในระบบ)
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </div>
                                                 <div className="modal-footer">
                                                     <button className="btn btn-outline" onClick={() => { setShowTransferModal(false); setGraphTransferItems(null); }}>ยกเลิก</button>
-                                                    <button 
-                                                        className="btn btn-warning" 
-                                                        onClick={handleSaveTransfer} 
-                                                        disabled={savingTransfer || modalSelectedCount === 0 || (selectedUpstreamDealer?.is_linked && upstreamRoundStatus === 'unavailable') || upstreamRoundStatus === 'checking'}
+                                                    <button
+                                                        className="btn btn-warning"
+                                                        onClick={handleSaveTransfer}
+                                                        disabled={savingTransfer || modalSelectedCount === 0 || !selectedUpstreamDealer || (selectedUpstreamDealer?.is_linked && upstreamRoundStatus === 'unavailable') || upstreamRoundStatus === 'checking'}
                                                     >
-                                                        {savingTransfer ? 'กำลังบันทึก...' : (selectedUpstreamDealer?.is_linked && upstreamRoundStatus === 'unavailable') ? 'ไม่มีงวดหวยตรงกัน' : `ยืนยันตีออก (${modalSelectedCount})`}
+                                                        {savingTransfer ? 'กำลังบันทึก...' : !selectedUpstreamDealer ? 'เลือกเจ้ามือตีออก' : (selectedUpstreamDealer?.is_linked && upstreamRoundStatus === 'unavailable') ? 'ไม่มีงวดหวยตรงกัน' : `ยืนยันตีออก (${modalSelectedCount})`}
                                                     </button>
                                                 </div>
                                             </div>
@@ -6527,11 +6556,11 @@ export default function RoundAccordionItem({
                                                     })
                                                     const batchList = Object.values(batches).sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
                                                     const grandTotal = filteredTransfers.reduce((sum, t) => sum + (t.amount || 0), 0)
-                                                    
+
                                                     // Only non-linked batches can be reverted by sender
                                                     const revertableBatches = batchList.filter(b => !b.is_linked && b.status !== 'returned')
                                                     const revertableBatchIds = revertableBatches.map(b => b.id)
-                                                    
+
                                                     // Batches with returned items
                                                     const batchesWithReturns = batchList.filter(b => (b.returnedItems?.length || 0) > 0)
                                                     const returnedItems = batchesWithReturns.flatMap(b => b.returnedItems || [])
@@ -6653,8 +6682,8 @@ export default function RoundAccordionItem({
                                                                             <FiAlertCircle /> มีเลขถูกคืนจากเจ้ามือปลายทาง ({returnedItems.length} รายการ)
                                                                         </div>
                                                                         {!isAuditLocked && (
-                                                                            <button 
-                                                                                className="btn btn-success" 
+                                                                            <button
+                                                                                className="btn btn-success"
                                                                                 onClick={(e) => { e.stopPropagation(); handleReclaimReturnedTransfers(returnedItems); }}
                                                                                 disabled={revertingTransfer}
                                                                                 style={{ padding: '0.4rem 0.75rem', fontSize: '0.85rem' }}
@@ -6731,20 +6760,20 @@ export default function RoundAccordionItem({
                                                                     }
                                                                     const batchHasWin = batchWinPayout > 0
                                                                     // Header background color
-                                                                    const headerBg = allReturned ? 'rgba(239, 68, 68, 0.15)' 
-                                                                        : partialReturned ? 'rgba(255, 193, 7, 0.15)' 
-                                                                        : isSelected ? 'rgba(239, 68, 68, 0.15)' 
-                                                                        : batchHasWin ? (isBatchExpanded ? 'rgba(0, 210, 106, 0.2)' : 'rgba(0, 210, 106, 0.12)')
-                                                                        : batch.is_linked ? 'rgba(16, 185, 129, 0.1)' 
-                                                                        : 'rgba(255, 193, 7, 0.1)'
+                                                                    const headerBg = allReturned ? 'rgba(239, 68, 68, 0.15)'
+                                                                        : partialReturned ? 'rgba(255, 193, 7, 0.15)'
+                                                                            : isSelected ? 'rgba(239, 68, 68, 0.15)'
+                                                                                : batchHasWin ? (isBatchExpanded ? 'rgba(0, 210, 106, 0.2)' : 'rgba(0, 210, 106, 0.12)')
+                                                                                    : batch.is_linked ? 'rgba(16, 185, 129, 0.1)'
+                                                                                        : 'rgba(255, 193, 7, 0.1)'
                                                                     return (
-                                                                        <div key={batch.id} style={{ 
-                                                                            background: allReturned ? 'rgba(239, 68, 68, 0.05)' : isSelected ? 'rgba(239, 68, 68, 0.1)' : 'var(--color-surface)', 
-                                                                            border: batchHasWin ? '2px solid var(--color-success)' : allReturned ? '2px dashed var(--color-danger)' : partialReturned ? '2px solid var(--color-warning)' : isSelected ? '2px solid var(--color-danger)' : '1px solid var(--color-border)', 
-                                                                            borderRadius: '8px', overflow: 'hidden', transition: 'all 0.2s ease', opacity: allReturned ? 0.7 : 1 
+                                                                        <div key={batch.id} style={{
+                                                                            background: allReturned ? 'rgba(239, 68, 68, 0.05)' : isSelected ? 'rgba(239, 68, 68, 0.1)' : 'var(--color-surface)',
+                                                                            border: batchHasWin ? '2px solid var(--color-success)' : allReturned ? '2px dashed var(--color-danger)' : partialReturned ? '2px solid var(--color-warning)' : isSelected ? '2px solid var(--color-danger)' : '1px solid var(--color-border)',
+                                                                            borderRadius: '8px', overflow: 'hidden', transition: 'all 0.2s ease', opacity: allReturned ? 0.7 : 1
                                                                         }}>
                                                                             {/* Card header - clickable to expand/collapse */}
-                                                                            <div 
+                                                                            <div
                                                                                 onClick={() => setExpandedTransferBatches(prev => prev.includes(batch.id) ? prev.filter(id => id !== batch.id) : [...prev, batch.id])}
                                                                                 style={{ padding: '0.6rem 0.75rem', background: headerBg, cursor: 'pointer', transition: 'background 0.2s ease' }}
                                                                             >
@@ -6788,10 +6817,10 @@ export default function RoundAccordionItem({
                                                                                         </span>
                                                                                     )}
                                                                                     {!isAuditLocked && hasReturned && !batchHasWin && (
-                                                                                        <button 
-                                                                                            className="btn btn-sm btn-success" 
-                                                                                            onClick={(e) => { e.stopPropagation(); handleReclaimReturnedTransfers(batch.returnedItems || []); }} 
-                                                                                            title="เอาคืนรายการที่ถูกคืน" 
+                                                                                        <button
+                                                                                            className="btn btn-sm btn-success"
+                                                                                            onClick={(e) => { e.stopPropagation(); handleReclaimReturnedTransfers(batch.returnedItems || []); }}
+                                                                                            title="เอาคืนรายการที่ถูกคืน"
                                                                                             style={{ padding: '0.2rem 0.4rem', fontSize: '0.7rem' }}
                                                                                             disabled={revertingTransfer}
                                                                                         >
@@ -6803,78 +6832,78 @@ export default function RoundAccordionItem({
 
                                                                             {/* Collapsible items */}
                                                                             {isBatchExpanded && (
-                                                                            <div style={{ borderTop: '1px solid var(--color-border)' }}>
-                                                                                {/* Table Header */}
-                                                                                <div style={{ 
-                                                                                    display: 'flex', 
-                                                                                    justifyContent: 'space-between', 
-                                                                                    alignItems: 'center',
-                                                                                    padding: '0.4rem 0.75rem',
-                                                                                    background: 'var(--color-surface-light)',
-                                                                                    borderBottom: '1px solid var(--color-border)',
-                                                                                    fontSize: '0.7rem',
-                                                                                    color: 'var(--color-text-muted)',
-                                                                                    fontWeight: '600'
-                                                                                }}>
-                                                                                    <div style={{ display: 'flex', gap: '0.75rem' }}>
-                                                                                        <span style={{ minWidth: '50px' }}>เลข</span>
-                                                                                        <span>ประเภท</span>
+                                                                                <div style={{ borderTop: '1px solid var(--color-border)' }}>
+                                                                                    {/* Table Header */}
+                                                                                    <div style={{
+                                                                                        display: 'flex',
+                                                                                        justifyContent: 'space-between',
+                                                                                        alignItems: 'center',
+                                                                                        padding: '0.4rem 0.75rem',
+                                                                                        background: 'var(--color-surface-light)',
+                                                                                        borderBottom: '1px solid var(--color-border)',
+                                                                                        fontSize: '0.7rem',
+                                                                                        color: 'var(--color-text-muted)',
+                                                                                        fontWeight: '600'
+                                                                                    }}>
+                                                                                        <div style={{ display: 'flex', gap: '0.75rem' }}>
+                                                                                            <span style={{ minWidth: '50px' }}>เลข</span>
+                                                                                            <span>ประเภท</span>
+                                                                                        </div>
+                                                                                        <span>จำนวน</span>
                                                                                     </div>
-                                                                                    <span>จำนวน</span>
-                                                                                </div>
-                                                                                {(() => {
-                                                                                    const isSetBasedLottery = ['lao', 'hanoi'].includes(round.lottery_type)
-                                                                                    const setPrice = round?.set_prices?.['4_top'] || 120
+                                                                                    {(() => {
+                                                                                        const isSetBasedLottery = ['lao', 'hanoi'].includes(round.lottery_type)
+                                                                                        const setPrice = round?.set_prices?.['4_top'] || 120
 
-                                                                                    return batch.items.map((item, itemIdx) => {
-                                                                                        const itemReturned = (item.status || 'active') === 'returned'
-                                                                                        const isSet4Digit = item.bet_type === '4_set' || item.bet_type === '4_top'
-                                                                                        const setCount = isSetBasedLottery && isSet4Digit ? Math.ceil(item.amount / setPrice) : 0
-                                                                                        const itemWin = !itemReturned ? getTransferWinInfo(item) : null
+                                                                                        return batch.items.map((item, itemIdx) => {
+                                                                                            const itemReturned = (item.status || 'active') === 'returned'
+                                                                                            const isSet4Digit = item.bet_type === '4_set' || item.bet_type === '4_top'
+                                                                                            const setCount = isSetBasedLottery && isSet4Digit ? Math.ceil(item.amount / setPrice) : 0
+                                                                                            const itemWin = !itemReturned ? getTransferWinInfo(item) : null
 
-                                                                                        return (
-                                                                                            <div key={item.id} style={{ 
-                                                                                                borderBottom: itemIdx < batch.items.length - 1 ? '1px solid var(--color-border)' : 'none', 
-                                                                                                textDecoration: itemReturned ? 'line-through' : 'none', 
-                                                                                                opacity: itemReturned ? 0.6 : 1, 
-                                                                                                background: itemWin ? 'rgba(0, 210, 106, 0.08)' : itemReturned ? 'rgba(239, 68, 68, 0.05)' : 'transparent' 
-                                                                                            }}>
-                                                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem' }}>
-                                                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                                                                                        <span style={{ fontWeight: 600, minWidth: '50px', fontFamily: "'Monaco', 'Menlo', monospace", color: itemWin ? 'var(--color-success)' : itemReturned ? 'var(--color-danger)' : 'var(--color-primary)', letterSpacing: '0.05em' }}>{item.numbers}</span>
-                                                                                                        <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{BET_TYPES_BY_LOTTERY[round.lottery_type]?.[item.bet_type]?.label || BET_TYPES[item.bet_type] || item.bet_type}</span>
-                                                                                                        {(() => {
-                                                                                                            const meta = parseTodConversionNote(item.notes)
-                                                                                                            if (!meta) return null
-                                                                                                            return (
-                                                                                                                <span style={{ fontSize: '0.68rem', padding: '0.1rem 0.35rem', background: 'rgba(56, 189, 248, 0.15)', color: '#38bdf8', border: '1px solid rgba(56, 189, 248, 0.3)', borderRadius: '4px' }}>
-                                                                                                                    💫 แปลงจากโต๊ด {meta.originalTodNumbers}
-                                                                                                                </span>
-                                                                                                            )
-                                                                                                        })()}
-                                                                                                        {itemReturned && <span style={{ fontSize: '0.6rem', padding: '0.1rem 0.3rem', background: 'var(--color-danger)', color: 'white', borderRadius: '3px' }}>คืน</span>}
+                                                                                            return (
+                                                                                                <div key={item.id} style={{
+                                                                                                    borderBottom: itemIdx < batch.items.length - 1 ? '1px solid var(--color-border)' : 'none',
+                                                                                                    textDecoration: itemReturned ? 'line-through' : 'none',
+                                                                                                    opacity: itemReturned ? 0.6 : 1,
+                                                                                                    background: itemWin ? 'rgba(0, 210, 106, 0.08)' : itemReturned ? 'rgba(239, 68, 68, 0.05)' : 'transparent'
+                                                                                                }}>
+                                                                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem' }}>
+                                                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                                                                                            <span style={{ fontWeight: 600, minWidth: '50px', fontFamily: "'Monaco', 'Menlo', monospace", color: itemWin ? 'var(--color-success)' : itemReturned ? 'var(--color-danger)' : 'var(--color-primary)', letterSpacing: '0.05em' }}>{item.numbers}</span>
+                                                                                                            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{BET_TYPES_BY_LOTTERY[round.lottery_type]?.[item.bet_type]?.label || BET_TYPES[item.bet_type] || item.bet_type}</span>
+                                                                                                            {(() => {
+                                                                                                                const meta = parseTodConversionNote(item.notes)
+                                                                                                                if (!meta) return null
+                                                                                                                return (
+                                                                                                                    <span style={{ fontSize: '0.68rem', padding: '0.1rem 0.35rem', background: 'rgba(56, 189, 248, 0.15)', color: '#38bdf8', border: '1px solid rgba(56, 189, 248, 0.3)', borderRadius: '4px' }}>
+                                                                                                                        💫 แปลงจากโต๊ด {meta.originalTodNumbers}
+                                                                                                                    </span>
+                                                                                                                )
+                                                                                                            })()}
+                                                                                                            {itemReturned && <span style={{ fontSize: '0.6rem', padding: '0.1rem 0.3rem', background: 'var(--color-danger)', color: 'white', borderRadius: '3px' }}>คืน</span>}
+                                                                                                        </div>
+                                                                                                        <div style={{ textAlign: 'right' }}>
+                                                                                                            <span style={{ color: itemReturned ? 'var(--color-danger)' : 'inherit' }}>{round.currency_symbol}{item.amount?.toLocaleString()}</span>
+                                                                                                            {isSetBasedLottery && isSet4Digit && setCount > 0 && (
+                                                                                                                <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>({setCount} ชุด)</div>
+                                                                                                            )}
+                                                                                                        </div>
                                                                                                     </div>
-                                                                                                    <div style={{ textAlign: 'right' }}>
-                                                                                                        <span style={{ color: itemReturned ? 'var(--color-danger)' : 'inherit' }}>{round.currency_symbol}{item.amount?.toLocaleString()}</span>
-                                                                                                        {isSetBasedLottery && isSet4Digit && setCount > 0 && (
-                                                                                                            <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>({setCount} ชุด)</div>
-                                                                                                        )}
-                                                                                                    </div>
+                                                                                                    {itemWin && (
+                                                                                                        <div style={{ padding: '0.15rem 0.75rem 0.4rem', fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-success)' }}>
+                                                                                                            {item.bet_type === '4_set' ? (
+                                                                                                                <>ถูก {Math.max(1, Math.floor(itemWin.amount / setPrice))} ชุด → {round.currency_symbol}{itemWin.payout.toLocaleString()}</>
+                                                                                                            ) : (
+                                                                                                                <>ถูก {round.currency_symbol}{itemWin.amount.toLocaleString()} → {round.currency_symbol}{itemWin.payout.toLocaleString()}</>
+                                                                                                            )}
+                                                                                                        </div>
+                                                                                                    )}
                                                                                                 </div>
-                                                                                                {itemWin && (
-                                                                                                    <div style={{ padding: '0.15rem 0.75rem 0.4rem', fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-success)' }}>
-                                                                                                        {item.bet_type === '4_set' ? (
-                                                                                                            <>ถูก {Math.max(1, Math.floor(itemWin.amount / setPrice))} ชุด → {round.currency_symbol}{itemWin.payout.toLocaleString()}</>
-                                                                                                        ) : (
-                                                                                                            <>ถูก {round.currency_symbol}{itemWin.amount.toLocaleString()} → {round.currency_symbol}{itemWin.payout.toLocaleString()}</>
-                                                                                                        )}
-                                                                                                    </div>
-                                                                                                )}
-                                                                                            </div>
-                                                                                        )
-                                                                                    })
-                                                                                })()}
-                                                                            </div>
+                                                                                            )
+                                                                                        })
+                                                                                    })()}
+                                                                                </div>
                                                                             )}
                                                                         </div>
                                                                     )
@@ -6939,13 +6968,13 @@ export default function RoundAccordionItem({
                             <p style={{ margin: '0 0 1rem 0', fontSize: '0.95rem', color: 'var(--color-text-secondary)' }}>
                                 คุณต้องการ <strong style={{ color: 'var(--color-text)' }}>ลบ</strong> หรือ <strong style={{ color: 'var(--color-text)' }}>ยกเลิก</strong> ใบโพยนี้?
                             </p>
-                            
+
                             {/* Bill Info Card */}
-                            <div style={{ 
-                                padding: '0.75rem 1rem', 
-                                borderRadius: '8px', 
-                                background: 'rgba(255,255,255,0.03)', 
-                                border: '1px solid var(--color-border)', 
+                            <div style={{
+                                padding: '0.75rem 1rem',
+                                borderRadius: '8px',
+                                background: 'rgba(255,255,255,0.03)',
+                                border: '1px solid var(--color-border)',
                                 marginBottom: '1.25rem',
                                 fontSize: '0.85rem'
                             }}>
@@ -7031,9 +7060,9 @@ export default function RoundAccordionItem({
                             </button>
                         </div>
                         <div className="modal-footer" style={{ borderTop: '1px solid var(--color-border)', padding: '0.75rem 1.25rem', justifyContent: 'flex-end' }}>
-                            <button 
-                                type="button" 
-                                className="btn btn-outline" 
+                            <button
+                                type="button"
+                                className="btn btn-outline"
                                 onClick={() => setBillActionModal(null)}
                                 disabled={deletingItems}
                             >

@@ -6352,6 +6352,7 @@ export default function Dealer() {
                                                     onUpstreamSummaryLoaded={(id, data) => {
                                                         roundUpstreamSummaryCacheRef.current[id] = data
                                                     }}
+                                                    onNavigateToUpstreamDealers={() => setActiveTab('upstreamDealers')}
                                                 />
                                             ))}
                                             </div>
