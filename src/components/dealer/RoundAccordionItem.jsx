@@ -403,6 +403,39 @@ export default function RoundAccordionItem({
         return parts.length > 0 ? parts.join(' | ') : '-'
     }
 
+    const getCardWinningNumberItems = (wn, lotteryType) => {
+        if (!wn || typeof wn !== 'object') return []
+        const isLaoHanoi = ['lao', 'hanoi'].includes(lotteryType)
+        const isThai = lotteryType === 'thai'
+        const displayOrder = isLaoHanoi
+            ? ['4_set', '3_top', '2_top', '2_bottom']
+            : isThai
+                ? (wn['6_top'] ? ['6_top', '2_bottom', '3_bottom'] : ['3_top', '2_bottom', '3_bottom'])
+                : ['6_top', '3_top', '2_top', '2_bottom', '3_bottom']
+        const labels = {
+            '6_top': 'รางวัลที่ 1',
+            '4_set': '4 ตัว',
+            '3_top': '3 บน',
+            '2_top': '2 บน',
+            '2_bottom': '2 ล่าง',
+            '3_bottom': '3 ล่าง'
+        }
+        return displayOrder
+            .map(key => {
+                const val = wn[key]
+                if (!val || (Array.isArray(val) && val.length === 0)) return null
+                const text = Array.isArray(val) ? val.filter(Boolean).join(', ') : String(val).trim()
+                if (!text) return null
+                return {
+                    key,
+                    label: labels[key] || key,
+                    value: text,
+                    isMain: ['6_top', '4_set'].includes(key) || (!wn['6_top'] && !wn['4_set'] && key === '3_top')
+                }
+            })
+            .filter(Boolean)
+    }
+
     // Handlers for Member-Specific Time Extension (supports single ID or array of IDs)
     const handleSaveTimeExtension = async (memberIds, expiresAtISO, extensionInfos) => {
         if (isAuditLocked) {
@@ -3783,6 +3816,51 @@ export default function RoundAccordionItem({
                             <div className="closed-round-meta">
                                 <FiCalendar /> {formatDate(round.open_time)} {formatTime(round.open_time)} - {formatDate(round.close_time)} {formatTime(round.close_time)}
                             </div>
+                            {(() => {
+                                const winItems = getCardWinningNumberItems(round.winning_numbers, round.lottery_type)
+                                if (winItems.length === 0) return null
+                                return (
+                                    <div
+                                        className="closed-round-winning-numbers"
+                                        style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            flexWrap: 'wrap',
+                                            gap: '0.4rem',
+                                            marginTop: '0.4rem',
+                                            fontSize: '0.78rem'
+                                        }}
+                                    >
+                                        <span style={{ color: 'var(--color-text-muted)', fontWeight: 600 }}>🏆 ผล:</span>
+                                        {winItems.map(item => (
+                                            <span
+                                                key={item.key}
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '0.3rem',
+                                                    padding: '0.12rem 0.5rem',
+                                                    borderRadius: '6px',
+                                                    background: item.isMain ? 'rgba(245, 158, 11, 0.16)' : 'rgba(255, 255, 255, 0.06)',
+                                                    border: item.isMain ? '1px solid rgba(245, 158, 11, 0.45)' : '1px solid var(--color-border)'
+                                                }}
+                                            >
+                                                <span style={{ color: 'var(--color-text-muted)', fontSize: '0.72rem' }}>{item.label}</span>
+                                                <strong
+                                                    style={{
+                                                        fontFamily: 'monospace',
+                                                        letterSpacing: '0.06em',
+                                                        fontSize: item.isMain ? '0.88rem' : '0.82rem',
+                                                        color: item.isMain ? 'var(--color-primary)' : 'var(--color-text)'
+                                                    }}
+                                                >
+                                                    {item.value}
+                                                </strong>
+                                            </span>
+                                        ))}
+                                    </div>
+                                )
+                            })()}
                             <div className="closed-round-actions-row">
                                 <div className="action-buttons-left">
                                     {!isAnnounced && !isAuditLocked && (
