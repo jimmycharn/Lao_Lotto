@@ -2511,6 +2511,7 @@ export default function RoundAccordionItem({
             await fetchInlineSubmissions(true)
             setShowTransferModal(false)
             setGraphTransferItems(null)
+            setInlineTab('transferred')
             if (transferSource === 'remaining') {
                 setSelectedRemainingItems(prev => {
                     const next = { ...prev }
@@ -6136,368 +6137,6 @@ export default function RoundAccordionItem({
                                         />
                                     )}
 
-                                    {showTransferModal && (
-                                        <div className="modal-overlay" onClick={(e) => { e.stopPropagation(); setShowTransferModal(false); setGraphTransferItems(null); }}>
-                                            <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: (transferSource === 'remaining' || transferSource === 'total' || (graphTransferItems && graphTransferItems.length > 0)) ? '540px' : '450px' }}>
-                                                <div className="modal-header">
-                                                    <h3><FiSend /> {graphTransferItems && graphTransferItems.length > 0 ? 'ตีออกยอดตัดจากกราฟ' : (transferSource === 'total' ? 'ตีออกจากยอดรวม' : (transferSource === 'remaining' ? 'ตีออกยอดที่เหลือ' : 'ตีออกยอดเกิน'))}</h3>
-                                                    <button className="modal-close" onClick={() => { setShowTransferModal(false); setGraphTransferItems(null); }}><FiX /></button>
-                                                </div>
-                                                <div className="modal-body">
-                                                    {/* Remaining / Total / Graph Tab: Summary Banner */}
-                                                    {(transferSource === 'remaining' || transferSource === 'total' || (graphTransferItems && graphTransferItems.length > 0)) && (
-                                                        <div style={{
-                                                            background: 'rgba(245, 158, 11, 0.08)',
-                                                            border: '1px solid rgba(245, 158, 11, 0.25)',
-                                                            borderRadius: '8px',
-                                                            padding: '0.75rem 0.9rem',
-                                                            marginBottom: '1rem',
-                                                            display: 'flex',
-                                                            justifyContent: 'space-between',
-                                                            alignItems: 'center',
-                                                            flexWrap: 'wrap',
-                                                            gap: '0.5rem'
-                                                        }}>
-                                                            <div>
-                                                                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                                                                    สรุปยอดที่จะตีออก:
-                                                                </div>
-                                                                <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--color-warning)' }}>
-                                                                    {modalSelectedCount} รายการ • {round?.currency_symbol || '฿'}{(Number(modalSelectedAmount) || 0).toLocaleString()}
-                                                                </div>
-                                                            </div>
-                                                            {((transferSource === 'remaining' && isConvertTodToTopRemainingActive) || (transferSource === 'total' && isConvertTodToTopTotalActive) || (transferSource === 'excess' && isConvertTodToTopActive)) && modalSelectedItems.some(item => item.isConvertedFromTod) && (
-                                                                <span style={{
-                                                                    fontSize: '0.74rem',
-                                                                    color: '#38bdf8',
-                                                                    background: 'rgba(56, 189, 248, 0.12)',
-                                                                    border: '1px solid rgba(56, 189, 248, 0.3)',
-                                                                    padding: '0.25rem 0.55rem',
-                                                                    borderRadius: '4px',
-                                                                    fontWeight: 500
-                                                                }}>
-                                                                    ✨ แปลง 3 ตัวโต๊ดเป็น{round?.lottery_type === 'thai' ? 'บน' : 'ตรง'}แล้ว
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    )}
-
-                                                    {/* Bet Type Breakdown & Selection Checklist */}
-                                                    {(transferSource === 'excess' || (graphTransferItems && graphTransferItems.length > 0)) && (
-                                                        <div style={{
-                                                            background: 'var(--color-surface-light, rgba(255,255,255,0.04))',
-                                                            border: '1px solid var(--color-border, #334155)',
-                                                            borderRadius: '8px',
-                                                            padding: '0.75rem 0.85rem',
-                                                            marginBottom: '1rem'
-                                                        }}>
-                                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
-                                                                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-text-main)' }}>
-                                                                    ประเภทเลขที่จะตีออกในรอบนี้:
-                                                                </span>
-                                                                <span style={{ fontSize: '0.8rem', color: 'var(--color-warning)', fontWeight: 600 }}>
-                                                                    {modalSelectedCount} รายการ ({round?.currency_symbol || '฿'}{(Number(modalSelectedAmount) || 0).toLocaleString()})
-                                                                </span>
-                                                            </div>
-
-                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '180px', overflowY: 'auto' }}>
-                                                                {Object.entries(modalBetTypeBreakdown).map(([bt, info]) => {
-                                                                    const isChecked = transferModalBetTypes[bt] !== false
-                                                                    return (
-                                                                        <label
-                                                                            key={bt}
-                                                                            style={{
-                                                                                display: 'flex',
-                                                                                alignItems: 'center',
-                                                                                justifyContent: 'space-between',
-                                                                                padding: '0.45rem 0.65rem',
-                                                                                background: isChecked ? 'rgba(245, 158, 11, 0.12)' : 'rgba(0,0,0,0.2)',
-                                                                                border: `1px solid ${isChecked ? 'rgba(245, 158, 11, 0.35)' : 'var(--color-border)'}`,
-                                                                                borderRadius: '6px',
-                                                                                cursor: 'pointer',
-                                                                                transition: 'all 0.15s ease'
-                                                                            }}
-                                                                        >
-                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                                                                                <input
-                                                                                    type="checkbox"
-                                                                                    checked={isChecked}
-                                                                                    onChange={() => {
-                                                                                        setTransferModalBetTypes(prev => ({
-                                                                                            ...prev,
-                                                                                            [bt]: !isChecked
-                                                                                        }))
-                                                                                    }}
-                                                                                    style={{ width: '16px', height: '16px', accentColor: 'var(--color-warning)' }}
-                                                                                />
-                                                                                <span style={{ fontSize: '0.85rem', fontWeight: 500, color: isChecked ? 'var(--color-text-main)' : 'var(--color-text-muted)' }}>
-                                                                                    {info.label}
-                                                                                </span>
-                                                                                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                                                                                    ({info.count} รายการ)
-                                                                                </span>
-                                                                            </div>
-                                                                            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: isChecked ? 'var(--color-warning)' : 'var(--color-text-muted)' }}>
-                                                                                {info.isSetBased ? `${info.excessSets} ชุด` : `${round?.currency_symbol || '฿'}${(Number(info.amount) || 0).toLocaleString()}`}
-                                                                            </span>
-                                                                        </label>
-                                                                    )
-                                                                })}
-                                                            </div>
-
-                                                            {modalSelectedCount === 0 && (
-                                                                <p style={{ color: 'var(--color-danger, #ef4444)', fontSize: '0.78rem', marginTop: '0.5rem', textAlign: 'center' }}>
-                                                                    * กรุณาเลือกประเภทเลขที่จะตีออกอย่างน้อย 1 ประเภท
-                                                                </p>
-                                                            )}
-                                                        </div>
-                                                    )}
-
-                                                    {/* Items Preview for Remaining / Total tab */}
-                                                    {(transferSource === 'remaining' || transferSource === 'total' || (graphTransferItems && graphTransferItems.length > 0)) && (
-                                                        <div style={{
-                                                            background: 'rgba(0,0,0,0.2)',
-                                                            border: '1px solid var(--color-border)',
-                                                            borderRadius: '8px',
-                                                            padding: '0.65rem 0.85rem',
-                                                            marginBottom: '1rem'
-                                                        }}>
-                                                            <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: '0.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                                <span>รายการที่จะตีออก ({modalSelectedCount} รายการ):</span>
-                                                                <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', fontWeight: 400 }}>
-                                                                    (คลิกเพื่อเรียงลำดับ)
-                                                                </span>
-                                                            </div>
-
-                                                            {/* Column Sort Header */}
-                                                            <div style={{
-                                                                display: 'flex',
-                                                                alignItems: 'center',
-                                                                justifyContent: 'space-between',
-                                                                padding: '0.25rem 0.55rem',
-                                                                background: 'rgba(255, 255, 255, 0.03)',
-                                                                border: '1px solid rgba(255, 255, 255, 0.06)',
-                                                                borderRadius: '6px',
-                                                                marginBottom: '0.45rem',
-                                                                fontSize: '0.75rem',
-                                                                fontWeight: 600,
-                                                                userSelect: 'none'
-                                                            }}>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleToggleModalTransferSort('number')}
-                                                                    style={{
-                                                                        background: modalTransferSortBy === 'number' ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
-                                                                        border: `1px solid ${modalTransferSortBy === 'number' ? 'rgba(245, 158, 11, 0.4)' : 'transparent'}`,
-                                                                        borderRadius: '4px',
-                                                                        padding: '0.2rem 0.5rem',
-                                                                        cursor: 'pointer',
-                                                                        font: 'inherit',
-                                                                        display: 'inline-flex',
-                                                                        alignItems: 'center',
-                                                                        gap: '0.25rem',
-                                                                        color: modalTransferSortBy === 'number' ? 'var(--color-warning)' : 'var(--color-text-muted)',
-                                                                        transition: 'all 0.15s ease'
-                                                                    }}
-                                                                    title="คลิกเพื่อเรียงตามเลข (น้อยไปมาก / มากไปน้อย)"
-                                                                >
-                                                                    <span>เลข</span>
-                                                                    <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>
-                                                                        {modalTransferSortBy === 'number' ? (modalTransferSortOrder === 'asc' ? '↑' : '↓') : <span style={{ opacity: 0.35 }}>↕</span>}
-                                                                    </span>
-                                                                </button>
-
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleToggleModalTransferSort('amount')}
-                                                                    style={{
-                                                                        background: modalTransferSortBy === 'amount' ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
-                                                                        border: `1px solid ${modalTransferSortBy === 'amount' ? 'rgba(245, 158, 11, 0.4)' : 'transparent'}`,
-                                                                        borderRadius: '4px',
-                                                                        padding: '0.2rem 0.5rem',
-                                                                        cursor: 'pointer',
-                                                                        font: 'inherit',
-                                                                        display: 'inline-flex',
-                                                                        alignItems: 'center',
-                                                                        gap: '0.25rem',
-                                                                        color: modalTransferSortBy === 'amount' ? 'var(--color-warning)' : 'var(--color-text-muted)',
-                                                                        transition: 'all 0.15s ease'
-                                                                    }}
-                                                                    title="คลิกเพื่อเรียงตามจำนวนที่ตีออก (มากไปน้อย / น้อยไปมาก)"
-                                                                >
-                                                                    <span>จำนวนที่ตีออก</span>
-                                                                    <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>
-                                                                        {modalTransferSortBy === 'amount' ? (modalTransferSortOrder === 'asc' ? '↑' : '↓') : <span style={{ opacity: 0.35 }}>↕</span>}
-                                                                    </span>
-                                                                </button>
-                                                            </div>
-
-                                                            <div style={{ maxHeight: '160px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                                                                {sortedModalSelectedItems.length === 0 ? (
-                                                                    <div style={{ textAlign: 'center', padding: '0.75rem', color: 'var(--color-text-muted)', fontSize: '0.78rem', fontStyle: 'italic' }}>
-                                                                        ไม่มีรายการที่จะตีออก (ไม่มียอดที่เกินจำนวนเงินที่เก็บไว้)
-                                                                    </div>
-                                                                ) : (
-                                                                    sortedModalSelectedItems.map((item, idx) => (
-                                                                        <div
-                                                                            key={idx}
-                                                                            style={{
-                                                                                display: 'flex',
-                                                                                alignItems: 'center',
-                                                                                justifyContent: 'space-between',
-                                                                                padding: '0.35rem 0.55rem',
-                                                                                background: 'rgba(255,255,255,0.03)',
-                                                                                borderRadius: '4px',
-                                                                                fontSize: '0.8rem'
-                                                                            }}
-                                                                        >
-                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                                                                <span style={{ fontFamily: 'monospace', fontWeight: 600, color: '#fbbf24', minWidth: '45px' }}>
-                                                                                    {item.displayNumbers || item.numbers}
-                                                                                </span>
-                                                                                <span style={{ color: 'var(--color-text-muted)', fontSize: '0.74rem' }}>
-                                                                                    {item.display_bet_type || getRemainingBetTypeDisplay(item.bet_type, round?.lottery_type)}
-                                                                                </span>
-                                                                                {item.isConvertedFromTod && (
-                                                                                    <span style={{ fontSize: '0.68rem', color: '#38bdf8', background: 'rgba(56, 189, 248, 0.12)', padding: '0.05rem 0.3rem', borderRadius: '3px' }}>
-                                                                                        แตกโต๊ด
-                                                                                    </span>
-                                                                                )}
-                                                                            </div>
-                                                                            <div style={{ textAlign: 'right' }}>
-                                                                                {(!graphTransferItems || item.isConvertedFromTod) && item.originalRemaining !== undefined && item.originalRemaining !== null && (
-                                                                                    <span style={{ color: 'var(--color-text-muted)', fontSize: '0.72rem', marginRight: '0.4rem' }}>
-                                                                                        (เดิม {round?.currency_symbol || '฿'}{(Number(item.originalRemaining) || 0).toLocaleString()})
-                                                                                    </span>
-                                                                                )}
-                                                                                <span style={{ color: 'var(--color-warning)', fontWeight: 600 }}>
-                                                                                    {item.isSetBased
-                                                                                        ? `ตีออก ${(Number(item.excess) || 0).toLocaleString()} ชุด (${round?.currency_symbol || '฿'}${((Number(item.excess) || 0) * (item.setPrice || round?.set_prices?.['4_top'] || 120)).toLocaleString()})`
-                                                                                        : `ตีออก ${round?.currency_symbol || '฿'}${(Number(item.excess) || 0).toLocaleString()}`
-                                                                                    }
-                                                                                </span>
-                                                                            </div>
-                                                                        </div>
-                                                                    ))
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    )}
-
-                                                    {/* Upstream Dealer Selection (registered upstream dealers only) */}
-                                                    <div className="form-group" style={{ marginBottom: 0 }}>
-                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.45rem' }}>
-                                                            <label className="form-label" style={{ marginBottom: 0 }}>เลือกเจ้ามือตีออก</label>
-                                                            {typeof onNavigateToUpstreamDealers === 'function' && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => {
-                                                                        setShowTransferModal(false)
-                                                                        setGraphTransferItems(null)
-                                                                        onNavigateToUpstreamDealers()
-                                                                    }}
-                                                                    style={{
-                                                                        background: 'transparent',
-                                                                        border: 'none',
-                                                                        color: 'var(--color-primary, #f59e0b)',
-                                                                        fontSize: '0.78rem',
-                                                                        fontWeight: 600,
-                                                                        cursor: 'pointer',
-                                                                        padding: '0.1rem 0.25rem',
-                                                                        textDecoration: 'underline'
-                                                                    }}
-                                                                >
-                                                                    + เพิ่มเจ้ามือตีออก
-                                                                </button>
-                                                            )}
-                                                        </div>
-
-                                                        {upstreamDealers.length > 0 ? (
-                                                            <>
-                                                                <div className="upstream-dealer-select">
-                                                                    {upstreamDealers.map(dealer => (
-                                                                        <button
-                                                                            key={dealer.id}
-                                                                            type="button"
-                                                                            className={`dealer-select-btn ${selectedUpstreamDealer?.id === dealer.id ? 'active' : ''} ${dealer.is_linked ? 'linked' : ''}`}
-                                                                            onClick={() => handleSelectUpstreamDealer(dealer)}
-                                                                        >
-                                                                            {dealer.is_linked && <FiCheck style={{ color: 'var(--color-success)' }} />}
-                                                                            {dealer.upstream_name}
-                                                                        </button>
-                                                                    ))}
-                                                                </div>
-                                                                {!selectedUpstreamDealer && (
-                                                                    <p className="form-hint" style={{ color: 'var(--color-text-muted)', marginTop: '0.45rem' }}>
-                                                                        กรุณาเลือกเจ้ามือที่ต้องการตีออกด้านบน
-                                                                    </p>
-                                                                )}
-                                                                {selectedUpstreamDealer?.is_linked && (
-                                                                    <>
-                                                                        {upstreamRoundStatus === 'checking' && (
-                                                                            <p className="form-hint" style={{ color: 'var(--color-text-muted)' }}>
-                                                                                <span className="spinner-small"></span> กำลังตรวจสอบงวดหวย...
-                                                                            </p>
-                                                                        )}
-                                                                        {upstreamRoundStatus === 'available' && (
-                                                                            <p className="form-hint success">
-                                                                                <FiCheck /> เจ้ามือมีงวดหวยเปิดรับอยู่ - เลขจะถูกส่งไปโดยอัตโนมัติ
-                                                                            </p>
-                                                                        )}
-                                                                        {upstreamRoundStatus === 'unavailable' && (
-                                                                            <p className="form-hint" style={{ color: 'var(--color-danger)' }}>
-                                                                                <FiAlertCircle /> เจ้ามือไม่มีงวดหวยประเภทนี้เปิดรับอยู่ - จะบันทึกเป็นยอดตีออกเท่านั้น
-                                                                            </p>
-                                                                        )}
-                                                                    </>
-                                                                )}
-                                                            </>
-                                                        ) : (
-                                                            <div style={{
-                                                                padding: '1rem',
-                                                                borderRadius: '10px',
-                                                                background: 'rgba(245, 158, 11, 0.08)',
-                                                                border: '1px dashed rgba(245, 158, 11, 0.35)',
-                                                                textAlign: 'center',
-                                                                display: 'flex',
-                                                                flexDirection: 'column',
-                                                                alignItems: 'center',
-                                                                gap: '0.6rem'
-                                                            }}>
-                                                                <span style={{ fontSize: '0.84rem', color: 'var(--color-text-muted)' }}>
-                                                                    ยังไม่มีรายชื่อเจ้ามือตีออกในระบบ
-                                                                </span>
-                                                                {typeof onNavigateToUpstreamDealers === 'function' && (
-                                                                    <button
-                                                                        type="button"
-                                                                        className="btn btn-primary btn-sm"
-                                                                        onClick={() => {
-                                                                            setShowTransferModal(false)
-                                                                            setGraphTransferItems(null)
-                                                                            onNavigateToUpstreamDealers()
-                                                                        }}
-                                                                    >
-                                                                        + ไปเพิ่มเจ้ามือตีออก (นอกระบบ / ในระบบ)
-                                                                    </button>
-                                                                )}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                <div className="modal-footer">
-                                                    <button className="btn btn-outline" onClick={() => { setShowTransferModal(false); setGraphTransferItems(null); }}>ยกเลิก</button>
-                                                    <button
-                                                        className="btn btn-warning"
-                                                        onClick={handleSaveTransfer}
-                                                        disabled={savingTransfer || modalSelectedCount === 0 || !selectedUpstreamDealer || (selectedUpstreamDealer?.is_linked && upstreamRoundStatus === 'unavailable') || upstreamRoundStatus === 'checking'}
-                                                    >
-                                                        {savingTransfer ? 'กำลังบันทึก...' : !selectedUpstreamDealer ? 'เลือกเจ้ามือตีออก' : (selectedUpstreamDealer?.is_linked && upstreamRoundStatus === 'unavailable') ? 'ไม่มีงวดหวยตรงกัน' : `ยืนยันตีออก (${modalSelectedCount})`}
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-
                                     {inlineTab === 'transferred' && (() => {
                                         const filteredTransfers = inlineTransfers.filter(t => {
                                             if (!isBetTypeMatched(t.bet_type, inlineSelectedBetTypes)) return false
@@ -7145,6 +6784,387 @@ export default function RoundAccordionItem({
                 onSave={handleSaveTimeExtension}
                 onRevoke={handleRevokeTimeExtension}
             />
+
+            {showTransferModal && (
+                                        <div className="modal-overlay" onClick={(e) => { e.stopPropagation(); if (!savingTransfer) { setShowTransferModal(false); setGraphTransferItems(null); } }}>
+                                            <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: (transferSource === 'remaining' || transferSource === 'total' || (graphTransferItems && graphTransferItems.length > 0)) ? '540px' : '450px' }}>
+                                                <div className="modal-header">
+                                                    <h3><FiSend /> {graphTransferItems && graphTransferItems.length > 0 ? 'ตีออกยอดตัดจากกราฟ' : (transferSource === 'total' ? 'ตีออกจากยอดรวม' : (transferSource === 'remaining' ? 'ตีออกยอดที่เหลือ' : 'ตีออกยอดเกิน'))}</h3>
+                                                    <button className="modal-close" disabled={savingTransfer} onClick={() => { if (!savingTransfer) { setShowTransferModal(false); setGraphTransferItems(null); } }}><FiX /></button>
+                                                </div>
+                                                <div className="modal-body">
+                                                    {savingTransfer && (
+                                                        <div style={{
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            gap: '0.6rem',
+                                                            padding: '0.75rem 1rem',
+                                                            marginBottom: '0.85rem',
+                                                            borderRadius: '10px',
+                                                            background: 'rgba(245, 158, 11, 0.14)',
+                                                            border: '1px solid rgba(245, 158, 11, 0.45)',
+                                                            color: '#fbbf24',
+                                                            fontWeight: 600,
+                                                            fontSize: '0.88rem'
+                                                        }}>
+                                                            <span className="spinner-small"></span>
+                                                            <span>กำลังดำเนินการตีออก {modalSelectedCount} รายการ กรุณารอสักครู่...</span>
+                                                        </div>
+                                                    )}
+                                                    {/* Remaining / Total / Graph Tab: Summary Banner */}
+                                                    {(transferSource === 'remaining' || transferSource === 'total' || (graphTransferItems && graphTransferItems.length > 0)) && (
+                                                        <div style={{
+                                                            background: 'rgba(245, 158, 11, 0.08)',
+                                                            border: '1px solid rgba(245, 158, 11, 0.25)',
+                                                            borderRadius: '8px',
+                                                            padding: '0.75rem 0.9rem',
+                                                            marginBottom: '1rem',
+                                                            display: 'flex',
+                                                            justifyContent: 'space-between',
+                                                            alignItems: 'center',
+                                                            flexWrap: 'wrap',
+                                                            gap: '0.5rem'
+                                                        }}>
+                                                            <div>
+                                                                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                                                                    สรุปยอดที่จะตีออก:
+                                                                </div>
+                                                                <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--color-warning)' }}>
+                                                                    {modalSelectedCount} รายการ • {round?.currency_symbol || '฿'}{(Number(modalSelectedAmount) || 0).toLocaleString()}
+                                                                </div>
+                                                            </div>
+                                                            {((transferSource === 'remaining' && isConvertTodToTopRemainingActive) || (transferSource === 'total' && isConvertTodToTopTotalActive) || (transferSource === 'excess' && isConvertTodToTopActive)) && modalSelectedItems.some(item => item.isConvertedFromTod) && (
+                                                                <span style={{
+                                                                    fontSize: '0.74rem',
+                                                                    color: '#38bdf8',
+                                                                    background: 'rgba(56, 189, 248, 0.12)',
+                                                                    border: '1px solid rgba(56, 189, 248, 0.3)',
+                                                                    padding: '0.25rem 0.55rem',
+                                                                    borderRadius: '4px',
+                                                                    fontWeight: 500
+                                                                }}>
+                                                                    ✨ แปลง 3 ตัวโต๊ดเป็น{round?.lottery_type === 'thai' ? 'บน' : 'ตรง'}แล้ว
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    )}
+
+                                                    {/* Bet Type Breakdown & Selection Checklist */}
+                                                    {(transferSource === 'excess' || (graphTransferItems && graphTransferItems.length > 0)) && (
+                                                        <div style={{
+                                                            background: 'var(--color-surface-light, rgba(255,255,255,0.04))',
+                                                            border: '1px solid var(--color-border, #334155)',
+                                                            borderRadius: '8px',
+                                                            padding: '0.75rem 0.85rem',
+                                                            marginBottom: '1rem'
+                                                        }}>
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+                                                                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-text-main)' }}>
+                                                                    ประเภทเลขที่จะตีออกในรอบนี้:
+                                                                </span>
+                                                                <span style={{ fontSize: '0.8rem', color: 'var(--color-warning)', fontWeight: 600 }}>
+                                                                    {modalSelectedCount} รายการ ({round?.currency_symbol || '฿'}{(Number(modalSelectedAmount) || 0).toLocaleString()})
+                                                                </span>
+                                                            </div>
+
+                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '180px', overflowY: 'auto' }}>
+                                                                {Object.entries(modalBetTypeBreakdown).map(([bt, info]) => {
+                                                                    const isChecked = transferModalBetTypes[bt] !== false
+                                                                    return (
+                                                                        <label
+                                                                            key={bt}
+                                                                            style={{
+                                                                                display: 'flex',
+                                                                                alignItems: 'center',
+                                                                                justifyContent: 'space-between',
+                                                                                padding: '0.45rem 0.65rem',
+                                                                                background: isChecked ? 'rgba(245, 158, 11, 0.12)' : 'rgba(0,0,0,0.2)',
+                                                                                border: `1px solid ${isChecked ? 'rgba(245, 158, 11, 0.35)' : 'var(--color-border)'}`,
+                                                                                borderRadius: '6px',
+                                                                                cursor: 'pointer',
+                                                                                transition: 'all 0.15s ease'
+                                                                            }}
+                                                                        >
+                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                                                                                <input
+                                                                                    type="checkbox"
+                                                                                    checked={isChecked}
+                                                                                    onChange={() => {
+                                                                                        setTransferModalBetTypes(prev => ({
+                                                                                            ...prev,
+                                                                                            [bt]: !isChecked
+                                                                                        }))
+                                                                                    }}
+                                                                                    style={{ width: '16px', height: '16px', accentColor: 'var(--color-warning)' }}
+                                                                                />
+                                                                                <span style={{ fontSize: '0.85rem', fontWeight: 500, color: isChecked ? 'var(--color-text-main)' : 'var(--color-text-muted)' }}>
+                                                                                    {info.label}
+                                                                                </span>
+                                                                                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                                                                                    ({info.count} รายการ)
+                                                                                </span>
+                                                                            </div>
+                                                                            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: isChecked ? 'var(--color-warning)' : 'var(--color-text-muted)' }}>
+                                                                                {info.isSetBased ? `${info.excessSets} ชุด` : `${round?.currency_symbol || '฿'}${(Number(info.amount) || 0).toLocaleString()}`}
+                                                                            </span>
+                                                                        </label>
+                                                                    )
+                                                                })}
+                                                            </div>
+
+                                                            {modalSelectedCount === 0 && (
+                                                                <p style={{ color: 'var(--color-danger, #ef4444)', fontSize: '0.78rem', marginTop: '0.5rem', textAlign: 'center' }}>
+                                                                    * กรุณาเลือกประเภทเลขที่จะตีออกอย่างน้อย 1 ประเภท
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    )}
+
+                                                    {/* Items Preview for Remaining / Total tab */}
+                                                    {(transferSource === 'remaining' || transferSource === 'total' || (graphTransferItems && graphTransferItems.length > 0)) && (
+                                                        <div style={{
+                                                            background: 'rgba(0,0,0,0.2)',
+                                                            border: '1px solid var(--color-border)',
+                                                            borderRadius: '8px',
+                                                            padding: '0.65rem 0.85rem',
+                                                            marginBottom: '1rem'
+                                                        }}>
+                                                            <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: '0.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                                <span>รายการที่จะตีออก ({modalSelectedCount} รายการ):</span>
+                                                                <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', fontWeight: 400 }}>
+                                                                    (คลิกเพื่อเรียงลำดับ)
+                                                                </span>
+                                                            </div>
+
+                                                            {/* Column Sort Header */}
+                                                            <div style={{
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'space-between',
+                                                                padding: '0.25rem 0.55rem',
+                                                                background: 'rgba(255, 255, 255, 0.03)',
+                                                                border: '1px solid rgba(255, 255, 255, 0.06)',
+                                                                borderRadius: '6px',
+                                                                marginBottom: '0.45rem',
+                                                                fontSize: '0.75rem',
+                                                                fontWeight: 600,
+                                                                userSelect: 'none'
+                                                            }}>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleToggleModalTransferSort('number')}
+                                                                    style={{
+                                                                        background: modalTransferSortBy === 'number' ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
+                                                                        border: `1px solid ${modalTransferSortBy === 'number' ? 'rgba(245, 158, 11, 0.4)' : 'transparent'}`,
+                                                                        borderRadius: '4px',
+                                                                        padding: '0.2rem 0.5rem',
+                                                                        cursor: 'pointer',
+                                                                        font: 'inherit',
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '0.25rem',
+                                                                        color: modalTransferSortBy === 'number' ? 'var(--color-warning)' : 'var(--color-text-muted)',
+                                                                        transition: 'all 0.15s ease'
+                                                                    }}
+                                                                    title="คลิกเพื่อเรียงตามเลข (น้อยไปมาก / มากไปน้อย)"
+                                                                >
+                                                                    <span>เลข</span>
+                                                                    <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>
+                                                                        {modalTransferSortBy === 'number' ? (modalTransferSortOrder === 'asc' ? '↑' : '↓') : <span style={{ opacity: 0.35 }}>↕</span>}
+                                                                    </span>
+                                                                </button>
+
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleToggleModalTransferSort('amount')}
+                                                                    style={{
+                                                                        background: modalTransferSortBy === 'amount' ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
+                                                                        border: `1px solid ${modalTransferSortBy === 'amount' ? 'rgba(245, 158, 11, 0.4)' : 'transparent'}`,
+                                                                        borderRadius: '4px',
+                                                                        padding: '0.2rem 0.5rem',
+                                                                        cursor: 'pointer',
+                                                                        font: 'inherit',
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '0.25rem',
+                                                                        color: modalTransferSortBy === 'amount' ? 'var(--color-warning)' : 'var(--color-text-muted)',
+                                                                        transition: 'all 0.15s ease'
+                                                                    }}
+                                                                    title="คลิกเพื่อเรียงตามจำนวนที่ตีออก (มากไปน้อย / น้อยไปมาก)"
+                                                                >
+                                                                    <span>จำนวนที่ตีออก</span>
+                                                                    <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>
+                                                                        {modalTransferSortBy === 'amount' ? (modalTransferSortOrder === 'asc' ? '↑' : '↓') : <span style={{ opacity: 0.35 }}>↕</span>}
+                                                                    </span>
+                                                                </button>
+                                                            </div>
+
+                                                            <div style={{ maxHeight: '160px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                                                                {sortedModalSelectedItems.length === 0 ? (
+                                                                    <div style={{ textAlign: 'center', padding: '0.75rem', color: 'var(--color-text-muted)', fontSize: '0.78rem', fontStyle: 'italic' }}>
+                                                                        ไม่มีรายการที่จะตีออก (ไม่มียอดที่เกินจำนวนเงินที่เก็บไว้)
+                                                                    </div>
+                                                                ) : (
+                                                                    sortedModalSelectedItems.map((item, idx) => (
+                                                                        <div
+                                                                            key={idx}
+                                                                            style={{
+                                                                                display: 'flex',
+                                                                                alignItems: 'center',
+                                                                                justifyContent: 'space-between',
+                                                                                padding: '0.35rem 0.55rem',
+                                                                                background: 'rgba(255,255,255,0.03)',
+                                                                                borderRadius: '4px',
+                                                                                fontSize: '0.8rem'
+                                                                            }}
+                                                                        >
+                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                                                <span style={{ fontFamily: 'monospace', fontWeight: 600, color: '#fbbf24', minWidth: '45px' }}>
+                                                                                    {item.displayNumbers || item.numbers}
+                                                                                </span>
+                                                                                <span style={{ color: 'var(--color-text-muted)', fontSize: '0.74rem' }}>
+                                                                                    {item.display_bet_type || getRemainingBetTypeDisplay(item.bet_type, round?.lottery_type)}
+                                                                                </span>
+                                                                                {item.isConvertedFromTod && (
+                                                                                    <span style={{ fontSize: '0.68rem', color: '#38bdf8', background: 'rgba(56, 189, 248, 0.12)', padding: '0.05rem 0.3rem', borderRadius: '3px' }}>
+                                                                                        แตกโต๊ด
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                            <div style={{ textAlign: 'right' }}>
+                                                                                {(!graphTransferItems || item.isConvertedFromTod) && item.originalRemaining !== undefined && item.originalRemaining !== null && (
+                                                                                    <span style={{ color: 'var(--color-text-muted)', fontSize: '0.72rem', marginRight: '0.4rem' }}>
+                                                                                        (เดิม {round?.currency_symbol || '฿'}{(Number(item.originalRemaining) || 0).toLocaleString()})
+                                                                                    </span>
+                                                                                )}
+                                                                                <span style={{ color: 'var(--color-warning)', fontWeight: 600 }}>
+                                                                                    {item.isSetBased
+                                                                                        ? `ตีออก ${(Number(item.excess) || 0).toLocaleString()} ชุด (${round?.currency_symbol || '฿'}${((Number(item.excess) || 0) * (item.setPrice || round?.set_prices?.['4_top'] || 120)).toLocaleString()})`
+                                                                                        : `ตีออก ${round?.currency_symbol || '฿'}${(Number(item.excess) || 0).toLocaleString()}`
+                                                                                    }
+                                                                                </span>
+                                                                            </div>
+                                                                        </div>
+                                                                    ))
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Upstream Dealer Selection (registered upstream dealers only) */}
+                                                    <div className="form-group" style={{ marginBottom: 0 }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.45rem' }}>
+                                                            <label className="form-label" style={{ marginBottom: 0 }}>เลือกเจ้ามือตีออก</label>
+                                                            {typeof onNavigateToUpstreamDealers === 'function' && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setShowTransferModal(false)
+                                                                        setGraphTransferItems(null)
+                                                                        onNavigateToUpstreamDealers()
+                                                                    }}
+                                                                    style={{
+                                                                        background: 'transparent',
+                                                                        border: 'none',
+                                                                        color: 'var(--color-primary, #f59e0b)',
+                                                                        fontSize: '0.78rem',
+                                                                        fontWeight: 600,
+                                                                        cursor: 'pointer',
+                                                                        padding: '0.1rem 0.25rem',
+                                                                        textDecoration: 'underline'
+                                                                    }}
+                                                                >
+                                                                    + เพิ่มเจ้ามือตีออก
+                                                                </button>
+                                                            )}
+                                                        </div>
+
+                                                        {upstreamDealers.length > 0 ? (
+                                                            <>
+                                                                <div className="upstream-dealer-select">
+                                                                    {upstreamDealers.map(dealer => (
+                                                                        <button
+                                                                            key={dealer.id}
+                                                                            type="button"
+                                                                            className={`dealer-select-btn ${selectedUpstreamDealer?.id === dealer.id ? 'active' : ''} ${dealer.is_linked ? 'linked' : ''}`}
+                                                                            onClick={() => handleSelectUpstreamDealer(dealer)}
+                                                                        >
+                                                                            {dealer.is_linked && <FiCheck style={{ color: 'var(--color-success)' }} />}
+                                                                            {dealer.upstream_name}
+                                                                        </button>
+                                                                    ))}
+                                                                </div>
+                                                                {!selectedUpstreamDealer && (
+                                                                    <p className="form-hint" style={{ color: 'var(--color-text-muted)', marginTop: '0.45rem' }}>
+                                                                        กรุณาเลือกเจ้ามือที่ต้องการตีออกด้านบน
+                                                                    </p>
+                                                                )}
+                                                                {selectedUpstreamDealer?.is_linked && (
+                                                                    <>
+                                                                        {upstreamRoundStatus === 'checking' && (
+                                                                            <p className="form-hint" style={{ color: 'var(--color-text-muted)' }}>
+                                                                                <span className="spinner-small"></span> กำลังตรวจสอบงวดหวย...
+                                                                            </p>
+                                                                        )}
+                                                                        {upstreamRoundStatus === 'available' && (
+                                                                            <p className="form-hint success">
+                                                                                <FiCheck /> เจ้ามือมีงวดหวยเปิดรับอยู่ - เลขจะถูกส่งไปโดยอัตโนมัติ
+                                                                            </p>
+                                                                        )}
+                                                                        {upstreamRoundStatus === 'unavailable' && (
+                                                                            <p className="form-hint" style={{ color: 'var(--color-danger)' }}>
+                                                                                <FiAlertCircle /> เจ้ามือไม่มีงวดหวยประเภทนี้เปิดรับอยู่ - จะบันทึกเป็นยอดตีออกเท่านั้น
+                                                                            </p>
+                                                                        )}
+                                                                    </>
+                                                                )}
+                                                            </>
+                                                        ) : (
+                                                            <div style={{
+                                                                padding: '1rem',
+                                                                borderRadius: '10px',
+                                                                background: 'rgba(245, 158, 11, 0.08)',
+                                                                border: '1px dashed rgba(245, 158, 11, 0.35)',
+                                                                textAlign: 'center',
+                                                                display: 'flex',
+                                                                flexDirection: 'column',
+                                                                alignItems: 'center',
+                                                                gap: '0.6rem'
+                                                            }}>
+                                                                <span style={{ fontSize: '0.84rem', color: 'var(--color-text-muted)' }}>
+                                                                    ยังไม่มีรายชื่อเจ้ามือตีออกในระบบ
+                                                                </span>
+                                                                {typeof onNavigateToUpstreamDealers === 'function' && (
+                                                                    <button
+                                                                        type="button"
+                                                                        className="btn btn-primary btn-sm"
+                                                                        onClick={() => {
+                                                                            setShowTransferModal(false)
+                                                                            setGraphTransferItems(null)
+                                                                            onNavigateToUpstreamDealers()
+                                                                        }}
+                                                                    >
+                                                                        + ไปเพิ่มเจ้ามือตีออก (นอกระบบ / ในระบบ)
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="modal-footer">
+                                                    <button className="btn btn-outline" disabled={savingTransfer} onClick={() => { if (!savingTransfer) { setShowTransferModal(false); setGraphTransferItems(null); } }}>ยกเลิก</button>
+                                                    <button
+                                                        className="btn btn-warning"
+                                                        onClick={handleSaveTransfer}
+                                                        disabled={savingTransfer || modalSelectedCount === 0 || !selectedUpstreamDealer || (selectedUpstreamDealer?.is_linked && upstreamRoundStatus === 'unavailable') || upstreamRoundStatus === 'checking'}
+                                                    >
+                                                        {savingTransfer ? 'กำลังดำเนินการตีออก...' : !selectedUpstreamDealer ? 'เลือกเจ้ามือตีออก' : (selectedUpstreamDealer?.is_linked && upstreamRoundStatus === 'unavailable') ? 'ไม่มีงวดหวยตรงกัน' : `ยืนยันตีออก (${modalSelectedCount})`}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
 
             {showGraphLayoffModal && (
                 <GraphLayoffModal
