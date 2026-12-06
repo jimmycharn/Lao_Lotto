@@ -421,22 +421,6 @@ export default function TotalLayoffPanel({
                                         }}>
                                             <button
                                                 type="button"
-                                                onClick={() => onPercentRoundingChange('floor')}
-                                                title="ปัดเศษยอดตีออกลงเป็นจำนวนเต็ม (เช่น 1 บาท เก็บ 50% → ตีออก ฿0, เก็บ ฿1)"
-                                                style={{
-                                                    padding: '0.15rem 0.45rem',
-                                                    fontSize: '0.71rem',
-                                                    fontWeight: percentRounding === 'floor' ? 600 : 400,
-                                                    border: 'none',
-                                                    cursor: 'pointer',
-                                                    background: percentRounding === 'floor' ? 'rgba(245, 158, 11, 0.22)' : 'transparent',
-                                                    color: percentRounding === 'floor' ? '#fbbf24' : 'var(--color-text-muted)'
-                                                }}
-                                            >
-                                                ปัดตีออกลง
-                                            </button>
-                                            <button
-                                                type="button"
                                                 onClick={() => onPercentRoundingChange('ceil')}
                                                 title="ปัดเศษยอดตีออกขึ้นเป็นจำนวนเต็ม (เช่น 1 บาท เก็บ 50% → ตีออก ฿1, เก็บ ฿0)"
                                                 style={{
@@ -444,13 +428,29 @@ export default function TotalLayoffPanel({
                                                     fontSize: '0.71rem',
                                                     fontWeight: percentRounding === 'ceil' ? 600 : 400,
                                                     border: 'none',
-                                                    borderLeft: '1px solid var(--color-border)',
                                                     cursor: 'pointer',
                                                     background: percentRounding === 'ceil' ? 'rgba(56, 189, 248, 0.22)' : 'transparent',
                                                     color: percentRounding === 'ceil' ? '#38bdf8' : 'var(--color-text-muted)'
                                                 }}
                                             >
-                                                ปัดตีออกขึ้น
+                                                ปัดขึ้น
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => onPercentRoundingChange('floor')}
+                                                title="ปัดเศษยอดตีออกลงเป็นจำนวนเต็ม (เช่น 1 บาท เก็บ 50% → ตีออก ฿0, เก็บ ฿1)"
+                                                style={{
+                                                    padding: '0.15rem 0.45rem',
+                                                    fontSize: '0.71rem',
+                                                    fontWeight: percentRounding === 'floor' ? 600 : 400,
+                                                    border: 'none',
+                                                    borderLeft: '1px solid var(--color-border)',
+                                                    cursor: 'pointer',
+                                                    background: percentRounding === 'floor' ? 'rgba(245, 158, 11, 0.22)' : 'transparent',
+                                                    color: percentRounding === 'floor' ? '#fbbf24' : 'var(--color-text-muted)'
+                                                }}
+                                            >
+                                                ปัดลง
                                             </button>
                                         </div>
                                     </div>
