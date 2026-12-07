@@ -296,6 +296,7 @@ export function computeOverviewStats(rounds = [], centralMap = null) {
     let auditLockedRounds = 0
     let suspiciousRounds = 0
     let totalSubmissions = 0
+    let totalBills = 0
     let totalAmount = 0
 
     rounds.forEach(r => {
@@ -322,6 +323,7 @@ export function computeOverviewStats(rounds = [], centralMap = null) {
         }
 
         totalSubmissions += Number(r.submission_count) || 0
+        totalBills += Number(r.bill_count) || 0
         totalAmount += Number(r.total_amount) || 0
     })
 
@@ -334,6 +336,7 @@ export function computeOverviewStats(rounds = [], centralMap = null) {
         auditLockedRounds,
         suspiciousRounds,
         totalSubmissions,
+        totalBills,
         totalAmount
     }
 }
@@ -1004,10 +1007,12 @@ export default function DealerRoundsAdminTab({ currentUser }) {
                         <FiDatabase />
                     </div>
                     <div className="stat-info">
-                        <span className="stat-label">โพยรวมในระบบ</span>
-                        <span className="stat-value">{stats.totalSubmissions.toLocaleString('th-TH')}</span>
+                        <span className="stat-label">ใบโพย / รายการแทง</span>
+                        <span className="stat-value">
+                            {stats.totalBills.toLocaleString('th-TH')} <small style={{ fontSize: '0.58em', fontWeight: 500, opacity: 0.85 }}>ใบโพย</small>
+                        </span>
                         <span className="stat-sub">
-                            ฿{stats.totalAmount.toLocaleString('th-TH', { maximumFractionDigits: 0 })}
+                            {stats.totalSubmissions.toLocaleString('th-TH')} รายการ • ฿{stats.totalAmount.toLocaleString('th-TH', { maximumFractionDigits: 0 })}
                         </span>
                     </div>
                 </div>
@@ -1026,13 +1031,15 @@ export default function DealerRoundsAdminTab({ currentUser }) {
                         >
                             <option value="all">เจ้ามือทั้งหมด ({dealers.length} เจ้ามือ)</option>
                             {dealers.map(dealer => {
-                                const dealerRoundsCount = rounds.filter(r => r.dealer_id === dealer.id).length
-                                const dealerSubsCount = rounds
-                                    .filter(r => r.dealer_id === dealer.id)
+                                const dealerRoundsList = rounds.filter(r => r.dealer_id === dealer.id)
+                                const dealerRoundsCount = dealerRoundsList.length
+                                const dealerBillsCount = dealerRoundsList
+                                    .reduce((sum, r) => sum + (Number(r.bill_count) || 0), 0)
+                                const dealerSubsCount = dealerRoundsList
                                     .reduce((sum, r) => sum + (Number(r.submission_count) || 0), 0)
                                 return (
                                     <option key={dealer.id} value={dealer.id}>
-                                        {dealer.full_name} ({dealerRoundsCount} งวด • {dealerSubsCount.toLocaleString()} โพย)
+                                        {dealer.full_name} ({dealerRoundsCount} งวด • {dealerBillsCount.toLocaleString()} ใบโพย / {dealerSubsCount.toLocaleString()} รายการ)
                                     </option>
                                 )
                             })}
@@ -1261,6 +1268,7 @@ export default function DealerRoundsAdminTab({ currentUser }) {
                         const chargedFee = Number(round.charged_credit_amount) || 0
                         const dealerPkgInfo = formatDealerPackageInfo(packageByDealerId.get(round.dealer_id))
                         const subCount = Number(round.submission_count) || 0
+                        const billCount = Number(round.bill_count) || 0
                         const totalAmt = Number(round.total_amount) || 0
                         const {
                             totalComm,
@@ -1364,10 +1372,10 @@ export default function DealerRoundsAdminTab({ currentUser }) {
                                     {/* Submissions & Amount metric bar */}
                                     <div className={`submissions-metric-box ${subCount > 1000 ? 'warning-load' : ''}`}>
                                         <div className="metric-col">
-                                            <span className="metric-label">จำนวนโพยในงวด</span>
+                                            <span className="metric-label">ใบโพย / รายการแทง</span>
                                             <span className="metric-value count">
                                                 <FiDatabase style={{ marginRight: '4px', verticalAlign: 'middle' }} />
-                                                {subCount.toLocaleString('th-TH')} รายการ
+                                                {billCount.toLocaleString('th-TH')} ใบโพย ({subCount.toLocaleString('th-TH')} รายการ)
                                             </span>
                                         </div>
                                         <div className="metric-col right">
@@ -1649,9 +1657,9 @@ export default function DealerRoundsAdminTab({ currentUser }) {
                         <div className="modal-body audit-modal-body">
                             <div className="target-round-summary-card">
                                 <div className="summary-row">
-                                    <span className="summary-label">จำนวนโพย / ยอดแทง:</span>
+                                    <span className="summary-label">ใบโพย / รายการแทง / ยอดแทง:</span>
                                     <span className="summary-value">
-                                        {(Number(auditingRound.submission_count) || 0).toLocaleString('th-TH')} รายการ (฿{(Number(auditingRound.total_amount) || 0).toLocaleString('th-TH')})
+                                        {(Number(auditingRound.bill_count) || 0).toLocaleString('th-TH')} ใบโพย ({(Number(auditingRound.submission_count) || 0).toLocaleString('th-TH')} รายการ) • ฿{(Number(auditingRound.total_amount) || 0).toLocaleString('th-TH')}
                                     </span>
                                 </div>
                                 <div className="summary-row">
