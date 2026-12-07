@@ -468,8 +468,8 @@ export default function TotalLayoffPanel({
                         {isSettingsOpen ? (
                         <div style={{
                             display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-                            gap: '0.5rem'
+                            gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                            gap: '0.55rem'
                         }}>
                             {betTypeList.map(bt => {
                                 const retainVal = retainByType[bt.bet_type] ?? ''
@@ -485,21 +485,20 @@ export default function TotalLayoffPanel({
                                         key={`total-retain-${bt.bet_type}`}
                                         style={{
                                             display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            flexWrap: 'wrap',
-                                            padding: '0.6rem 0.9rem',
+                                            flexDirection: 'column',
+                                            padding: '0.65rem 0.75rem',
                                             background: isConfigured ? 'rgba(245, 158, 11, 0.1)' : 'rgba(0, 0, 0, 0.25)',
                                             border: `1px solid ${isConfigured ? 'rgba(245, 158, 11, 0.4)' : 'var(--color-border, #334155)'}`,
                                             borderRadius: '8px',
-                                            gap: '0.5rem 0.85rem'
+                                            gap: '0.5rem'
                                         }}
                                     >
-                                        <div style={{ display: 'flex', flexDirection: 'column', minWidth: '115px', flex: '1 1 115px' }}>
-                                            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: isConfigured ? '#fbbf24' : 'var(--color-text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                        {/* Row 1: Bet type name + item count/status on the same line */}
+                                        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                            <span style={{ fontSize: '0.84rem', fontWeight: 600, color: isConfigured ? '#fbbf24' : 'var(--color-text-main)' }}>
                                                 {bt.label}
                                             </span>
-                                            <span style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)' }}>
+                                            <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
                                                 {bt.count} รายการ{' '}
                                                 {hasRetain
                                                     ? (bt.isSetBased
@@ -517,98 +516,105 @@ export default function TotalLayoffPanel({
                                             </span>
                                         </div>
 
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'flex-end', marginLeft: 'auto', paddingRight: '0.2rem' }}>
-                                            {/* Row 1: Retain input (+ ฿/% mode switch for non-set types only) */}
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                                                <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', minWidth: '30px', textAlign: 'right' }}>เก็บ:</span>
-                                                {!bt.isSetBased && (
-                                                    <div style={{
-                                                        display: 'inline-flex',
-                                                        borderRadius: '4px',
-                                                        border: '1px solid var(--color-border)',
-                                                        overflow: 'hidden',
-                                                        background: 'var(--color-surface, #0f172a)'
-                                                    }}>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => onRetainModeByTypeChange(prev => ({ ...prev, [bt.bet_type]: 'amount' }))}
-                                                            title="เก็บเป็นจำนวนเงิน"
-                                                            style={{
-                                                                padding: '0.15rem 0.35rem',
-                                                                fontSize: '0.68rem',
-                                                                fontWeight: retainMode === 'amount' ? 700 : 400,
-                                                                border: 'none',
-                                                                cursor: 'pointer',
-                                                                background: retainMode === 'amount' ? 'rgba(245, 158, 11, 0.25)' : 'transparent',
-                                                                color: retainMode === 'amount' ? '#fbbf24' : 'var(--color-text-muted)'
-                                                            }}
-                                                        >
-                                                            {currency}
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => onRetainModeByTypeChange(prev => ({ ...prev, [bt.bet_type]: 'percent' }))}
-                                                            title="เก็บเป็นเปอร์เซ็นต์ (%)"
-                                                            style={{
-                                                                padding: '0.15rem 0.35rem',
-                                                                fontSize: '0.68rem',
-                                                                fontWeight: retainMode === 'percent' ? 700 : 400,
-                                                                border: 'none',
-                                                                borderLeft: '1px solid var(--color-border)',
-                                                                cursor: 'pointer',
-                                                                background: retainMode === 'percent' ? 'rgba(16, 185, 129, 0.25)' : 'transparent',
-                                                                color: retainMode === 'percent' ? '#34d399' : 'var(--color-text-muted)'
-                                                            }}
-                                                        >
-                                                            %
-                                                        </button>
-                                                    </div>
-                                                )}
-                                                <div style={{ position: 'relative', width: '96px' }}>
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        step={bt.isSetBased ? '1' : undefined}
-                                                        max={!bt.isSetBased && retainMode === 'percent' ? '100' : undefined}
-                                                        placeholder="ออกหมด"
-                                                        value={retainVal}
-                                                        onChange={(e) => {
-                                                            const val = e.target.value
-                                                            onRetainByTypeChange(prev => ({
-                                                                ...prev,
-                                                                [bt.bet_type]: val
-                                                            }))
-                                                        }}
-                                                        style={{
-                                                            width: '100%',
-                                                            padding: bt.isSetBased ? '0.24rem 1.75rem 0.24rem 0.4rem' : '0.24rem 1.25rem 0.24rem 0.4rem',
-                                                            fontSize: '0.76rem',
-                                                            fontWeight: 600,
-                                                            borderRadius: '5px',
+                                        {/* Row 2: Full-width stretched 2-column inputs */}
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem' }}>
+                                            {/* Column 1: Retain input (+ ฿/% mode switch for non-set types only) */}
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0 }}>
+                                                <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>เก็บ</span>
+                                                <div style={{ display: 'flex', alignItems: 'stretch', gap: '0.3rem', minWidth: 0 }}>
+                                                    {!bt.isSetBased && (
+                                                        <div style={{
+                                                            display: 'inline-flex',
+                                                            flexShrink: 0,
+                                                            borderRadius: '6px',
                                                             border: '1px solid var(--color-border)',
+                                                            overflow: 'hidden',
                                                             background: 'var(--color-surface, #0f172a)',
-                                                            color: hasRetain ? (!bt.isSetBased && retainMode === 'percent' ? '#34d399' : '#fbbf24') : 'var(--color-text-main)',
-                                                            textAlign: 'right'
-                                                        }}
-                                                    />
-                                                    <span style={{
-                                                        position: 'absolute',
-                                                        right: '0.35rem',
-                                                        top: '50%',
-                                                        transform: 'translateY(-50%)',
-                                                        fontSize: '0.68rem',
-                                                        color: 'var(--color-text-muted)',
-                                                        pointerEvents: 'none'
-                                                    }}>
-                                                        {bt.isSetBased ? 'ชุด' : (retainMode === 'percent' ? '%' : unitLabel)}
-                                                    </span>
+                                                            height: '36px'
+                                                        }}>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => onRetainModeByTypeChange(prev => ({ ...prev, [bt.bet_type]: 'amount' }))}
+                                                                title="เก็บเป็นจำนวนเงิน"
+                                                                style={{
+                                                                    padding: '0 0.42rem',
+                                                                    fontSize: '0.74rem',
+                                                                    fontWeight: retainMode === 'amount' ? 700 : 400,
+                                                                    border: 'none',
+                                                                    cursor: 'pointer',
+                                                                    background: retainMode === 'amount' ? 'rgba(245, 158, 11, 0.25)' : 'transparent',
+                                                                    color: retainMode === 'amount' ? '#fbbf24' : 'var(--color-text-muted)'
+                                                                }}
+                                                            >
+                                                                {currency}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => onRetainModeByTypeChange(prev => ({ ...prev, [bt.bet_type]: 'percent' }))}
+                                                                title="เก็บเป็นเปอร์เซ็นต์ (%)"
+                                                                style={{
+                                                                    padding: '0 0.42rem',
+                                                                    fontSize: '0.74rem',
+                                                                    fontWeight: retainMode === 'percent' ? 700 : 400,
+                                                                    border: 'none',
+                                                                    borderLeft: '1px solid var(--color-border)',
+                                                                    cursor: 'pointer',
+                                                                    background: retainMode === 'percent' ? 'rgba(16, 185, 129, 0.25)' : 'transparent',
+                                                                    color: retainMode === 'percent' ? '#34d399' : 'var(--color-text-muted)'
+                                                                }}
+                                                            >
+                                                                %
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                    <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step={bt.isSetBased ? '1' : undefined}
+                                                            max={!bt.isSetBased && retainMode === 'percent' ? '100' : undefined}
+                                                            placeholder="ออกหมด"
+                                                            value={retainVal}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value
+                                                                onRetainByTypeChange(prev => ({
+                                                                    ...prev,
+                                                                    [bt.bet_type]: val
+                                                                }))
+                                                            }}
+                                                            style={{
+                                                                width: '100%',
+                                                                height: '36px',
+                                                                padding: bt.isSetBased ? '0.35rem 1.85rem 0.35rem 0.5rem' : '0.35rem 1.4rem 0.35rem 0.5rem',
+                                                                fontSize: '0.82rem',
+                                                                fontWeight: 600,
+                                                                borderRadius: '6px',
+                                                                border: '1px solid var(--color-border)',
+                                                                background: 'var(--color-surface, #0f172a)',
+                                                                color: hasRetain ? (!bt.isSetBased && retainMode === 'percent' ? '#34d399' : '#fbbf24') : 'var(--color-text-main)',
+                                                                textAlign: 'right',
+                                                                boxSizing: 'border-box'
+                                                            }}
+                                                        />
+                                                        <span style={{
+                                                            position: 'absolute',
+                                                            right: '0.45rem',
+                                                            top: '50%',
+                                                            transform: 'translateY(-50%)',
+                                                            fontSize: '0.72rem',
+                                                            color: 'var(--color-text-muted)',
+                                                            pointerEvents: 'none'
+                                                        }}>
+                                                            {bt.isSetBased ? 'ชุด' : (retainMode === 'percent' ? '%' : unitLabel)}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                             </div>
 
-                                            {/* Row 2: Split cap input */}
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                                                <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', minWidth: '46px', textAlign: 'right' }}>ตีไม่เกิน:</span>
-                                                <div style={{ position: 'relative', width: '96px' }}>
+                                            {/* Column 2: Split cap input */}
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0 }}>
+                                                <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>ตีไม่เกิน</span>
+                                                <div style={{ position: 'relative', width: '100%' }}>
                                                     <input
                                                         type="number"
                                                         min="1"
@@ -624,22 +630,24 @@ export default function TotalLayoffPanel({
                                                         }}
                                                         style={{
                                                             width: '100%',
-                                                            padding: bt.isSetBased ? '0.24rem 1.75rem 0.24rem 0.4rem' : '0.24rem 1.25rem 0.24rem 0.4rem',
-                                                            fontSize: '0.76rem',
+                                                            height: '36px',
+                                                            padding: bt.isSetBased ? '0.35rem 1.85rem 0.35rem 0.5rem' : '0.35rem 1.4rem 0.35rem 0.5rem',
+                                                            fontSize: '0.82rem',
                                                             fontWeight: 600,
-                                                            borderRadius: '5px',
+                                                            borderRadius: '6px',
                                                             border: '1px solid var(--color-border)',
                                                             background: 'var(--color-surface, #0f172a)',
                                                             color: hasCap ? '#38bdf8' : 'var(--color-text-main)',
-                                                            textAlign: 'right'
+                                                            textAlign: 'right',
+                                                            boxSizing: 'border-box'
                                                         }}
                                                     />
                                                     <span style={{
                                                         position: 'absolute',
-                                                        right: '0.35rem',
+                                                        right: '0.45rem',
                                                         top: '50%',
                                                         transform: 'translateY(-50%)',
-                                                        fontSize: '0.68rem',
+                                                        fontSize: '0.72rem',
                                                         color: 'var(--color-text-muted)',
                                                         pointerEvents: 'none'
                                                     }}>

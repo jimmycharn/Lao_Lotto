@@ -346,7 +346,7 @@ export default function ExcessLayoffPanel({
                                     <div style={{
                                         display: 'grid',
                                         gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
-                                        gap: '0.5rem'
+                                        gap: '0.55rem'
                                     }}>
                                         {betTypeList.map(bt => {
                                             const capVal = maxCapByType[bt.bet_type] ?? ''
@@ -356,31 +356,29 @@ export default function ExcessLayoffPanel({
                                                     key={`excess-cap-${bt.bet_type}`}
                                                     style={{
                                                         display: 'flex',
-                                                        alignItems: 'center',
-                                                        justifyContent: 'space-between',
-                                                        flexWrap: 'wrap',
-                                                        padding: '0.55rem 0.9rem',
+                                                        flexDirection: 'column',
+                                                        padding: '0.65rem 0.75rem',
                                                         background: hasCap ? 'rgba(56, 189, 248, 0.1)' : 'rgba(0, 0, 0, 0.25)',
                                                         border: `1px solid ${hasCap ? 'rgba(56, 189, 248, 0.4)' : 'var(--color-border, #334155)'}`,
                                                         borderRadius: '8px',
-                                                        gap: '0.5rem 0.85rem'
+                                                        gap: '0.45rem'
                                                     }}
                                                 >
-                                                    <div style={{ display: 'flex', flexDirection: 'column', minWidth: '115px', flex: '1 1 115px' }}>
-                                                        <span style={{ fontSize: '0.78rem', fontWeight: 600, color: hasCap ? '#38bdf8' : 'var(--color-text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                                        <span style={{ fontSize: '0.84rem', fontWeight: 600, color: hasCap ? '#38bdf8' : 'var(--color-text-main)' }}>
                                                             {bt.label}
                                                         </span>
-                                                        <span style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)' }}>
+                                                        <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
                                                             {bt.count} รายการ {hasCap ? `(ไม่เกิน ${bt.isSetBased ? `${Number(capVal).toLocaleString()} ชุด` : `${currency}${Number(capVal).toLocaleString()}`})` : '(ออกหมด)'}
                                                         </span>
                                                     </div>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginLeft: 'auto', paddingRight: '0.2rem' }}>
-                                                        <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>ตีไม่เกิน:</span>
-                                                        <div style={{ position: 'relative', width: '96px' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                        <span style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>ตีไม่เกิน:</span>
+                                                        <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
                                                             <input
                                                                 type="number"
                                                                 min="1"
-                                                                placeholder="ออกหมด"
+                                                                placeholder="ไม่จำกัด"
                                                                 value={capVal}
                                                                 onChange={(e) => {
                                                                     const val = e.target.value
@@ -391,22 +389,24 @@ export default function ExcessLayoffPanel({
                                                                 }}
                                                                 style={{
                                                                     width: '100%',
-                                                                    padding: '0.25rem 1.2rem 0.25rem 0.45rem',
-                                                                    fontSize: '0.78rem',
+                                                                    height: '36px',
+                                                                    padding: bt.isSetBased ? '0.35rem 1.85rem 0.35rem 0.5rem' : '0.35rem 1.4rem 0.35rem 0.5rem',
+                                                                    fontSize: '0.82rem',
                                                                     fontWeight: 600,
-                                                                    borderRadius: '4px',
+                                                                    borderRadius: '6px',
                                                                     border: '1px solid var(--color-border)',
                                                                     background: 'var(--color-surface, #0f172a)',
                                                                     color: hasCap ? '#38bdf8' : 'var(--color-text-main)',
-                                                                    textAlign: 'right'
+                                                                    textAlign: 'right',
+                                                                    boxSizing: 'border-box'
                                                                 }}
                                                             />
                                                             <span style={{
                                                                 position: 'absolute',
-                                                                right: '0.35rem',
+                                                                right: '0.45rem',
                                                                 top: '50%',
                                                                 transform: 'translateY(-50%)',
-                                                                fontSize: '0.7rem',
+                                                                fontSize: '0.72rem',
                                                                 color: 'var(--color-text-muted)',
                                                                 pointerEvents: 'none'
                                                             }}>
