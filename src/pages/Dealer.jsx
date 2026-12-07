@@ -2195,24 +2195,44 @@ export default function Dealer() {
 
     // Auto-select input content on focus
     const handleInputFocus = (e) => {
-        e.target.select()
+        const el = e.target
+        if (el.tagName === 'INPUT' && el.type !== 'date' && el.type !== 'time' && el.type !== 'checkbox' && el.type !== 'radio') {
+            el.select()
+            requestAnimationFrame(() => {
+                if (document.activeElement === el) {
+                    el.select()
+                }
+            })
+        }
     }
 
-    // Move to next input on Enter key
+    // Move to next input on Enter key (stays in the same column when data-enter-col is set)
     const handleInputKeyDown = (e) => {
         if (e.key === 'Enter') {
             e.preventDefault()
             const form = e.target.closest('.modal-body')
             if (!form) return
 
-            const inputs = Array.from(form.querySelectorAll('input:not([disabled]), select:not([disabled])'))
-            const currentIndex = inputs.indexOf(e.target)
+            const col = e.target.dataset?.enterCol
+            const selector = col
+                ? `[data-enter-col="${col}"]:not([disabled])`
+                : 'input:not([disabled]), select:not([disabled])'
 
-            if (currentIndex !== -1 && currentIndex < inputs.length - 1) {
-                const nextInput = inputs[currentIndex + 1]
+            const inputs = Array.from(form.querySelectorAll(selector))
+            const currentIndex = inputs.indexOf(e.target)
+            const nextIndex = currentIndex + (e.shiftKey ? -1 : 1)
+
+            if (currentIndex !== -1 && nextIndex >= 0 && nextIndex < inputs.length) {
+                const nextInput = inputs[nextIndex]
                 nextInput.focus()
-                if (nextInput.type !== 'date' && nextInput.type !== 'time' && nextInput.tagName !== 'SELECT') {
+                nextInput.scrollIntoView({ block: 'nearest' })
+                if (nextInput.tagName === 'INPUT' && nextInput.type !== 'date' && nextInput.type !== 'time' && nextInput.type !== 'checkbox' && nextInput.type !== 'radio') {
                     nextInput.select()
+                    requestAnimationFrame(() => {
+                        if (document.activeElement === nextInput) {
+                            nextInput.select()
+                        }
+                    })
                 }
             }
         }
@@ -7304,6 +7324,8 @@ export default function Dealer() {
                                                                     [key]: parseInt(e.target.value) || 0
                                                                 }
                                                             })}
+                                                            data-enter-col="type-limit"
+                                                            enterKeyHint="next"
                                                             onFocus={handleInputFocus}
                                                             onKeyDown={handleInputKeyDown}
                                                         />
@@ -7321,6 +7343,9 @@ export default function Dealer() {
                                                                     [key]: e.target.value
                                                                 }
                                                             })}
+                                                            data-enter-col="type-close-time"
+                                                            enterKeyHint="next"
+                                                            onKeyDown={handleInputKeyDown}
                                                         />
                                                         <select
                                                             className="form-input small"
@@ -7333,6 +7358,8 @@ export default function Dealer() {
                                                                     [key]: e.target.value
                                                                 }
                                                             })}
+                                                            data-enter-col="type-close-behavior"
+                                                            onKeyDown={handleInputKeyDown}
                                                         >
                                                             <option value="close_immediately">ปิดรับทันที</option>
                                                             <option value="return_excess">คืนเลขเกิน</option>
@@ -7597,6 +7624,8 @@ export default function Dealer() {
                                                                     [key]: parseInt(e.target.value) || 0
                                                                 }
                                                             })}
+                                                            data-enter-col="type-limit"
+                                                            enterKeyHint="next"
                                                             onFocus={handleInputFocus}
                                                             onKeyDown={handleInputKeyDown}
                                                         />
@@ -7614,6 +7643,9 @@ export default function Dealer() {
                                                                     [key]: e.target.value
                                                                 }
                                                             })}
+                                                            data-enter-col="type-close-time"
+                                                            enterKeyHint="next"
+                                                            onKeyDown={handleInputKeyDown}
                                                         />
                                                         <select
                                                             className="form-input small"
@@ -7626,6 +7658,8 @@ export default function Dealer() {
                                                                     [key]: e.target.value
                                                                 }
                                                             })}
+                                                            data-enter-col="type-close-behavior"
+                                                            onKeyDown={handleInputKeyDown}
                                                         >
                                                             <option value="close_immediately">ปิดรับทันที</option>
                                                             <option value="return_excess">คืนเลขเกิน</option>
