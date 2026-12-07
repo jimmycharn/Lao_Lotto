@@ -5267,70 +5267,46 @@ export default function RoundAccordionItem({
                                                         const roundedNet = roundedTotalAmount - roundedTotalCommission
                                                         const roundedTotalPayout = Math.round(totalPayout)
                                                         const profit = roundedNet - roundedTotalPayout
-                                                        const cellLeftStyle = { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', textAlign: 'left', gap: '0.15rem', minWidth: 0 }
-                                                        const cellCenterStyle = { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: '0.15rem', minWidth: 0 }
-                                                        const cellRightStyle = { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center', textAlign: 'right', gap: '0.15rem', minWidth: 0 }
-                                                        const lblStyle = { fontSize: '0.78rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 500 }
-                                                        const valStyle = { fontSize: '1rem', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
                                                         return (
                                                             <div style={{
-                                                                display: 'flex',
-                                                                flexDirection: 'column',
-                                                                gap: '0.55rem',
                                                                 background: 'var(--color-surface)',
                                                                 border: '1px solid var(--color-border)',
                                                                 borderRadius: 'var(--radius-md)',
-                                                                padding: '0.75rem 0.75rem',
+                                                                padding: '0.65rem 0.75rem',
                                                                 marginBottom: '0.75rem'
                                                             }}>
-                                                                {/* Row 1: ยอดรวม (ซ้าย) | ค่าคอม (กลาง) | เหลือรับ (ขวา) */}
-                                                                <div style={{
-                                                                    display: 'grid',
-                                                                    gridTemplateColumns: 'repeat(3, 1fr)',
-                                                                    gap: '0.4rem',
-                                                                    alignItems: 'center'
-                                                                }}>
-                                                                    <div style={cellLeftStyle}>
-                                                                        <span style={{ ...lblStyle, textAlign: 'left' }}>ยอดรวม</span>
-                                                                        <span style={{ ...valStyle, textAlign: 'left', color: 'var(--color-success)' }}>
+                                                                {/* Single Row matching Round Header: ยอดรวม | ค่าคอม | เหลือสุทธิ | จ่ายรางวัล | กำไร */}
+                                                                <div className="stats-block-items">
+                                                                    <span className="stat-item">
+                                                                        <span className="stat-label">ยอดรวม</span>
+                                                                        <span className="stat-value success">
                                                                             +{round.currency_symbol}{roundedTotalAmount.toLocaleString()}
                                                                         </span>
-                                                                    </div>
-                                                                    <div style={cellCenterStyle}>
-                                                                        <span style={{ ...lblStyle, textAlign: 'center' }}>ค่าคอม</span>
-                                                                        <span style={{ ...valStyle, textAlign: 'center', color: 'var(--color-danger)' }}>
+                                                                    </span>
+                                                                    <span className="stat-item">
+                                                                        <span className="stat-label">ค่าคอม</span>
+                                                                        <span className="stat-value danger">
                                                                             -{round.currency_symbol}{roundedTotalCommission.toLocaleString()}
                                                                         </span>
-                                                                    </div>
-                                                                    <div style={cellRightStyle}>
-                                                                        <span style={{ ...lblStyle, textAlign: 'right' }}>เหลือรับ</span>
-                                                                        <span style={{ ...valStyle, textAlign: 'right', color: 'var(--color-success)' }}>
-                                                                            +{round.currency_symbol}{roundedNet.toLocaleString()}
+                                                                    </span>
+                                                                    <span className="stat-item">
+                                                                        <span className="stat-label">เหลือสุทธิ</span>
+                                                                        <span className={`stat-value ${roundedNet >= 0 ? 'success' : 'danger'}`}>
+                                                                            {roundedNet >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(roundedNet).toLocaleString()}
                                                                         </span>
-                                                                    </div>
-                                                                </div>
-
-                                                                {/* Row 2: ถูกรางวัล (เสมอซ้ายบน) | กำไร (เสมอขวาบน) */}
-                                                                <div style={{
-                                                                    display: 'flex',
-                                                                    justifyContent: 'space-between',
-                                                                    alignItems: 'center',
-                                                                    gap: '0.5rem',
-                                                                    paddingTop: '0.55rem',
-                                                                    borderTop: '1px dashed var(--color-border)'
-                                                                }}>
-                                                                    <div style={cellLeftStyle}>
-                                                                        <span style={{ ...lblStyle, textAlign: 'left' }}>ถูกรางวัล</span>
-                                                                        <span style={{ ...valStyle, textAlign: 'left', color: roundedTotalPayout > 0 ? 'var(--color-danger)' : 'var(--color-text-muted)' }}>
+                                                                    </span>
+                                                                    <span className="stat-item">
+                                                                        <span className="stat-label">จ่ายรางวัล</span>
+                                                                        <span className={`stat-value ${roundedTotalPayout > 0 ? 'danger' : ''}`}>
                                                                             {roundedTotalPayout > 0 ? `-${round.currency_symbol}${roundedTotalPayout.toLocaleString()}` : `${round.currency_symbol}0`}
                                                                         </span>
-                                                                    </div>
-                                                                    <div style={cellRightStyle}>
-                                                                        <span style={{ ...lblStyle, textAlign: 'right' }}>กำไร</span>
-                                                                        <span style={{ ...valStyle, textAlign: 'right', color: profit >= 0 ? 'var(--color-success)' : 'var(--color-danger)' }}>
+                                                                    </span>
+                                                                    <span className="stat-item">
+                                                                        <span className="stat-label">กำไร</span>
+                                                                        <span className={`stat-value ${profit >= 0 ? 'success' : 'danger'}`}>
                                                                             {profit >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(profit).toLocaleString()}
                                                                         </span>
-                                                                    </div>
+                                                                    </span>
                                                                 </div>
                                                             </div>
                                                         )
