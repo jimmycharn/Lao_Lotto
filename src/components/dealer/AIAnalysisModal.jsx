@@ -905,7 +905,7 @@ export default function AIAnalysisModal({
                                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                         <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>ต้องจ่าย:</span>
                                         <span style={{ fontWeight: 700, color: 'var(--color-danger)', fontSize: '1rem' }}>
-                                            {currencySymbol}{(analysis.worst_case_payout || meta?.worst_case_payout || 0)?.toLocaleString()}
+                                            {currencySymbol}{Math.round(analysis.worst_case_payout || meta?.worst_case_payout || 0).toLocaleString()}
                                         </span>
                                     </div>
                                     {analysis.worst_case_net !== undefined && (
@@ -1053,31 +1053,6 @@ export default function AIAnalysisModal({
                                         </label>
                                     ))}
                                 </div>
-
-                                {/* Action buttons */}
-                                <div className="ai-analysis-action-bar">
-                                    <div>
-                                        <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                                            เลือก {selectedCount}/{recommendations.length} รายการ
-                                        </div>
-                                        <div style={{ fontWeight: 700, color: 'var(--color-danger)' }}>
-                                            รวมตีออก: {currencySymbol}{totalTransferAmount.toLocaleString()}
-                                        </div>
-                                    </div>
-                                    <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                        <button className="btn btn-outline" onClick={resetAnalysis}>
-                                            วิเคราะห์ใหม่
-                                        </button>
-                                        <button 
-                                            className="btn btn-primary" 
-                                            onClick={handleApply} 
-                                            disabled={selectedCount === 0}
-                                            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-                                        >
-                                            <FiCheckCircle /> ยืนยันตีออก ({selectedCount})
-                                        </button>
-                                    </div>
-                                </div>
                             </>
                         ) : (
                             <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--color-success)' }}>
@@ -1101,6 +1076,33 @@ export default function AIAnalysisModal({
                     </>
                 )}
                 </div>
+
+                {/* Docked Footer Action Bar (pinned flush at bottom of modal, outside scrollable body) */}
+                {result && !loading && recommendations.length > 0 && (
+                    <div className="ai-analysis-action-bar">
+                        <div className="ai-analysis-action-summary">
+                            <span style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
+                                เลือก <strong style={{ color: 'var(--color-text)' }}>{selectedCount}/{recommendations.length}</strong> รายการ
+                            </span>
+                            <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--color-danger)' }}>
+                                รวมตีออก: {currencySymbol}{totalTransferAmount.toLocaleString()}
+                            </span>
+                        </div>
+                        <div className="ai-analysis-action-buttons">
+                            <button className="btn btn-outline" onClick={resetAnalysis} style={{ justifyContent: 'center' }}>
+                                วิเคราะห์ใหม่
+                            </button>
+                            <button 
+                                className="btn btn-primary" 
+                                onClick={handleApply} 
+                                disabled={selectedCount === 0}
+                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem' }}
+                            >
+                                <FiCheckCircle /> ยืนยันตีออก ({selectedCount})
+                            </button>
+                        </div>
+                    </div>
+                )}
             </div>
 
             <style>{`
@@ -1111,15 +1113,24 @@ export default function AIAnalysisModal({
                 .ai-analysis-modal-content {
                     max-width: 700px;
                     max-height: 85vh;
-                    overflow: auto;
+                    display: flex;
+                    flex-direction: column;
+                    overflow: hidden;
                 }
                 .ai-analysis-modal-header {
+                    flex-shrink: 0;
                     display: flex;
                     justify-content: space-between;
                     align-items: center;
-                    margin-bottom: 1rem;
-                    padding-bottom: 1rem;
+                    margin-bottom: 0.9rem;
+                    padding-bottom: 0.85rem;
                     border-bottom: 1px solid var(--color-border);
+                }
+                .ai-analysis-modal-body {
+                    flex: 1;
+                    min-height: 0;
+                    overflow-y: auto;
+                    -webkit-overflow-scrolling: touch;
                 }
                 .ai-analysis-member-chips {
                     display: flex;
@@ -1130,20 +1141,31 @@ export default function AIAnalysisModal({
                     padding: 2px 0;
                 }
                 .ai-analysis-rec-list {
-                    max-height: 300px;
-                    overflow-y: auto;
-                    margin-bottom: 1rem;
+                    margin-bottom: 0.5rem;
                 }
                 .ai-analysis-action-bar {
+                    flex-shrink: 0;
                     display: flex;
                     justify-content: space-between;
                     align-items: center;
-                    flex-wrap: wrap;
-                    gap: 0.65rem;
-                    padding: 1rem;
+                    gap: 0.75rem;
+                    padding: 0.85rem 1rem;
                     background: var(--color-surface);
                     border-radius: 10px;
-                    margin-top: 0.5rem;
+                    margin-top: 0.75rem;
+                    border: 1px solid var(--color-border);
+                }
+                .ai-analysis-action-summary {
+                    display: flex;
+                    align-items: center;
+                    gap: 0.75rem;
+                    flex-wrap: wrap;
+                }
+                .ai-analysis-action-buttons {
+                    display: flex;
+                    align-items: center;
+                    gap: 0.5rem;
+                    flex-shrink: 0;
                 }
                 @media (max-width: 768px) {
                     .ai-analysis-modal-overlay {
@@ -1161,12 +1183,8 @@ export default function AIAnalysisModal({
                         padding: 0 !important;
                         border-radius: 0 !important;
                         border: none !important;
-                        display: flex !important;
-                        flex-direction: column !important;
-                        overflow: hidden !important;
                     }
                     .ai-analysis-modal-header {
-                        flex-shrink: 0;
                         margin-bottom: 0;
                         padding: 0.85rem 1rem;
                         background: var(--color-card);
@@ -1175,33 +1193,44 @@ export default function AIAnalysisModal({
                         background: #ffffff;
                     }
                     .ai-analysis-modal-body {
-                        flex: 1;
-                        overflow-y: auto;
-                        -webkit-overflow-scrolling: touch;
-                        padding: 0.9rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+                        padding: 0.85rem 1rem 1rem;
                     }
                     .ai-analysis-member-chips {
-                        max-height: 240px;
+                        max-height: 220px;
                     }
                     .ai-analysis-rec-list {
-                        max-height: none;
-                        overflow-y: visible;
-                        margin-bottom: 0.75rem;
+                        margin-bottom: 0.25rem;
                     }
                     .ai-analysis-action-bar {
-                        position: sticky;
-                        bottom: 0;
-                        z-index: 10;
-                        margin: 0.5rem -1rem calc(-1rem - env(safe-area-inset-bottom, 0px));
-                        padding: 0.85rem 1rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
+                        flex-direction: column;
+                        align-items: stretch;
+                        gap: 0.55rem;
+                        margin: 0;
+                        padding: 0.7rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
                         border-radius: 0;
+                        border: none;
                         border-top: 1px solid var(--color-border);
                         background: var(--color-card);
-                        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
+                        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.28);
                     }
                     [data-theme="light"] .ai-analysis-action-bar {
                         background: #ffffff;
                         box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+                    }
+                    .ai-analysis-action-summary {
+                        justify-content: space-between;
+                        width: 100%;
+                    }
+                    .ai-analysis-action-buttons {
+                        display: grid;
+                        grid-template-columns: 1fr 1.5fr;
+                        gap: 0.55rem;
+                        width: 100%;
+                    }
+                    .ai-analysis-action-buttons .btn {
+                        width: 100%;
+                        padding: 0.62rem 0.75rem;
+                        font-size: 0.88rem;
                     }
                 }
             `}</style>
