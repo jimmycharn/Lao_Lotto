@@ -516,8 +516,8 @@ export default function TotalLayoffPanel({
                                             </span>
                                         </div>
 
-                                        {/* Row 2: Full-width stretched 2-column inputs */}
-                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem' }}>
+                                        {/* Row 2: Full-width stretched 2-column inputs (wider left column when ฿/% toggle is shown) */}
+                                        <div style={{ display: 'grid', gridTemplateColumns: bt.isSetBased ? '1fr 1fr' : 'minmax(0, 1.45fr) minmax(0, 1fr)', gap: '0.5rem' }}>
                                             {/* Column 1: Retain input (+ ฿/% mode switch for non-set types only) */}
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0 }}>
                                                 <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>เก็บ</span>
