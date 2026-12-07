@@ -6936,6 +6936,15 @@ export default function RoundAccordionItem({
                                                                     flexShrink: 0,
                                                                     borderRadius: '50%',
                                                                     border: '2.5px solid rgba(251, 191, 36, 0.25)',
+                                                                    borderTopColor: '#fbbf24',
+                                                                    display: 'inline-block',
+                                                                    animation: 'spin 0.8s linear infinite'
+                                                                }}
+                                                            />
+                                                            <span>กำลังดำเนินการตีออก {modalSelectedCount} รายการ กรุณารอสักครู่...</span>
+                                                        </div>
+                                                    )}
+                                                    {/* Remaining / Total / Graph Tab: Summary Banner */}
                                                     {(transferSource === 'remaining' || transferSource === 'total' || (graphTransferItems && graphTransferItems.length > 0)) && (
                                                         <div style={{
                                                             background: 'rgba(245, 158, 11, 0.08)',
