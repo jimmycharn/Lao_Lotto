@@ -637,12 +637,12 @@ export default function RoundAccordionItem({
         }
     }, [user?.id, upstreamDealersProp])
 
-    // Fetch upstream summaries for closed/announced rounds (needed for header stats and outgoing tab)
+    // Fetch upstream summaries for ALL rounds (open, closed, announced) so header ยอดส่ง stats always stay up to date
     useEffect(() => {
-        if (isClosed || isAnnounced) {
+        if (round?.id) {
             fetchUpstreamSummaries()
         }
-    }, [isClosed, isAnnounced, round.status, round.is_result_announced, JSON.stringify(round.winning_numbers)])
+    }, [round.id, isClosed, isAnnounced, round.status, round.is_result_announced, JSON.stringify(round.winning_numbers)])
 
     async function fetchUpstreamDealers() {
         try {
@@ -2679,6 +2679,7 @@ export default function RoundAccordionItem({
             setTransferModalBetTypes({})
 
             setUpstreamRoundStatus(null)
+            fetchUpstreamSummaries()
 
             if (canSendToUpstream && targetRoundId) {
                 toast.success(`ตีออกสำเร็จ ${selectedItems.length} รายการ! เลขถูกส่งไปยังงวดของ ${selectedUpstreamDealer.upstream_name} แล้ว`)
@@ -2733,6 +2734,7 @@ export default function RoundAccordionItem({
             await chunkedDelete('bet_transfers', transferIdsToDelete)
 
             await fetchInlineSubmissions(true)
+            fetchUpstreamSummaries()
             setSelectedTransferBatches({})
             toast.success(`เอาคืนสำเร็จ ${selectedBatchIds.length} รายการ!`)
         } catch (error) {
@@ -3343,6 +3345,7 @@ export default function RoundAccordionItem({
             await chunkedDelete('bet_transfers', transferIds)
 
             await fetchInlineSubmissions(true)
+            fetchUpstreamSummaries()
             toast.success(`เอาคืนสำเร็จ ${transferItems.length} รายการ!`)
         } catch (error) {
             console.error('Error reclaiming returned transfers:', error)
@@ -4271,6 +4274,18 @@ export default function RoundAccordionItem({
                                                     <span className={`stat-value ${outgoingProfit >= 0 ? 'success' : 'danger'}`}>
                                                         {outgoingProfit >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(Math.round(outgoingProfit)).toLocaleString()}
                                                     </span>
+                                                </span>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* กำไรรวม - show when outgoing transfers exist, matching announced card */}
+                                    {outgoingTicketCount > 0 && (
+                                        <div className="stats-row total-stats" style={{ marginTop: '0.25rem' }}>
+                                            <div className="total-profit-display">
+                                                <span className="total-label">กำไรรวม</span>
+                                                <span className={`total-value ${totalCombinedProfit >= 0 ? 'profit-positive' : 'profit-negative'}`}>
+                                                    {totalCombinedProfit >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(totalCombinedProfit).toLocaleString()}
                                                 </span>
                                             </div>
                                         </div>
