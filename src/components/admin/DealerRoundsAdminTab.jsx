@@ -378,6 +378,7 @@ export function filterRounds(
     {
         dealerId = 'all',
         lotteryTypeFilter = 'all',
+        roundModeFilter = 'all',
         statusFilter = 'all',
         searchTerm = '',
         dateFilterType = 'all',
@@ -393,6 +394,14 @@ export function filterRounds(
 
         // 1b. Filter by Lottery Type
         if (lotteryTypeFilter !== 'all' && r.lottery_type !== lotteryTypeFilter) {
+            return false
+        }
+
+        // 1c. Filter by Real vs Test Round
+        if (roundModeFilter === 'real' && r.is_test_round === true) {
+            return false
+        }
+        if (roundModeFilter === 'test' && r.is_test_round !== true) {
             return false
         }
 
@@ -455,6 +464,7 @@ export default function DealerRoundsAdminTab({ currentUser }) {
     const [dealers, setDealers] = useState([])
     const [selectedDealerId, setSelectedDealerId] = useState('all')
     const [lotteryTypeFilter, setLotteryTypeFilter] = useState('all')
+    const [roundModeFilter, setRoundModeFilter] = useState('all') // 'all' | 'real' | 'test'
     const [statusFilter, setStatusFilter] = useState('all')
     const [searchTerm, setSearchTerm] = useState('')
     const [dateFilterType, setDateFilterType] = useState('all') // 'all' | 'before' | 'exact'
@@ -481,6 +491,8 @@ export default function DealerRoundsAdminTab({ currentUser }) {
     const [isDeleting, setIsDeleting] = useState(false)
     const [showBulkModal, setShowBulkModal] = useState(false)
     const [isCleaning, setIsCleaning] = useState(false)
+    const [showPurgeTestModal, setShowPurgeTestModal] = useState(false)
+    const [isPurgingTest, setIsPurgingTest] = useState(false)
 
     // Audit & Recalculate Modal + Central results comparison
     const [centralResults, setCentralResults] = useState([])
@@ -602,13 +614,37 @@ export default function DealerRoundsAdminTab({ currentUser }) {
         return filterRounds(rounds, {
             dealerId: selectedDealerId,
             lotteryTypeFilter: effectiveLotteryTypeFilter,
+            roundModeFilter,
             statusFilter,
             searchTerm,
             dateFilterType,
             dateFilterValue,
             centralMap
         })
-    }, [rounds, selectedDealerId, effectiveLotteryTypeFilter, statusFilter, searchTerm, dateFilterType, dateFilterValue, centralMap])
+    }, [rounds, selectedDealerId, effectiveLotteryTypeFilter, roundModeFilter, statusFilter, searchTerm, dateFilterType, dateFilterValue, centralMap])
+
+    // Test rounds in current scope (for bulk cleanup of leftover test rounds)
+    const testRoundsInScope = useMemo(() => {
+        return rounds.filter(r => {
+            if (!r.is_test_round) return false
+            if (selectedDealerId !== 'all' && r.dealer_id !== selectedDealerId) return false
+            if (effectiveLotteryTypeFilter !== 'all' && r.lottery_type !== effectiveLotteryTypeFilter) return false
+            if (dateFilterType !== 'all' && dateFilterValue) {
+                const rDate = getRoundDateISO(r)
+                if (rDate) {
+                    if (dateFilterType === 'before' && rDate >= dateFilterValue) return false
+                    if (dateFilterType === 'exact' && rDate !== dateFilterValue) return false
+                } else {
+                    return false
+                }
+            }
+            return true
+        })
+    }, [rounds, selectedDealerId, effectiveLotteryTypeFilter, dateFilterType, dateFilterValue])
+
+    const totalTestSubsInScope = useMemo(() => {
+        return testRoundsInScope.reduce((sum, r) => sum + (Number(r.submission_count) || 0), 0)
+    }, [testRoundsInScope])
 
     // Announced rounds count in current scope (for bulk clean)
     const announcedInScope = useMemo(() => {
@@ -697,6 +733,32 @@ export default function DealerRoundsAdminTab({ currentUser }) {
             toast.error('เกิดข้อผิดพลาดในการล้างงวด: ' + (err.message || ''))
         } finally {
             setIsCleaning(false)
+        }
+    }
+
+    // Handle bulk purge of test rounds (hard deletes immediately without archiving)
+    const handleConfirmPurgeTestRounds = async () => {
+        if (testRoundsInScope.length === 0) return
+        setIsPurgingTest(true)
+        try {
+            let deletedCount = 0
+            let deletedSubs = 0
+            for (const r of testRoundsInScope) {
+                const { data, error } = await supabase.rpc('dealer_delete_round', {
+                    p_round_id: r.id
+                })
+                if (error) throw error
+                deletedCount += 1
+                deletedSubs += Number(data?.deleted_submissions ?? r.submission_count ?? 0)
+            }
+            toast.success(`ล้างงวดทดลองสำเร็จ ${deletedCount} งวด! ลบข้อมูลโพยทดลองออกไป ${deletedSubs.toLocaleString()} รายการ`)
+            setShowPurgeTestModal(false)
+            fetchAllData(true)
+        } catch (err) {
+            console.error('Error purging test rounds:', err)
+            toast.error('เกิดข้อผิดพลาดในการล้างงวดทดลอง: ' + (err.message || ''))
+        } finally {
+            setIsPurgingTest(false)
         }
     }
 
@@ -1023,6 +1085,21 @@ export default function DealerRoundsAdminTab({ currentUser }) {
                                 </button>
                             </div>
                         )}
+
+                        {/* Real vs Test Round Filter Dropdown */}
+                        <div className="date-filter-wrap">
+                            <select
+                                className="date-filter-dropdown"
+                                value={roundModeFilter}
+                                onChange={e => setRoundModeFilter(e.target.value)}
+                                aria-label="กรองงวดจริงหรืองวดทดลอง"
+                                style={{ paddingLeft: '0.75rem' }}
+                            >
+                                <option value="all">📋 งวดจริง + งวดทดลอง ({rounds.length})</option>
+                                <option value="real">🎯 เฉพาะงวดจริง ({rounds.filter(r => !r.is_test_round).length})</option>
+                                <option value="test">🧪 เฉพาะงวดทดลอง ({rounds.filter(r => r.is_test_round).length})</option>
+                            </select>
+                        </div>
                     </div>
 
                     {/* Status Tabs */}
@@ -1123,6 +1200,22 @@ export default function DealerRoundsAdminTab({ currentUser }) {
                             <FiTrash2 /> ล้างที่ประกาศผลแล้ว ({announcedInScope.length})
                         </button>
                     )}
+
+                    {/* Bulk Purge Test Rounds Button */}
+                    {testRoundsInScope.length > 0 && (
+                        <button
+                            type="button"
+                            className="btn-bulk-clean"
+                            onClick={() => setShowPurgeTestModal(true)}
+                            title="ล้างงวดทดลองทั้งหมดที่ค้างอยู่ในขอบเขตนี้ทิ้งถาวร"
+                            style={{
+                                background: 'linear-gradient(135deg, #0891b2, #0e7490)',
+                                borderColor: 'rgba(34, 211, 238, 0.45)'
+                            }}
+                        >
+                            <FiTrash2 /> ล้างงวดทดลอง ({testRoundsInScope.length})
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -1196,6 +1289,19 @@ export default function DealerRoundsAdminTab({ currentUser }) {
                                         </span>
                                     </div>
                                     <div className="card-header-badges">
+                                        {round.is_test_round && (
+                                            <span
+                                                className="status-tag"
+                                                title="งวดทดลอง (ไม่หักเครดิต / ไม่บันทึกประวัติจริง)"
+                                                style={{
+                                                    background: 'rgba(6, 182, 212, 0.16)',
+                                                    color: '#67e8f9',
+                                                    border: '1px solid rgba(34, 211, 238, 0.45)'
+                                                }}
+                                            >
+                                                🧪 ทดลอง
+                                            </span>
+                                        )}
                                         {isSuspicious && (
                                             <span className="status-tag suspicious" title="ตรวจพบการแก้ไขผลหรือเลขไม่ตรงผลกลาง">
                                                 ⚠️ น่าสงสัย
@@ -1444,6 +1550,66 @@ export default function DealerRoundsAdminTab({ currentUser }) {
                 totalSubmissions={totalAnnouncedSubsInScope}
                 dateScopeText={dateScopeText}
             />
+
+            {/* Purge Test Rounds Confirmation Modal */}
+            {showPurgeTestModal && (
+                <div className="modal-overlay" onClick={() => !isPurgingTest && setShowPurgeTestModal(false)}>
+                    <div className="delete-round-modal" onClick={e => e.stopPropagation()}>
+                        <div className="modal-header">
+                            <div className="modal-title">
+                                <FiTrash2 style={{ color: '#22d3ee', fontSize: '1.3rem' }} />
+                                <div>
+                                    <h3>ยืนยันการล้างงวดทดลอง</h3>
+                                    <span className="modal-subtitle">
+                                        ขอบเขต: {selectedDealerName}{dateScopeText ? ` • ${dateScopeText}` : ''}
+                                    </span>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className="modal-close-btn"
+                                onClick={() => !isPurgingTest && setShowPurgeTestModal(false)}
+                                disabled={isPurgingTest}
+                            >
+                                <FiX />
+                            </button>
+                        </div>
+                        <div className="modal-body">
+                            <p style={{ marginBottom: '0.75rem', lineHeight: 1.55 }}>
+                                ต้องการลบ <strong>งวดทดลองทั้งหมด {testRoundsInScope.length} งวด</strong> (รวมโพยทดลอง {totalTestSubsInScope.toLocaleString()} รายการ) ออกจากฐานข้อมูลถาวรหรือไม่?
+                            </p>
+                            <div style={{
+                                padding: '0.65rem 0.85rem',
+                                borderRadius: '8px',
+                                background: 'rgba(6, 182, 212, 0.1)',
+                                border: '1px solid rgba(34, 211, 238, 0.3)',
+                                color: '#67e8f9',
+                                fontSize: '0.8rem'
+                            }}>
+                                🧪 งวดทดลองจะถูกลบทิ้งถาวรโดยไม่บันทึกเข้าประวัติการเงินจริง และไม่กระทบโควตางวดทดลองที่เจ้ามือใช้ไปแล้ว
+                            </div>
+                        </div>
+                        <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem' }}>
+                            <button
+                                type="button"
+                                className="btn btn-outline"
+                                onClick={() => setShowPurgeTestModal(false)}
+                                disabled={isPurgingTest}
+                            >
+                                ยกเลิก
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-danger"
+                                onClick={handleConfirmPurgeTestRounds}
+                                disabled={isPurgingTest}
+                            >
+                                <FiTrash2 /> {isPurgingTest ? 'กำลังล้างงวดทดลอง...' : `ยืนยันล้าง ${testRoundsInScope.length} งวด`}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* SuperAdmin Audit & Recalculate Result + System Fee Modal */}
             {auditingRound && (
