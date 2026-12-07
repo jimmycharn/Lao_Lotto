@@ -7285,6 +7285,11 @@ html.theme-light .icon-btn-sm:hover {
     box-shadow: 0 0 6px rgba(52, 211, 153, 0.65);
 }
 
+.dealer-master-dot.paused {
+    background: #64748b;
+    box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.5);
+}
+
 .dealer-master-dot.announced {
     background: #a78bfa;
 }

@@ -100,7 +100,11 @@ export default function RoundMasterSidebar({
                                     {isAnnounced ? (
                                         <span className="dealer-master-dot announced" title="ประกาศผลแล้ว" />
                                     ) : roundsTab === 'open' ? (
-                                        <span className="dealer-master-dot open" title="กำลังเปิดรับ" />
+                                        round.is_active === true ? (
+                                            <span className="dealer-master-dot open" title="กำลังเปิดรับ" />
+                                        ) : (
+                                            <span className="dealer-master-dot paused" title="ยังไม่เปิดรับ (ปิดปุ่มอยู่)" />
+                                        )
                                     ) : (
                                         <span className="dealer-master-dot closed" title="ปิดรับแล้ว" />
                                     )}
