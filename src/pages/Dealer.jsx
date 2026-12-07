@@ -5195,18 +5195,29 @@ export default function Dealer() {
                                                                 กำไร: {historyTotals.incoming_profit > 0 ? "+฿" : (historyTotals.incoming_profit < 0 ? "-฿" : "฿")}{Math.abs(Math.round(historyTotals.incoming_profit)).toLocaleString()}
                                                             </span>
                                                         </div>
-                                                        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.5rem", textAlign: "center", fontSize: "0.8rem" }}>
+                                                        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "0.35rem", textAlign: "center", fontSize: "0.75rem" }}>
                                                             <div>
-                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.75rem" }}>ยอดรวมส่ง</div>
-                                                                <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>฿{historyTotals.total_amount.toLocaleString()}</div>
+                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.7rem", whiteSpace: "nowrap" }}>ยอดรวมส่ง</div>
+                                                                <div style={{ fontWeight: 700, fontSize: "0.84rem", whiteSpace: "nowrap" }}>฿{historyTotals.total_amount.toLocaleString()}</div>
                                                             </div>
                                                             <div>
-                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.75rem" }}>ค่าคอมรวม</div>
-                                                                <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "var(--color-warning)" }}>฿{Math.round(historyTotals.total_commission).toLocaleString()}</div>
+                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.7rem", whiteSpace: "nowrap" }}>ค่าคอมรวม</div>
+                                                                <div style={{ fontWeight: 700, fontSize: "0.84rem", color: "var(--color-warning)", whiteSpace: "nowrap" }}>฿{Math.round(historyTotals.total_commission).toLocaleString()}</div>
                                                             </div>
+                                                            {(() => {
+                                                                const inNet = Math.round(historyTotals.total_amount - historyTotals.total_commission)
+                                                                return (
+                                                                    <div>
+                                                                        <div style={{ color: "var(--color-text-muted)", fontSize: "0.7rem", whiteSpace: "nowrap" }}>เหลือสุทธิ</div>
+                                                                        <div style={{ fontWeight: 700, fontSize: "0.84rem", color: inNet >= 0 ? "var(--color-success)" : "var(--color-danger)", whiteSpace: "nowrap" }}>
+                                                                            {inNet > 0 ? "+฿" : (inNet < 0 ? "-฿" : "฿")}{Math.abs(inNet).toLocaleString()}
+                                                                        </div>
+                                                                    </div>
+                                                                )
+                                                            })()}
                                                             <div>
-                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.75rem" }}>จ่ายรวม</div>
-                                                                <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "var(--color-danger)" }}>฿{historyTotals.total_payout.toLocaleString()}</div>
+                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.7rem", whiteSpace: "nowrap" }}>จ่ายรวม</div>
+                                                                <div style={{ fontWeight: 700, fontSize: "0.84rem", color: "var(--color-danger)", whiteSpace: "nowrap" }}>฿{historyTotals.total_payout.toLocaleString()}</div>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -5219,22 +5230,33 @@ export default function Dealer() {
                                                                 กำไร: {historyTotals.outgoing_profit > 0 ? "+฿" : (historyTotals.outgoing_profit < 0 ? "-฿" : "฿")}{Math.abs(Math.round(historyTotals.outgoing_profit)).toLocaleString()}
                                                             </span>
                                                         </div>
-                                                        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.5rem", textAlign: "center", fontSize: "0.8rem" }}>
+                                                        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "0.35rem", textAlign: "center", fontSize: "0.75rem" }}>
                                                             <div>
-                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.75rem" }}>ยอดตีออก</div>
-                                                                <div style={{ fontWeight: 700, fontSize: "0.9rem", color: historyTotals.transferred_amount > 0 ? "#ef4444" : "inherit" }}>
+                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.7rem", whiteSpace: "nowrap" }}>ยอดตีออก</div>
+                                                                <div style={{ fontWeight: 700, fontSize: "0.84rem", color: historyTotals.transferred_amount > 0 ? "#ef4444" : "inherit", whiteSpace: "nowrap" }}>
                                                                     {historyTotals.transferred_amount > 0 ? '-฿' : '฿'}{historyTotals.transferred_amount.toLocaleString()}
                                                                 </div>
                                                             </div>
                                                             <div>
-                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.75rem" }}>ค่าคอมได้รับ</div>
-                                                                <div style={{ fontWeight: 700, fontSize: "0.9rem", color: historyTotals.upstream_commission > 0 ? "var(--color-success)" : "inherit" }}>
+                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.7rem", whiteSpace: "nowrap" }}>ค่าคอมได้รับ</div>
+                                                                <div style={{ fontWeight: 700, fontSize: "0.84rem", color: historyTotals.upstream_commission > 0 ? "var(--color-success)" : "inherit", whiteSpace: "nowrap" }}>
                                                                     {historyTotals.upstream_commission > 0 ? '+฿' : '฿'}{Math.round(historyTotals.upstream_commission).toLocaleString()}
                                                                 </div>
                                                             </div>
+                                                            {(() => {
+                                                                const outNet = Math.round(historyTotals.upstream_commission - historyTotals.transferred_amount)
+                                                                return (
+                                                                    <div>
+                                                                        <div style={{ color: "var(--color-text-muted)", fontSize: "0.7rem", whiteSpace: "nowrap" }}>เหลือสุทธิ</div>
+                                                                        <div style={{ fontWeight: 700, fontSize: "0.84rem", color: outNet > 0 ? "var(--color-success)" : (outNet < 0 ? "#ef4444" : "inherit"), whiteSpace: "nowrap" }}>
+                                                                            {outNet > 0 ? '+฿' : (outNet < 0 ? '-฿' : '฿')}{Math.abs(outNet).toLocaleString()}
+                                                                        </div>
+                                                                    </div>
+                                                                )
+                                                            })()}
                                                             <div>
-                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.75rem" }}>รับคืนรางวัล</div>
-                                                                <div style={{ fontWeight: 700, fontSize: "0.9rem", color: historyTotals.upstream_winnings > 0 ? "var(--color-success)" : "inherit" }}>
+                                                                <div style={{ color: "var(--color-text-muted)", fontSize: "0.7rem", whiteSpace: "nowrap" }}>รับคืนรางวัล</div>
+                                                                <div style={{ fontWeight: 700, fontSize: "0.84rem", color: historyTotals.upstream_winnings > 0 ? "var(--color-success)" : "inherit", whiteSpace: "nowrap" }}>
                                                                     {historyTotals.upstream_winnings > 0 ? '+฿' : '฿'}{historyTotals.upstream_winnings.toLocaleString()}
                                                                 </div>
                                                             </div>
@@ -5554,6 +5576,17 @@ export default function Dealer() {
                                                                                 <div className="stat-label">ค่าคอม</div>
                                                                                 <div className="stat-value">฿{Math.round(hInComm || 0).toLocaleString()}</div>
                                                                             </div>
+                                                                            {(() => {
+                                                                                const hInNet = Math.round((hInAmt || 0) - (hInComm || 0))
+                                                                                return (
+                                                                                    <div className="history-stat-box">
+                                                                                        <div className="stat-label">เหลือสุทธิ</div>
+                                                                                        <div className={`stat-value ${hInNet > 0 ? 'positive' : (hInNet < 0 ? 'pay' : '')}`}>
+                                                                                            {hInNet > 0 ? '+' : (hInNet < 0 ? '-' : '')}฿{Math.abs(hInNet).toLocaleString()}
+                                                                                        </div>
+                                                                                    </div>
+                                                                                )
+                                                                            })()}
                                                                             <div className="history-stat-box">
                                                                                 <div className="stat-label">จ่าย</div>
                                                                                 <div className="stat-value pay">฿{Math.round(hInPay || 0).toLocaleString()}</div>
@@ -5580,6 +5613,17 @@ export default function Dealer() {
                                                                                     {hOutComm > 0 ? '+' : ''}฿{Math.round(hOutComm || 0).toLocaleString()}
                                                                                 </div>
                                                                             </div>
+                                                                            {(() => {
+                                                                                const hOutNet = Math.round((hOutComm || 0) - (hOutAmt || 0))
+                                                                                return (
+                                                                                    <div className="history-stat-box">
+                                                                                        <div className="stat-label">เหลือสุทธิ</div>
+                                                                                        <div className={`stat-value ${hOutNet > 0 ? 'positive' : (hOutNet < 0 ? 'pay' : '')}`}>
+                                                                                            {hOutNet > 0 ? '+' : (hOutNet < 0 ? '-' : '')}฿{Math.abs(hOutNet).toLocaleString()}
+                                                                                        </div>
+                                                                                    </div>
+                                                                                )
+                                                                            })()}
                                                                             <div className="history-stat-box">
                                                                                 <div className="stat-label">รับ</div>
                                                                                 <div className={`stat-value ${hOutWin > 0 ? 'positive' : ''}`}>
