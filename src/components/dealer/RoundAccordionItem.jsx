@@ -3827,8 +3827,8 @@ export default function RoundAccordionItem({
     const fullGrandTotalCommission = userSummaries.reduce((sum, u) => sum + u.totalCommission, 0)
     const hasLoadedFullSummary = shouldUseFullSummary({ summaryData, headerSummary })
     const headerIncomingCount = hasLoadedFullSummary
-        ? summaryData.submissions.length
-        : (headerSummary.loaded ? headerSummary.totalRows : 0)
+        ? summaryData.submissions.filter(s => !s.is_deleted).length
+        : (headerSummary.loaded ? headerSummary.activeCount : 0)
     const isHeaderStatsLoading = hasLoadedFullSummary
         ? false
         : (headerSummary.loaded ? false : (headerSummary.loading || summaryData.loading))
