@@ -487,14 +487,15 @@ export default function TotalLayoffPanel({
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'space-between',
-                                            padding: '0.45rem 0.65rem',
+                                            flexWrap: 'wrap',
+                                            padding: '0.6rem 0.9rem',
                                             background: isConfigured ? 'rgba(245, 158, 11, 0.1)' : 'rgba(0, 0, 0, 0.25)',
                                             border: `1px solid ${isConfigured ? 'rgba(245, 158, 11, 0.4)' : 'var(--color-border, #334155)'}`,
-                                            borderRadius: '6px',
-                                            gap: '0.5rem'
+                                            borderRadius: '8px',
+                                            gap: '0.5rem 0.85rem'
                                         }}
                                     >
-                                        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                                        <div style={{ display: 'flex', flexDirection: 'column', minWidth: '115px', flex: '1 1 115px' }}>
                                             <span style={{ fontSize: '0.78rem', fontWeight: 600, color: isConfigured ? '#fbbf24' : 'var(--color-text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                                 {bt.label}
                                             </span>
@@ -516,9 +517,9 @@ export default function TotalLayoffPanel({
                                             </span>
                                         </div>
 
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem', alignItems: 'flex-end' }}>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'flex-end', marginLeft: 'auto', paddingRight: '0.2rem' }}>
                                             {/* Row 1: Retain input (+ ฿/% mode switch for non-set types only) */}
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                                                 <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', minWidth: '30px', textAlign: 'right' }}>เก็บ:</span>
                                                 {!bt.isSetBased && (
                                                     <div style={{
@@ -563,7 +564,7 @@ export default function TotalLayoffPanel({
                                                         </button>
                                                     </div>
                                                 )}
-                                                <div style={{ position: 'relative', width: '74px' }}>
+                                                <div style={{ position: 'relative', width: '96px' }}>
                                                     <input
                                                         type="number"
                                                         min="0"
@@ -580,10 +581,10 @@ export default function TotalLayoffPanel({
                                                         }}
                                                         style={{
                                                             width: '100%',
-                                                            padding: bt.isSetBased ? '0.2rem 1.65rem 0.2rem 0.35rem' : '0.2rem 1.1rem 0.2rem 0.35rem',
-                                                            fontSize: '0.75rem',
+                                                            padding: bt.isSetBased ? '0.24rem 1.75rem 0.24rem 0.4rem' : '0.24rem 1.25rem 0.24rem 0.4rem',
+                                                            fontSize: '0.76rem',
                                                             fontWeight: 600,
-                                                            borderRadius: '4px',
+                                                            borderRadius: '5px',
                                                             border: '1px solid var(--color-border)',
                                                             background: 'var(--color-surface, #0f172a)',
                                                             color: hasRetain ? (!bt.isSetBased && retainMode === 'percent' ? '#34d399' : '#fbbf24') : 'var(--color-text-main)',
@@ -592,7 +593,7 @@ export default function TotalLayoffPanel({
                                                     />
                                                     <span style={{
                                                         position: 'absolute',
-                                                        right: '0.28rem',
+                                                        right: '0.35rem',
                                                         top: '50%',
                                                         transform: 'translateY(-50%)',
                                                         fontSize: '0.68rem',
@@ -605,9 +606,9 @@ export default function TotalLayoffPanel({
                                             </div>
 
                                             {/* Row 2: Split cap input */}
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                                                 <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', minWidth: '46px', textAlign: 'right' }}>ตีไม่เกิน:</span>
-                                                <div style={{ position: 'relative', width: '74px' }}>
+                                                <div style={{ position: 'relative', width: '96px' }}>
                                                     <input
                                                         type="number"
                                                         min="1"
@@ -623,10 +624,10 @@ export default function TotalLayoffPanel({
                                                         }}
                                                         style={{
                                                             width: '100%',
-                                                            padding: bt.isSetBased ? '0.2rem 1.65rem 0.2rem 0.35rem' : '0.2rem 1.1rem 0.2rem 0.35rem',
-                                                            fontSize: '0.75rem',
+                                                            padding: bt.isSetBased ? '0.24rem 1.75rem 0.24rem 0.4rem' : '0.24rem 1.25rem 0.24rem 0.4rem',
+                                                            fontSize: '0.76rem',
                                                             fontWeight: 600,
-                                                            borderRadius: '4px',
+                                                            borderRadius: '5px',
                                                             border: '1px solid var(--color-border)',
                                                             background: 'var(--color-surface, #0f172a)',
                                                             color: hasCap ? '#38bdf8' : 'var(--color-text-main)',
@@ -635,7 +636,7 @@ export default function TotalLayoffPanel({
                                                     />
                                                     <span style={{
                                                         position: 'absolute',
-                                                        right: '0.28rem',
+                                                        right: '0.35rem',
                                                         top: '50%',
                                                         transform: 'translateY(-50%)',
                                                         fontSize: '0.68rem',

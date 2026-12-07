@@ -358,14 +358,15 @@ export default function ExcessLayoffPanel({
                                                         display: 'flex',
                                                         alignItems: 'center',
                                                         justifyContent: 'space-between',
-                                                        padding: '0.35rem 0.65rem',
+                                                        flexWrap: 'wrap',
+                                                        padding: '0.55rem 0.9rem',
                                                         background: hasCap ? 'rgba(56, 189, 248, 0.1)' : 'rgba(0, 0, 0, 0.25)',
                                                         border: `1px solid ${hasCap ? 'rgba(56, 189, 248, 0.4)' : 'var(--color-border, #334155)'}`,
-                                                        borderRadius: '6px',
-                                                        gap: '0.5rem'
+                                                        borderRadius: '8px',
+                                                        gap: '0.5rem 0.85rem'
                                                     }}
                                                 >
-                                                    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                                                    <div style={{ display: 'flex', flexDirection: 'column', minWidth: '115px', flex: '1 1 115px' }}>
                                                         <span style={{ fontSize: '0.78rem', fontWeight: 600, color: hasCap ? '#38bdf8' : 'var(--color-text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                                             {bt.label}
                                                         </span>
@@ -373,9 +374,9 @@ export default function ExcessLayoffPanel({
                                                             {bt.count} รายการ {hasCap ? `(ไม่เกิน ${bt.isSetBased ? `${Number(capVal).toLocaleString()} ชุด` : `${currency}${Number(capVal).toLocaleString()}`})` : '(ออกหมด)'}
                                                         </span>
                                                     </div>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginLeft: 'auto', paddingRight: '0.2rem' }}>
                                                         <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>ตีไม่เกิน:</span>
-                                                        <div style={{ position: 'relative', width: '85px' }}>
+                                                        <div style={{ position: 'relative', width: '96px' }}>
                                                             <input
                                                                 type="number"
                                                                 min="1"
