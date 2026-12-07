@@ -2193,22 +2193,102 @@ export default function Dealer() {
         })
     }
 
-    // Auto-select input content on focus
+    const lastColPointerRef = useRef({ target: null, time: 0 })
+    const lastColBlurRef = useRef({ el: null, time: 0 })
+    const lastDesktopTabRef = useRef(0)
+    const isRedirectingColFocusRef = useRef(false)
+
+    const selectInputText = (el) => {
+        if (!el || el.tagName !== 'INPUT') return
+        if (el.type === 'date' || el.type === 'time' || el.type === 'checkbox' || el.type === 'radio') return
+        try {
+            el.select()
+        } catch {
+            // ignore
+        }
+        requestAnimationFrame(() => {
+            if (document.activeElement === el) {
+                try {
+                    el.select()
+                } catch {
+                    // ignore
+                }
+            }
+        })
+    }
+
+    const handleColPointerDown = (e) => {
+        lastColPointerRef.current = { target: e.currentTarget, time: Date.now() }
+    }
+
+    const handleColBlur = (e) => {
+        if (e.currentTarget?.dataset?.enterCol) {
+            lastColBlurRef.current = { el: e.currentTarget, time: Date.now() }
+        }
+    }
+
+    // Auto-select input content on focus + keep mobile keyboard "Next" inside the same column
     const handleInputFocus = (e) => {
         const el = e.target
-        if (el.tagName === 'INPUT' && el.type !== 'date' && el.type !== 'time' && el.type !== 'checkbox' && el.type !== 'radio') {
-            el.select()
-            requestAnimationFrame(() => {
-                if (document.activeElement === el) {
-                    el.select()
+        const currentCol = el.dataset?.enterCol
+
+        if (currentCol && !isRedirectingColFocusRef.current) {
+            const now = Date.now()
+            const wasTappedOrClicked =
+                lastColPointerRef.current.target === el &&
+                now - lastColPointerRef.current.time < 600
+            const wasDesktopTab = now - lastDesktopTabRef.current < 150
+
+            if (!wasTappedOrClicked && !wasDesktopTab) {
+                const prevEl =
+                    e.relatedTarget?.dataset?.enterCol
+                        ? e.relatedTarget
+                        : (now - lastColBlurRef.current.time < 200 ? lastColBlurRef.current.el : null)
+
+                const prevCol = prevEl?.dataset?.enterCol
+                if (prevEl && prevCol && prevCol !== currentCol) {
+                    const form = el.closest('.modal-body')
+                    if (form) {
+                        const colInputs = Array.from(form.querySelectorAll(`[data-enter-col="${prevCol}"]:not([disabled])`))
+                        const prevIndex = colInputs.indexOf(prevEl)
+                        if (prevIndex !== -1) {
+                            isRedirectingColFocusRef.current = true
+                            try {
+                                if (prevIndex + 1 < colInputs.length) {
+                                    const nextInput = colInputs[prevIndex + 1]
+                                    nextInput.focus()
+                                    nextInput.scrollIntoView({ block: 'nearest' })
+                                    selectInputText(nextInput)
+                                } else {
+                                    el.blur()
+                                }
+                            } finally {
+                                isRedirectingColFocusRef.current = false
+                            }
+                            return
+                        }
+                    }
                 }
-            })
+            }
         }
+
+        selectInputText(el)
     }
 
     // Move to next input on Enter key (stays in the same column when data-enter-col is set)
     const handleInputKeyDown = (e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Tab') {
+            const isDesktopFinePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)')?.matches
+            if (isDesktopFinePointer) {
+                lastDesktopTabRef.current = Date.now()
+                return
+            }
+        }
+
+        const isEnterLike = e.key === 'Enter' || e.keyCode === 13 || e.which === 13
+        const isMobileNextTab = e.key === 'Tab' && !e.shiftKey && e.target.dataset?.enterCol
+
+        if (isEnterLike || isMobileNextTab) {
             e.preventDefault()
             const form = e.target.closest('.modal-body')
             if (!form) return
@@ -2224,15 +2304,13 @@ export default function Dealer() {
 
             if (currentIndex !== -1 && nextIndex >= 0 && nextIndex < inputs.length) {
                 const nextInput = inputs[nextIndex]
-                nextInput.focus()
-                nextInput.scrollIntoView({ block: 'nearest' })
-                if (nextInput.tagName === 'INPUT' && nextInput.type !== 'date' && nextInput.type !== 'time' && nextInput.type !== 'checkbox' && nextInput.type !== 'radio') {
-                    nextInput.select()
-                    requestAnimationFrame(() => {
-                        if (document.activeElement === nextInput) {
-                            nextInput.select()
-                        }
-                    })
+                isRedirectingColFocusRef.current = true
+                try {
+                    nextInput.focus()
+                    nextInput.scrollIntoView({ block: 'nearest' })
+                    selectInputText(nextInput)
+                } finally {
+                    isRedirectingColFocusRef.current = false
                 }
             }
         }
@@ -7325,8 +7403,11 @@ export default function Dealer() {
                                                                 }
                                                             })}
                                                             data-enter-col="type-limit"
-                                                            enterKeyHint="next"
+                                                            enterKeyHint="enter"
+                                                            onPointerDown={handleColPointerDown}
+                                                            onTouchStart={handleColPointerDown}
                                                             onFocus={handleInputFocus}
+                                                            onBlur={handleColBlur}
                                                             onKeyDown={handleInputKeyDown}
                                                         />
                                                         <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', minWidth: '25px' }}>{config.isSet ? 'ชุด' : roundForm.currency_name}</span>
@@ -7344,7 +7425,11 @@ export default function Dealer() {
                                                                 }
                                                             })}
                                                             data-enter-col="type-close-time"
-                                                            enterKeyHint="next"
+                                                            enterKeyHint="enter"
+                                                            onPointerDown={handleColPointerDown}
+                                                            onTouchStart={handleColPointerDown}
+                                                            onFocus={handleInputFocus}
+                                                            onBlur={handleColBlur}
                                                             onKeyDown={handleInputKeyDown}
                                                         />
                                                         <select
@@ -7359,6 +7444,10 @@ export default function Dealer() {
                                                                 }
                                                             })}
                                                             data-enter-col="type-close-behavior"
+                                                            onPointerDown={handleColPointerDown}
+                                                            onTouchStart={handleColPointerDown}
+                                                            onFocus={handleInputFocus}
+                                                            onBlur={handleColBlur}
                                                             onKeyDown={handleInputKeyDown}
                                                         >
                                                             <option value="close_immediately">ปิดรับทันที</option>
@@ -7625,8 +7714,11 @@ export default function Dealer() {
                                                                 }
                                                             })}
                                                             data-enter-col="type-limit"
-                                                            enterKeyHint="next"
+                                                            enterKeyHint="enter"
+                                                            onPointerDown={handleColPointerDown}
+                                                            onTouchStart={handleColPointerDown}
                                                             onFocus={handleInputFocus}
+                                                            onBlur={handleColBlur}
                                                             onKeyDown={handleInputKeyDown}
                                                         />
                                                         <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', minWidth: '25px' }}>{config.isSet ? 'ชุด' : roundForm.currency_name}</span>
@@ -7644,7 +7736,11 @@ export default function Dealer() {
                                                                 }
                                                             })}
                                                             data-enter-col="type-close-time"
-                                                            enterKeyHint="next"
+                                                            enterKeyHint="enter"
+                                                            onPointerDown={handleColPointerDown}
+                                                            onTouchStart={handleColPointerDown}
+                                                            onFocus={handleInputFocus}
+                                                            onBlur={handleColBlur}
                                                             onKeyDown={handleInputKeyDown}
                                                         />
                                                         <select
@@ -7659,6 +7755,10 @@ export default function Dealer() {
                                                                 }
                                                             })}
                                                             data-enter-col="type-close-behavior"
+                                                            onPointerDown={handleColPointerDown}
+                                                            onTouchStart={handleColPointerDown}
+                                                            onFocus={handleInputFocus}
+                                                            onBlur={handleColBlur}
                                                             onKeyDown={handleInputKeyDown}
                                                         >
                                                             <option value="close_immediately">ปิดรับทันที</option>
