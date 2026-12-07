@@ -65,6 +65,8 @@ export function AuthProvider({ children }) {
     const [pendingOtp, setPendingOtp] = useState(false)
     const [pendingLoginApproval, setPendingLoginApproval] = useState(null)
     const fetchingRef = useRef(false)
+    const currentUserIdRef = useRef(null)
+    const hasProfileRef = useRef(false)
     const loadingTimerRef = useRef(null)
     const sessionCleanupRef = useRef(null)
     const skipAuthEventRef = useRef(false)
@@ -109,6 +111,8 @@ export function AuthProvider({ children }) {
     // Helper to fully reset auth state
     const clearAllAuthState = () => {
         console.warn('Clearing all auth state')
+        currentUserIdRef.current = null
+        hasProfileRef.current = false
         setUser(null)
         setProfile(null)
         setPendingLoginApproval(null)
@@ -193,10 +197,12 @@ export function AuthProvider({ children }) {
                         }
                         
                         console.log('Token refreshed successfully')
+                        currentUserIdRef.current = refreshData.session.user.id
                         setUser(refreshData.session.user)
                         
                         const cachedProfile = getCachedProfile(refreshData.session.user.id)
                         if (cachedProfile) {
+                            hasProfileRef.current = true
                             setProfile(cachedProfile)
                             setLoading(false)
                         }
@@ -209,10 +215,12 @@ export function AuthProvider({ children }) {
                     }
                 } else {
                     // Token is still valid
+                    currentUserIdRef.current = session.user.id
                     setUser(session.user)
                     
                     const cachedProfile = getCachedProfile(session.user.id)
                     if (cachedProfile) {
+                        hasProfileRef.current = true
                         setProfile(cachedProfile)
                         setLoading(false)
                     }
@@ -243,8 +251,16 @@ export function AuthProvider({ children }) {
                         console.log('Auth event SIGNED_IN skipped (member creation in progress)')
                         return
                     }
+                    // Supabase GoTrue v2 re-emits SIGNED_IN on tab focus/visibility resume for the same user.
+                    // Avoid replacing `user` object reference when identity hasn't changed so pages don't remount/refetch.
+                    const incomingUserId = session?.user?.id || null
+                    if (incomingUserId && incomingUserId === currentUserIdRef.current && hasProfileRef.current) {
+                        console.log('Auth event SIGNED_IN ignored (same user already loaded)')
+                        return
+                    }
                     // Reset fetchingRef to ensure profile fetch is NOT blocked
                     fetchingRef.current = false
+                    currentUserIdRef.current = incomingUserId
                     setUser(session?.user ?? null)
                     if (session?.user) {
                         fetchProfile(session.user, false)
@@ -371,6 +387,7 @@ export function AuthProvider({ children }) {
                         .catch(err => console.warn('Silent update last_login_at failed:', err))
                 }
 
+                hasProfileRef.current = true
                 setProfile(data)
                 setCachedProfile(userId, data)
             }

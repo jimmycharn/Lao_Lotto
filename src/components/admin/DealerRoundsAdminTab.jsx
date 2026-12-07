@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { supabase, fetchAllRows } from '../../lib/supabase'
 import { useToast } from '../../contexts/ToastContext'
 import DeleteRoundConfirmModal from './DeleteRoundConfirmModal'
@@ -513,8 +513,12 @@ export default function DealerRoundsAdminTab({ currentUser }) {
     const [isAuditing, setIsAuditing] = useState(false)
     const [restoringRoundId, setRestoringRoundId] = useState(null)
 
+    const isFetchingRoundsRef = useRef(false)
+
     // Fetch data
     const fetchAllData = useCallback(async (isSilent = false) => {
+        if (isFetchingRoundsRef.current) return
+        isFetchingRoundsRef.current = true
         if (!isSilent) setLoading(true)
         else setRefreshing(true)
 
@@ -531,7 +535,7 @@ export default function DealerRoundsAdminTab({ currentUser }) {
             }
 
             // 2. Fetch dealer rounds, central lottery results & dealer packages
-            const [roundsRes, centralRes, subsRes] = await Promise.all([
+            let [roundsRes, centralRes, subsRes] = await Promise.all([
                 supabase.rpc('superadmin_get_dealer_rounds', { p_dealer_id: null }),
                 fetchAllRows((from, to) =>
                     supabase
@@ -545,6 +549,12 @@ export default function DealerRoundsAdminTab({ currentUser }) {
                     .select('*, subscription_packages (*)')
                     .order('created_at', { ascending: false })
             ])
+
+            // Retry once on transient network/auth-refresh hiccup
+            if (roundsRes.error) {
+                await new Promise(resolve => setTimeout(resolve, 800))
+                roundsRes = await supabase.rpc('superadmin_get_dealer_rounds', { p_dealer_id: null })
+            }
 
             if (roundsRes.error) {
                 console.error('Error fetching dealer rounds:', roundsRes.error)
@@ -563,6 +573,7 @@ export default function DealerRoundsAdminTab({ currentUser }) {
             console.error('Unexpected error fetching rounds:', err)
             toast.error('เกิดข้อผิดพลาดในการเชื่อมต่อข้อมูล')
         } finally {
+            isFetchingRoundsRef.current = false
             setLoading(false)
             setRefreshing(false)
         }

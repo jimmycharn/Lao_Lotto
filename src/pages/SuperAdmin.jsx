@@ -237,12 +237,16 @@ export default function SuperAdmin() {
         return () => document.removeEventListener('mousedown', handleClickOutside)
     }, [])
 
+    const hasFetchedInitialDataRef = useRef(false)
+
     useEffect(() => {
-        if (user && isSuperAdmin) {
-            fetchAllData()
+        if (user?.id && isSuperAdmin) {
+            const isSilent = hasFetchedInitialDataRef.current
+            hasFetchedInitialDataRef.current = true
+            fetchAllData(isSilent)
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user, isSuperAdmin])
+    }, [user?.id, isSuperAdmin])
 
     useEffect(() => {
         if (activeTab === 'settings' && !modelsFetchedOnce) {
