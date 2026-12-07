@@ -12,6 +12,14 @@ import {
     FiList
 } from 'react-icons/fi'
 
+function formatThaiDateSlash(dateStr) {
+    if (!dateStr) return '-'
+    const match = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/)
+    if (!match) return dateStr
+    const yearBE = Number(match[1]) + 543
+    return `${match[3]}/${match[2]}/${yearBE}`
+}
+
 export default function AICrawlerTab({
     aiCrawlerResults,
     aiCrawlerJobs,
@@ -151,7 +159,7 @@ export default function AICrawlerTab({
                                     title="คลิกขวาเพื่อลบรายการนี้"
                                 >
                                     <td data-label="หวย"><strong>{r.lottery_type}</strong></td>
-                                    <td data-label="งวดวันที่">{r.round_date}</td>
+                                    <td data-label="งวดวันที่" style={{ whiteSpace: 'nowrap' }}>{formatThaiDateSlash(r.round_date)}</td>
                                     <td data-label="เลขหลัก / รอง">
                                         {r.primary_number || '-'}
                                         {r.secondary_number ? ` / ${r.secondary_number}` : ''}
@@ -221,7 +229,7 @@ export default function AICrawlerTab({
                                     title="คลิกขวาเพื่อลบรายการนี้"
                                 >
                                     <td data-label="หวย"><strong>{job.lottery_type}</strong></td>
-                                    <td data-label="งวดวันที่">{job.round_date}</td>
+                                    <td data-label="งวดวันที่" style={{ whiteSpace: 'nowrap' }}>{formatThaiDateSlash(job.round_date)}</td>
                                     <td data-label="สถานะ">
                                         <span className={`status-badge ${
                                             job.status === 'success'
