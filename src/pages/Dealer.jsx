@@ -5588,7 +5588,7 @@ export default function Dealer() {
                                                                                 )
                                                                             })()}
                                                                             <div className="history-stat-box">
-                                                                                <div className="stat-label">จ่าย</div>
+                                                                                <div className="stat-label">จ่ายรางวัล</div>
                                                                                 <div className="stat-value pay">฿{Math.round(hInPay || 0).toLocaleString()}</div>
                                                                             </div>
                                                                             <div className="history-stat-box">
@@ -5625,7 +5625,7 @@ export default function Dealer() {
                                                                                 )
                                                                             })()}
                                                                             <div className="history-stat-box">
-                                                                                <div className="stat-label">รับ</div>
+                                                                                <div className="stat-label">รับรางวัล</div>
                                                                                 <div className={`stat-value ${hOutWin > 0 ? 'positive' : ''}`}>
                                                                                     {hOutWin > 0 ? '+' : ''}฿{Math.round(hOutWin || 0).toLocaleString()}
                                                                                 </div>

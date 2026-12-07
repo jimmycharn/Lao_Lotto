@@ -4053,7 +4053,7 @@ export default function RoundAccordionItem({
                                                 )
                                             })()}
                                             <span className="stat-box">
-                                                <span className="stat-label">จ่าย</span>
+                                                <span className="stat-label">จ่ายรางวัล</span>
                                                 <span className={`stat-value ${roundedGrandTotalWin > 0 ? 'danger' : ''}`}>{roundedGrandTotalWin > 0 ? `-${round.currency_symbol}${roundedGrandTotalWin.toLocaleString()}` : `${round.currency_symbol}0`}</span>
                                             </span>
                                             <span className="stat-box">
@@ -4092,7 +4092,7 @@ export default function RoundAccordionItem({
                                                     )
                                                 })()}
                                                 <span className="stat-box">
-                                                    <span className="stat-label">รับ</span>
+                                                    <span className="stat-label">รับรางวัล</span>
                                                     <span className={`stat-value ${roundedOutgoingWin > 0 ? 'success' : ''}`}>{roundedOutgoingWin > 0 ? '+' : ''}{round.currency_symbol}{roundedOutgoingWin.toLocaleString()}</span>
                                                 </span>
                                                 <span className="stat-box">
@@ -4228,7 +4228,7 @@ export default function RoundAccordionItem({
                                                     )
                                                 })()}
                                                 <span className="stat-item">
-                                                    <span className="stat-label">จ่าย</span>
+                                                    <span className="stat-label">จ่ายรางวัล</span>
                                                     <span className="stat-value">{round.currency_symbol}0</span>
                                                 </span>
                                                 <span className="stat-item">
@@ -4266,7 +4266,7 @@ export default function RoundAccordionItem({
                                                     )
                                                 })()}
                                                 <span className="stat-item">
-                                                    <span className="stat-label">รับ</span>
+                                                    <span className="stat-label">รับรางวัล</span>
                                                     <span className="stat-value">{round.currency_symbol}0</span>
                                                 </span>
                                                 <span className="stat-item">
