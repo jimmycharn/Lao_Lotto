@@ -48,10 +48,12 @@ export default function AIAnalysisModal({
     const [result, setResult] = useState(null)
     const [error, setError] = useState(null)
     const [selectedRecs, setSelectedRecs] = useState({})
-    const [excludedMemberIds, setExcludedMemberIds] = useState({}) // { [memberKey]: true } -> default everyone included
+    const [memberFilterMode, setMemberFilterMode] = useState('exclude') // 'exclude' (default: everyone except picked) | 'include' (only picked)
+    const [pickedMemberIds, setPickedMemberIds] = useState({}) // { [memberKey]: true } -> empty = calculate from everyone
     const [deductExistingTransfers, setDeductExistingTransfers] = useState(true)
     const [payoutMode, setPayoutMode] = useState('actual') // 'actual' (includes 50%/reduced limits) | 'full' (100%)
     const [memberSearch, setMemberSearch] = useState('')
+    const [isMemberDropdownOpen, setIsMemberDropdownOpen] = useState(false)
 
     const getMemberKey = (s) => s?.user_id || s?.profiles?.full_name || s?.profiles?.email || 'unknown'
 
@@ -76,50 +78,73 @@ export default function AIAnalysisModal({
         return [...byMember.values()].sort((a, b) => b.totalAmount - a.totalAmount)
     }, [submissions])
 
+    const pickedMembers = useMemo(
+        () => submittedMembers.filter(m => !!pickedMemberIds[m.id]),
+        [submittedMembers, pickedMemberIds]
+    )
+
+    const hasPickedMembers = pickedMembers.length > 0
+
+    const includedMembers = useMemo(() => {
+        if (!hasPickedMembers) return submittedMembers
+        if (memberFilterMode === 'exclude') {
+            return submittedMembers.filter(m => !pickedMemberIds[m.id])
+        }
+        return submittedMembers.filter(m => !!pickedMemberIds[m.id])
+    }, [submittedMembers, pickedMemberIds, memberFilterMode, hasPickedMembers])
+
     const filteredSubmissions = useMemo(() => {
         if (!Array.isArray(submissions)) return []
-        return submissions.filter(s => s && !excludedMemberIds[getMemberKey(s)])
-    }, [submissions, excludedMemberIds])
-
-    const includedMembers = useMemo(
-        () => submittedMembers.filter(m => !excludedMemberIds[m.id]),
-        [submittedMembers, excludedMemberIds]
-    )
+        if (!hasPickedMembers) return submissions
+        if (memberFilterMode === 'exclude') {
+            return submissions.filter(s => s && !pickedMemberIds[getMemberKey(s)])
+        }
+        return submissions.filter(s => s && !!pickedMemberIds[getMemberKey(s)])
+    }, [submissions, pickedMemberIds, memberFilterMode, hasPickedMembers])
 
     const includedTotalAmount = useMemo(
         () => includedMembers.reduce((sum, m) => sum + m.totalAmount, 0),
         [includedMembers]
     )
 
-    const visibleMembers = useMemo(() => {
+    const dropdownMembers = useMemo(() => {
         const q = memberSearch.trim().toLowerCase()
-        if (!q) return submittedMembers
-        return submittedMembers.filter(m => m.name.toLowerCase().includes(q))
-    }, [submittedMembers, memberSearch])
+        return submittedMembers.filter(m => {
+            if (pickedMemberIds[m.id]) return false
+            if (!q) return true
+            return m.name.toLowerCase().includes(q)
+        })
+    }, [submittedMembers, pickedMemberIds, memberSearch])
 
     if (!show) return null
 
     const currencySymbol = round?.currency_symbol || '฿'
     const setPrice = round?.set_prices?.['4_top'] || 120
 
-    const toggleMember = (memberId) => {
-        setExcludedMemberIds(prev => {
+    const handlePickMember = (memberId) => {
+        setPickedMemberIds(prev => ({ ...prev, [memberId]: true }))
+        setMemberSearch('')
+    }
+
+    const handleUnpickMember = (memberId) => {
+        setPickedMemberIds(prev => {
             const next = { ...prev }
-            if (next[memberId]) {
-                delete next[memberId]
-            } else {
-                next[memberId] = true
-            }
+            delete next[memberId]
             return next
         })
     }
 
-    const handleSelectAllMembers = () => setExcludedMemberIds({})
+    const handleClearPickedMembers = () => {
+        setPickedMemberIds({})
+        setMemberSearch('')
+    }
 
-    const handleClearAllMembers = () => {
-        const allExcluded = {}
-        submittedMembers.forEach(m => { allExcluded[m.id] = true })
-        setExcludedMemberIds(allExcluded)
+    const handleSwitchMemberFilterMode = (nextMode) => {
+        if (nextMode === memberFilterMode) return
+        setMemberFilterMode(nextMode)
+        setPickedMemberIds({})
+        setMemberSearch('')
+        setIsMemberDropdownOpen(false)
     }
 
     // ---- Formula-based analysis (runs in Web Worker to avoid blocking UI) ----
@@ -127,15 +152,16 @@ export default function AIAnalysisModal({
         const budgetNum = parseInt(budget)
         if (!budgetNum || budgetNum <= 0) { setError('กรุณากรอกวงเงินสู้'); return }
         if (submittedMembers.length > 0 && includedMembers.length === 0) {
-            setError('กรุณาเลือกสมาชิกอย่างน้อย 1 คนเพื่อนำมาคำนวณ')
+            setError('กรุณาเหลือสมาชิกอย่างน้อย 1 คนเพื่อนำมาคำนวณ')
             return
         }
 
-        const excludedCount = submittedMembers.length - includedMembers.length
         const memberFilterNote = submittedMembers.length > 0
-            ? (excludedCount > 0
-                ? `คำนวณจาก ${includedMembers.length}/${submittedMembers.length} คน (ยกเว้น ${excludedCount} คน)`
-                : `คำนวณจากทุกคน (${submittedMembers.length} คน)`)
+            ? (!hasPickedMembers
+                ? `คำนวณจากทุกคน (${submittedMembers.length} คน)`
+                : memberFilterMode === 'exclude'
+                    ? `คำนวณจาก ${includedMembers.length}/${submittedMembers.length} คน (ยกเว้น ${pickedMembers.length} คน)`
+                    : `คำนวณเฉพาะ ${includedMembers.length}/${submittedMembers.length} คน`)
             : null
 
         setLoading(true); setError(null); setResult(null); setMode('formula')
@@ -371,83 +397,186 @@ export default function AIAnalysisModal({
                                 flexDirection: 'column',
                                 gap: '0.55rem'
                             }}>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem' }}>
                                     <span style={{ fontSize: '0.84rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
                                         <FiUsers size={14} style={{ color: 'var(--color-primary, #f59e0b)' }} />
-                                        สมาชิกที่นำมาคำนวณ ({includedMembers.length}/{submittedMembers.length} คน)
+                                        {!hasPickedMembers
+                                            ? `สมาชิกที่นำมาคำนวณ: ทุกคน (${submittedMembers.length} คน)`
+                                            : memberFilterMode === 'exclude'
+                                                ? `คำนวณ ${includedMembers.length}/${submittedMembers.length} คน (ยกเว้น ${pickedMembers.length} คน)`
+                                                : `คำนวณเฉพาะ ${includedMembers.length}/${submittedMembers.length} คน`}
                                     </span>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                                        <button
-                                            type="button"
-                                            className="btn btn-outline btn-sm"
-                                            onClick={handleSelectAllMembers}
-                                            disabled={includedMembers.length === submittedMembers.length}
-                                            style={{ fontSize: '0.72rem', padding: '0.18rem 0.5rem' }}
-                                        >
-                                            เลือกทั้งหมด
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="btn btn-outline btn-sm"
-                                            onClick={handleClearAllMembers}
-                                            disabled={includedMembers.length === 0}
-                                            style={{ fontSize: '0.72rem', padding: '0.18rem 0.5rem' }}
-                                        >
-                                            ล้างทั้งหมด
-                                        </button>
+                                        <div style={{
+                                            display: 'inline-flex',
+                                            borderRadius: '7px',
+                                            border: '1px solid var(--color-border)',
+                                            overflow: 'hidden',
+                                            background: 'var(--color-surface, #0f172a)'
+                                        }}>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSwitchMemberFilterMode('exclude')}
+                                                style={{
+                                                    padding: '0.2rem 0.55rem',
+                                                    fontSize: '0.72rem',
+                                                    fontWeight: memberFilterMode === 'exclude' ? 700 : 400,
+                                                    border: 'none',
+                                                    cursor: 'pointer',
+                                                    background: memberFilterMode === 'exclude' ? 'rgba(239, 68, 68, 0.2)' : 'transparent',
+                                                    color: memberFilterMode === 'exclude' ? '#f87171' : 'var(--color-text-muted)'
+                                                }}
+                                            >
+                                                ยกเว้น
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSwitchMemberFilterMode('include')}
+                                                style={{
+                                                    padding: '0.2rem 0.55rem',
+                                                    fontSize: '0.72rem',
+                                                    fontWeight: memberFilterMode === 'include' ? 700 : 400,
+                                                    border: 'none',
+                                                    borderLeft: '1px solid var(--color-border)',
+                                                    cursor: 'pointer',
+                                                    background: memberFilterMode === 'include' ? 'rgba(16, 185, 129, 0.22)' : 'transparent',
+                                                    color: memberFilterMode === 'include' ? '#34d399' : 'var(--color-text-muted)'
+                                                }}
+                                            >
+                                                เลือกเฉพาะ
+                                            </button>
+                                        </div>
+                                        {hasPickedMembers && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-outline btn-sm"
+                                                onClick={handleClearPickedMembers}
+                                                style={{ fontSize: '0.72rem', padding: '0.18rem 0.5rem' }}
+                                            >
+                                                ล้าง
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
 
-                                <div style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)' }}>
-                                    คลิกที่ชื่อสมาชิกเพื่อตัดออกหรือไม่นำยอดมาคำนวณ (ค่าเริ่มต้นเลือกทุกคน)
+                                <div style={{ fontSize: '0.73rem', color: 'var(--color-text-muted)' }}>
+                                    {memberFilterMode === 'exclude'
+                                        ? 'ค่าเริ่มต้นคำนวณจากทุกคน — ค้นหาหรือเลือกชื่อด้านล่างเฉพาะคนที่ไม่ต้องการนำมาคำนวณ'
+                                        : 'ค่าเริ่มต้นคำนวณจากทุกคน — ค้นหาหรือเลือกชื่อด้านล่างเพื่อคำนวณเฉพาะสมาชิกที่ระบุ'}
                                 </div>
 
-                                {submittedMembers.length > 12 && (
+                                {/* Searchable Member Picker Dropdown */}
+                                <div style={{ position: 'relative' }}>
                                     <input
                                         type="text"
                                         className="form-input"
-                                        placeholder="ค้นหาชื่อสมาชิก..."
+                                        placeholder={memberFilterMode === 'exclude'
+                                            ? 'ค้นหาหรือคลิกเลือกสมาชิกที่ต้องการยกเว้น...'
+                                            : 'ค้นหาหรือคลิกเลือกสมาชิกที่ต้องการนำมาคำนวณ...'}
                                         value={memberSearch}
-                                        onChange={e => setMemberSearch(e.target.value)}
-                                        style={{ fontSize: '0.8rem', padding: '0.35rem 0.6rem' }}
+                                        onFocus={() => setIsMemberDropdownOpen(true)}
+                                        onBlur={() => setTimeout(() => setIsMemberDropdownOpen(false), 160)}
+                                        onChange={e => {
+                                            setMemberSearch(e.target.value)
+                                            setIsMemberDropdownOpen(true)
+                                        }}
+                                        style={{ fontSize: '0.82rem', padding: '0.42rem 0.65rem', width: '100%', boxSizing: 'border-box' }}
                                     />
-                                )}
-
-                                <div className="ai-analysis-member-chips">
-                                    {visibleMembers.map(member => {
-                                        const isIncluded = !excludedMemberIds[member.id]
-                                        return (
-                                            <button
-                                                key={member.id}
-                                                type="button"
-                                                onClick={() => toggleMember(member.id)}
-                                                title={isIncluded ? `คลิกเพื่อไม่รวมยอดของ ${member.name}` : `คลิกเพื่อนำยอดของ ${member.name} กลับมาคำนวณ`}
-                                                style={{
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    gap: '0.35rem',
-                                                    padding: '0.28rem 0.62rem',
-                                                    borderRadius: '999px',
-                                                    fontSize: '0.77rem',
-                                                    fontWeight: isIncluded ? 600 : 400,
-                                                    cursor: 'pointer',
-                                                    transition: 'all 0.15s ease',
-                                                    background: isIncluded ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.08)',
-                                                    border: `1px solid ${isIncluded ? 'rgba(16, 185, 129, 0.45)' : 'rgba(239, 68, 68, 0.35)'}`,
-                                                    color: isIncluded ? '#34d399' : '#f87171',
-                                                    textDecoration: isIncluded ? 'none' : 'line-through',
-                                                    opacity: isIncluded ? 1 : 0.78
-                                                }}
-                                            >
-                                                <span>{isIncluded ? '✓' : '✕'}</span>
-                                                <span>{member.name}</span>
-                                                <span style={{ fontSize: '0.71rem', opacity: 0.85, textDecoration: 'none' }}>
-                                                    ({currencySymbol}{Math.round(member.totalAmount).toLocaleString()})
-                                                </span>
-                                            </button>
-                                        )
-                                    })}
+                                    {isMemberDropdownOpen && (
+                                        <div style={{
+                                            position: 'absolute',
+                                            top: 'calc(100% + 4px)',
+                                            left: 0,
+                                            right: 0,
+                                            maxHeight: '190px',
+                                            overflowY: 'auto',
+                                            background: 'var(--color-card, #1e293b)',
+                                            border: '1px solid var(--color-border)',
+                                            borderRadius: '8px',
+                                            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
+                                            zIndex: 30
+                                        }}>
+                                            {dropdownMembers.length === 0 ? (
+                                                <div style={{ padding: '0.6rem 0.75rem', fontSize: '0.78rem', color: 'var(--color-text-muted)', textAlign: 'center' }}>
+                                                    {memberSearch.trim() ? 'ไม่พบรายชื่อที่ค้นหา' : 'เลือกครบทุกคนแล้ว'}
+                                                </div>
+                                            ) : (
+                                                dropdownMembers.map(member => (
+                                                    <button
+                                                        key={member.id}
+                                                        type="button"
+                                                        onMouseDown={(e) => {
+                                                            e.preventDefault()
+                                                            handlePickMember(member.id)
+                                                        }}
+                                                        style={{
+                                                            width: '100%',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'space-between',
+                                                            gap: '0.5rem',
+                                                            padding: '0.48rem 0.75rem',
+                                                            background: 'transparent',
+                                                            border: 'none',
+                                                            borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+                                                            color: 'var(--color-text-main)',
+                                                            fontSize: '0.8rem',
+                                                            cursor: 'pointer',
+                                                            textAlign: 'left'
+                                                        }}
+                                                    >
+                                                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                            {memberFilterMode === 'exclude' ? '🚫 ' : '✓ '}{member.name}
+                                                        </span>
+                                                        <span style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)', flexShrink: 0 }}>
+                                                            {currencySymbol}{Math.round(member.totalAmount).toLocaleString()}
+                                                        </span>
+                                                    </button>
+                                                ))
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
+
+                                {/* Only render chips for explicitly excluded/included members */}
+                                {hasPickedMembers && (
+                                    <div className="ai-analysis-member-chips">
+                                        {pickedMembers.map(member => {
+                                            const isExclude = memberFilterMode === 'exclude'
+                                            return (
+                                                <button
+                                                    key={member.id}
+                                                    type="button"
+                                                    onClick={() => handleUnpickMember(member.id)}
+                                                    title={isExclude
+                                                        ? `คลิกเพื่อนำยอดของ ${member.name} กลับมาคำนวณ`
+                                                        : `คลิกเพื่อเอา ${member.name} ออกจากรายการที่เลือก`}
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '0.35rem',
+                                                        padding: '0.28rem 0.62rem',
+                                                        borderRadius: '999px',
+                                                        fontSize: '0.77rem',
+                                                        fontWeight: 600,
+                                                        cursor: 'pointer',
+                                                        transition: 'all 0.15s ease',
+                                                        background: isExclude ? 'rgba(239, 68, 68, 0.14)' : 'rgba(16, 185, 129, 0.16)',
+                                                        border: `1px solid ${isExclude ? 'rgba(239, 68, 68, 0.45)' : 'rgba(16, 185, 129, 0.45)'}`,
+                                                        color: isExclude ? '#f87171' : '#34d399'
+                                                    }}
+                                                >
+                                                    <span>{isExclude ? '🚫' : '✓'}</span>
+                                                    <span>{member.name}</span>
+                                                    <span style={{ fontSize: '0.71rem', opacity: 0.85 }}>
+                                                        ({currencySymbol}{Math.round(member.totalAmount).toLocaleString()})
+                                                    </span>
+                                                    <span style={{ marginLeft: '0.1rem', opacity: 0.85 }}>×</span>
+                                                </button>
+                                            )
+                                        })}
+                                    </div>
+                                )}
 
                                 <div style={{
                                     display: 'flex',
