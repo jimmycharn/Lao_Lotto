@@ -706,28 +706,30 @@ export default function RemainingLayoffPanel({
                                     )}
                                 </span>
                             )}
-                            <button
-                                type="button"
-                                className="btn btn-outline"
-                                onClick={(e) => {
-                                    e.stopPropagation()
-                                    onOpenGraphLayoff()
-                                }}
-                                title="เปิดดูกราฟและตัดยอดที่เหลือ"
-                                style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.75rem', borderRadius: '6px' }}
-                            >
-                                <FiBarChart2 /> ตัดจากกราฟ
-                            </button>
                             {!isAuditLocked && (
-                                <button
-                                    type="button"
-                                    className="btn btn-warning"
-                                    onClick={(e) => { e.stopPropagation(); onOpenTransferModal() }}
-                                    disabled={filteredSelectedCount === 0 || calculatedTransferItems.length === 0}
-                                    style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontWeight: 600 }}
-                                >
-                                    <FiSend /> ตีออก ({calculatedTransferItems.length})
-                                </button>
+                                <>
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline"
+                                        onClick={(e) => {
+                                            e.stopPropagation()
+                                            onOpenGraphLayoff()
+                                        }}
+                                        title="เปิดดูกราฟและตัดยอดที่เหลือ"
+                                        style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.75rem', borderRadius: '6px' }}
+                                    >
+                                        <FiBarChart2 /> ตัดจากกราฟ
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-warning"
+                                        onClick={(e) => { e.stopPropagation(); onOpenTransferModal() }}
+                                        disabled={filteredSelectedCount === 0 || calculatedTransferItems.length === 0}
+                                        style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontWeight: 600 }}
+                                    >
+                                        <FiSend /> ตีออก ({calculatedTransferItems.length})
+                                    </button>
+                                </>
                             )}
                         </div>
                     </div>
