@@ -11,6 +11,7 @@ import {
 } from 'react-icons/fi'
 import { BET_TYPES, BET_TYPES_BY_LOTTERY } from '../../constants/lotteryTypes'
 import { calculateExcessItemTransfer } from '../../utils/layoffTodConverter'
+import BetTypeSelectDropdown from './BetTypeSelectDropdown'
 
 const is3DigitBetType = (bt) =>
     ['3_top', '3_straight', '3_tod', '3_tod_single', '3_front', '3_bottom', '3_set'].includes(bt)
@@ -275,61 +276,11 @@ export default function ExcessLayoffPanel({
                                 </div>
                             </div>
 
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                                {betTypeList.map(bt => {
-                                    const isAll = bt.selectedCount === bt.count && bt.count > 0
-                                    const isPartial = bt.selectedCount > 0 && bt.selectedCount < bt.count
-                                    return (
-                                        <button
-                                            key={bt.bet_type}
-                                            type="button"
-                                            onClick={() => toggleSingleType(bt.bet_type, isAll)}
-                                            style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: '0.35rem',
-                                                padding: '0.3rem 0.6rem',
-                                                borderRadius: '20px',
-                                                fontSize: '0.78rem',
-                                                cursor: 'pointer',
-                                                transition: 'all 0.15s ease',
-                                                background: isAll
-                                                    ? 'rgba(245, 158, 11, 0.22)'
-                                                    : isPartial
-                                                        ? 'rgba(245, 158, 11, 0.08)'
-                                                        : 'rgba(255, 255, 255, 0.04)',
-                                                border: isAll
-                                                    ? '1px solid var(--color-warning, #f59e0b)'
-                                                    : isPartial
-                                                        ? '1px dashed var(--color-warning, #f59e0b)'
-                                                        : '1px solid var(--color-border, #334155)',
-                                                color: (isAll || isPartial) ? '#fbbf24' : 'var(--color-text-main)',
-                                                fontWeight: isAll ? 600 : 400
-                                            }}
-                                        >
-                                            <span style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                width: '13px',
-                                                height: '13px',
-                                                borderRadius: '50%',
-                                                background: isAll ? 'var(--color-warning, #f59e0b)' : 'transparent',
-                                                color: isAll ? '#1e293b' : 'inherit',
-                                                fontSize: '0.62rem',
-                                                fontWeight: 'bold',
-                                                border: isAll ? 'none' : '1px solid currentColor'
-                                            }}>
-                                                {isAll ? '✓' : isPartial ? '–' : ''}
-                                            </span>
-                                            <span>{bt.label}</span>
-                                            <span style={{ fontSize: '0.72rem', opacity: 0.85 }}>
-                                                {isPartial ? `(${bt.selectedCount}/${bt.count})` : `(${bt.count})`}
-                                            </span>
-                                        </button>
-                                    )
-                                })}
-                            </div>
+                            {/* Individual Bet Type Dropdown + Selected Chips */}
+                            <BetTypeSelectDropdown
+                                betTypeList={betTypeList}
+                                onToggleSingleType={toggleSingleType}
+                            />
 
                             {/* Split Cap Settings */}
                             <div style={{
