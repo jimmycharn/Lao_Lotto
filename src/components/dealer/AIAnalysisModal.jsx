@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { BET_TYPES } from '../../constants/lotteryTypes'
 import { resolveEffectivePayoutPercent } from '../../utils/numberLimits'
@@ -54,6 +54,9 @@ export default function AIAnalysisModal({
     const [payoutMode, setPayoutMode] = useState('actual') // 'actual' (includes 50%/reduced limits) | 'full' (100%)
     const [memberSearch, setMemberSearch] = useState('')
     const [isMemberDropdownOpen, setIsMemberDropdownOpen] = useState(false)
+    const [highlightedMemberIdx, setHighlightedMemberIdx] = useState(0)
+    const memberInputRef = useRef(null)
+    const memberOptionRefs = useRef([])
 
     const getMemberKey = (s) => s?.user_id || s?.profiles?.full_name || s?.profiles?.email || 'unknown'
 
@@ -124,6 +127,44 @@ export default function AIAnalysisModal({
     const handlePickMember = (memberId) => {
         setPickedMemberIds(prev => ({ ...prev, [memberId]: true }))
         setMemberSearch('')
+        setHighlightedMemberIdx(0)
+    }
+
+    const handleMemberSearchKeyDown = (e) => {
+        if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            if (!isMemberDropdownOpen) {
+                setIsMemberDropdownOpen(true)
+                setHighlightedMemberIdx(0)
+                return
+            }
+            if (dropdownMembers.length === 0) return
+            const nextIdx = (highlightedMemberIdx + 1) % dropdownMembers.length
+            setHighlightedMemberIdx(nextIdx)
+            memberOptionRefs.current[nextIdx]?.scrollIntoView({ block: 'nearest' })
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            if (!isMemberDropdownOpen) {
+                setIsMemberDropdownOpen(true)
+                setHighlightedMemberIdx(Math.max(0, dropdownMembers.length - 1))
+                return
+            }
+            if (dropdownMembers.length === 0) return
+            const nextIdx = (highlightedMemberIdx - 1 + dropdownMembers.length) % dropdownMembers.length
+            setHighlightedMemberIdx(nextIdx)
+            memberOptionRefs.current[nextIdx]?.scrollIntoView({ block: 'nearest' })
+        } else if (e.key === 'Enter') {
+            if (!isMemberDropdownOpen || dropdownMembers.length === 0) return
+            e.preventDefault()
+            const safeIdx = Math.min(highlightedMemberIdx, dropdownMembers.length - 1)
+            const chosen = dropdownMembers[safeIdx]
+            if (chosen) handlePickMember(chosen.id)
+        } else if (e.key === 'Escape') {
+            if (isMemberDropdownOpen) {
+                e.preventDefault()
+                setIsMemberDropdownOpen(false)
+            }
+        }
     }
 
     const handleUnpickMember = (memberId) => {
@@ -467,21 +508,67 @@ export default function AIAnalysisModal({
 
                                 {/* Searchable Member Picker Dropdown */}
                                 <div style={{ position: 'relative' }}>
-                                    <input
-                                        type="text"
-                                        className="form-input"
-                                        placeholder={memberFilterMode === 'exclude'
-                                            ? 'ค้นหาหรือคลิกเลือกสมาชิกที่ต้องการยกเว้น...'
-                                            : 'ค้นหาหรือคลิกเลือกสมาชิกที่ต้องการนำมาคำนวณ...'}
-                                        value={memberSearch}
-                                        onFocus={() => setIsMemberDropdownOpen(true)}
-                                        onBlur={() => setTimeout(() => setIsMemberDropdownOpen(false), 160)}
-                                        onChange={e => {
-                                            setMemberSearch(e.target.value)
-                                            setIsMemberDropdownOpen(true)
-                                        }}
-                                        style={{ fontSize: '0.82rem', padding: '0.42rem 0.65rem', width: '100%', boxSizing: 'border-box' }}
-                                    />
+                                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                                        <input
+                                            ref={memberInputRef}
+                                            type="text"
+                                            className="form-input"
+                                            placeholder={memberFilterMode === 'exclude'
+                                                ? 'ค้นหาหรือคลิกเลือกสมาชิกที่ต้องการยกเว้น...'
+                                                : 'ค้นหาหรือคลิกเลือกสมาชิกที่ต้องการนำมาคำนวณ...'}
+                                            value={memberSearch}
+                                            onFocus={() => {
+                                                setIsMemberDropdownOpen(true)
+                                                setHighlightedMemberIdx(0)
+                                            }}
+                                            onBlur={() => setTimeout(() => setIsMemberDropdownOpen(false), 160)}
+                                            onKeyDown={handleMemberSearchKeyDown}
+                                            onChange={e => {
+                                                setMemberSearch(e.target.value)
+                                                setHighlightedMemberIdx(0)
+                                                setIsMemberDropdownOpen(true)
+                                            }}
+                                            style={{
+                                                fontSize: '0.82rem',
+                                                padding: memberSearch ? '0.42rem 2rem 0.42rem 0.65rem' : '0.42rem 0.65rem',
+                                                width: '100%',
+                                                boxSizing: 'border-box'
+                                            }}
+                                        />
+                                        {memberSearch && (
+                                            <button
+                                                type="button"
+                                                aria-label="ล้างคำค้นหา"
+                                                title="ล้างคำค้นหา"
+                                                onMouseDown={(e) => {
+                                                    e.preventDefault()
+                                                    setMemberSearch('')
+                                                    setHighlightedMemberIdx(0)
+                                                    setIsMemberDropdownOpen(true)
+                                                    memberInputRef.current?.focus()
+                                                }}
+                                                style={{
+                                                    position: 'absolute',
+                                                    right: '0.45rem',
+                                                    width: '20px',
+                                                    height: '20px',
+                                                    borderRadius: '50%',
+                                                    border: 'none',
+                                                    background: 'rgba(255, 255, 255, 0.14)',
+                                                    color: 'var(--color-text-muted)',
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    fontSize: '0.8rem',
+                                                    lineHeight: 1,
+                                                    cursor: 'pointer',
+                                                    padding: 0
+                                                }}
+                                            >
+                                                ×
+                                            </button>
+                                        )}
+                                    </div>
                                     {isMemberDropdownOpen && (
                                         <div style={{
                                             position: 'absolute',
@@ -501,38 +588,47 @@ export default function AIAnalysisModal({
                                                     {memberSearch.trim() ? 'ไม่พบรายชื่อที่ค้นหา' : 'เลือกครบทุกคนแล้ว'}
                                                 </div>
                                             ) : (
-                                                dropdownMembers.map(member => (
-                                                    <button
-                                                        key={member.id}
-                                                        type="button"
-                                                        onMouseDown={(e) => {
-                                                            e.preventDefault()
-                                                            handlePickMember(member.id)
-                                                        }}
-                                                        style={{
-                                                            width: '100%',
-                                                            display: 'flex',
-                                                            alignItems: 'center',
-                                                            justifyContent: 'space-between',
-                                                            gap: '0.5rem',
-                                                            padding: '0.48rem 0.75rem',
-                                                            background: 'transparent',
-                                                            border: 'none',
-                                                            borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
-                                                            color: 'var(--color-text-main)',
-                                                            fontSize: '0.8rem',
-                                                            cursor: 'pointer',
-                                                            textAlign: 'left'
-                                                        }}
-                                                    >
-                                                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                            {memberFilterMode === 'exclude' ? '🚫 ' : '✓ '}{member.name}
-                                                        </span>
-                                                        <span style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)', flexShrink: 0 }}>
-                                                            {currencySymbol}{Math.round(member.totalAmount).toLocaleString()}
-                                                        </span>
-                                                    </button>
-                                                ))
+                                                dropdownMembers.map((member, idx) => {
+                                                    const activeIdx = Math.min(highlightedMemberIdx, dropdownMembers.length - 1)
+                                                    const isHighlighted = idx === activeIdx
+                                                    return (
+                                                        <button
+                                                            key={member.id}
+                                                            ref={(el) => { memberOptionRefs.current[idx] = el }}
+                                                            type="button"
+                                                            onMouseEnter={() => setHighlightedMemberIdx(idx)}
+                                                            onMouseDown={(e) => {
+                                                                e.preventDefault()
+                                                                handlePickMember(member.id)
+                                                            }}
+                                                            style={{
+                                                                width: '100%',
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'space-between',
+                                                                gap: '0.5rem',
+                                                                padding: '0.48rem 0.75rem',
+                                                                background: isHighlighted
+                                                                    ? (memberFilterMode === 'exclude' ? 'rgba(239, 68, 68, 0.16)' : 'rgba(16, 185, 129, 0.18)')
+                                                                    : 'transparent',
+                                                                border: 'none',
+                                                                borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+                                                                color: isHighlighted ? '#fff' : 'var(--color-text-main)',
+                                                                fontSize: '0.8rem',
+                                                                fontWeight: isHighlighted ? 600 : 400,
+                                                                cursor: 'pointer',
+                                                                textAlign: 'left'
+                                                            }}
+                                                        >
+                                                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                {memberFilterMode === 'exclude' ? '🚫 ' : '✓ '}{member.name}
+                                                            </span>
+                                                            <span style={{ fontSize: '0.74rem', color: isHighlighted ? 'rgba(255,255,255,0.85)' : 'var(--color-text-muted)', flexShrink: 0 }}>
+                                                                {currencySymbol}{Math.round(member.totalAmount).toLocaleString()}
+                                                            </span>
+                                                        </button>
+                                                    )
+                                                })
                                             )}
                                         </div>
                                     )}
