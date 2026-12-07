@@ -214,6 +214,8 @@ export default function RoundAccordionItem({
     const [closedRoundTab, setClosedRoundTab] = useState('submissions')
     const [inlineSubmissions, setInlineSubmissions] = useState([])
     const [inlineTypeLimits, setInlineTypeLimits] = useState({})
+    const [savedInlineTypeLimits, setSavedInlineTypeLimits] = useState({})
+    const [savingTypeLimits, setSavingTypeLimits] = useState(false)
     const [inlineNumberLimits, setInlineNumberLimits] = useState([])
     const [inlineTransfers, setInlineTransfers] = useState([])
     const [inlineTransferCommissions, setInlineTransferCommissions] = useState({}) // { dealerId: { totalCommission, ... } }
@@ -1195,6 +1197,7 @@ export default function RoundAccordionItem({
             const limitsObj = { ...defaultLimits }
             typeLimitsResult.data?.forEach(l => { limitsObj[l.bet_type] = l.max_per_number })
             setInlineTypeLimits(limitsObj)
+            setSavedInlineTypeLimits(limitsObj)
             // DEBUG: log limits difference to find 200 discrepancy
             console.log('[ExcessDebug] round.id:', round.id, 'lottery_type:', round.lottery_type)
             console.log('[ExcessDebug] defaultLimits:', defaultLimits)
@@ -1628,8 +1631,10 @@ export default function RoundAccordionItem({
 
         // For Lao/Hanoi: Calculate 3_set excess (3 ตัวตรงชุด - last 3 digits match)
         if (isSetBasedLottery) {
-            const limit3Set = inlineTypeLimits['3_set'] ?? 999999999
-            const limit4Set = inlineTypeLimits['4_set'] ?? inlineTypeLimits['4_top'] ?? 999999999
+            const raw3Set = inlineTypeLimits['3_set']
+            const limit3Set = (raw3Set !== '' && raw3Set !== undefined && raw3Set !== null && !isNaN(Number(raw3Set))) ? Number(raw3Set) : 999999999
+            const raw4Set = inlineTypeLimits['4_set'] !== undefined ? inlineTypeLimits['4_set'] : inlineTypeLimits['4_top']
+            const limit4Set = (raw4Set !== '' && raw4Set !== undefined && raw4Set !== null && !isNaN(Number(raw4Set))) ? Number(raw4Set) : 999999999
 
             // Group 4-digit submissions by their last 3 digits
             const groupedByLast3 = {}
@@ -1778,7 +1783,8 @@ export default function RoundAccordionItem({
             const numberLimit = findMatchingLimit(inlineNumberLimits, limitLookupBetType, group.numbers)
             const isRateLimitDef = isRateLimitDefault(numberLimit)
             const numLimit = (numberLimit !== undefined && numberLimit !== null && !isRateLimitDef) ? Number(numberLimit.max_amount) : undefined
-            const typeLimit = inlineTypeLimits[limitLookupBetType]
+            const rawTypeLimit = inlineTypeLimits[limitLookupBetType]
+            const typeLimit = (rawTypeLimit !== '' && rawTypeLimit !== undefined && rawTypeLimit !== null && !isNaN(Number(rawTypeLimit))) ? Number(rawTypeLimit) : undefined
             const limit = numLimit !== undefined ? numLimit : (typeLimit !== undefined ? typeLimit : 999999999)
 
             const transferredAmount = calculateTransferDeduction(inlineTransfers, limitLookupBetType, group.numbers)
@@ -1826,6 +1832,93 @@ export default function RoundAccordionItem({
             if (aLen !== bLen) return aLen - bLen
             return (a.numbers || '').localeCompare(b.numbers || '', undefined, { numeric: true })
         })
+    }
+
+    const availableBetTypesForExcess = useMemo(() => {
+        const types = new Set()
+        const isSetBasedLottery = ['lao', 'hanoi'].includes(round?.lottery_type)
+        inlineSubmissions.filter(s => !s.is_deleted).forEach(sub => {
+            const lookup = getLimitLookupBetType(sub.bet_type)
+            if (lookup) types.add(lookup)
+            if (isSetBasedLottery && (lookup === '4_set' || lookup === '4_top')) {
+                types.add('4_set')
+                types.add('3_set')
+            }
+        })
+        return Array.from(types)
+    }, [inlineSubmissions, round?.lottery_type])
+
+    const handleSaveInlineTypeLimits = async () => {
+        if (isAuditLocked) {
+            toast.error('งวดนี้ถูกล็อกเพื่อตรวจสอบ (อ่านอย่างเดียว) ไม่สามารถแก้ไขค่าอั้นได้')
+            return
+        }
+        setSavingTypeLimits(true)
+        try {
+            const { data: existingRows, error: fetchErr } = await supabase
+                .from('type_limits')
+                .select('id, bet_type, max_per_number')
+                .eq('round_id', round.id)
+            if (fetchErr) throw fetchErr
+
+            const existingMap = {}
+            ;(existingRows || []).forEach(r => { existingMap[r.bet_type] = r })
+
+            const keysToCheck = new Set([
+                ...Object.keys(inlineTypeLimits),
+                ...Object.keys(savedInlineTypeLimits)
+            ])
+
+            const toInsert = []
+            const toUpdate = []
+            const normalizedSaved = { ...inlineTypeLimits }
+
+            keysToCheck.forEach(bt => {
+                const currStr = (inlineTypeLimits[bt] === undefined || inlineTypeLimits[bt] === null) ? '' : String(inlineTypeLimits[bt])
+                const prevStr = (savedInlineTypeLimits[bt] === undefined || savedInlineTypeLimits[bt] === null) ? '' : String(savedInlineTypeLimits[bt])
+                if (currStr === prevStr) return
+
+                const numericVal = currStr === '' ? 999999999 : Math.max(0, Number(currStr) || 0)
+                normalizedSaved[bt] = currStr === '' ? '' : numericVal
+
+                if (existingMap[bt]) {
+                    toUpdate.push({ id: existingMap[bt].id, max_per_number: numericVal })
+                } else {
+                    toInsert.push({
+                        round_id: round.id,
+                        bet_type: bt,
+                        max_per_number: numericVal,
+                        payout_rate: 0,
+                        close_time: null,
+                        close_time_behavior: 'close_immediately'
+                    })
+                }
+            })
+
+            for (const u of toUpdate) {
+                const { error: updErr } = await supabase
+                    .from('type_limits')
+                    .update({ max_per_number: u.max_per_number })
+                    .eq('id', u.id)
+                if (updErr) throw updErr
+            }
+
+            if (toInsert.length > 0) {
+                const { error: insErr } = await supabase
+                    .from('type_limits')
+                    .insert(toInsert)
+                if (insErr) throw insErr
+            }
+
+            setInlineTypeLimits(normalizedSaved)
+            setSavedInlineTypeLimits(normalizedSaved)
+            toast.success('บันทึกค่าอั้นเรียบร้อยแล้ว')
+        } catch (err) {
+            console.error('Error saving inline type limits:', err)
+            toast.error('บันทึกค่าอั้นไม่สำเร็จ: ' + (err.message || 'เกิดข้อผิดพลาด'))
+        } finally {
+            setSavingTypeLimits(false)
+        }
     }
 
     const baseExcessItems = calculateExcessItems()
@@ -6222,6 +6315,18 @@ export default function RoundAccordionItem({
                                             onSelectedItemsChange={setSelectedExcessItems}
                                             maxCapByType={excessMaxCapByType}
                                             onMaxCapByTypeChange={setExcessMaxCapByType}
+                                            typeLimits={inlineTypeLimits}
+                                            savedTypeLimits={savedInlineTypeLimits}
+                                            availableBetTypes={availableBetTypesForExcess}
+                                            savingTypeLimits={savingTypeLimits}
+                                            onTypeLimitChange={(betType, val) => {
+                                                setInlineTypeLimits(prev => ({
+                                                    ...prev,
+                                                    [betType]: val
+                                                }))
+                                            }}
+                                            onSaveTypeLimits={handleSaveInlineTypeLimits}
+                                            onResetTypeLimits={() => setInlineTypeLimits({ ...savedInlineTypeLimits })}
                                             isConvertTodToTop={isConvertTodToTopActive}
                                             onToggleConvertTodToTop={() => {
                                                 setIsConvertTodToTopActive(prev => !prev)

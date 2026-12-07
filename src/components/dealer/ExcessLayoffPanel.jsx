@@ -7,6 +7,7 @@ import {
     FiChevronUp,
     FiCopy,
     FiRotateCcw,
+    FiSave,
     FiSend
 } from 'react-icons/fi'
 import { BET_TYPES, BET_TYPES_BY_LOTTERY } from '../../constants/lotteryTypes'
@@ -32,6 +33,13 @@ export default function ExcessLayoffPanel({
     onSelectedItemsChange,
     maxCapByType = {},
     onMaxCapByTypeChange,
+    typeLimits = {},
+    savedTypeLimits = {},
+    availableBetTypes = [],
+    savingTypeLimits = false,
+    onTypeLimitChange,
+    onSaveTypeLimits,
+    onResetTypeLimits,
     isConvertTodToTop = false,
     onToggleConvertTodToTop,
     calculatedTransferItems = [],
@@ -42,9 +50,10 @@ export default function ExcessLayoffPanel({
     onOpenGraphLayoff,
     onOpenTransferModal
 }) {
-    const [isCapOpen, setIsCapOpen] = useState(true)
+    const [isCapOpen, setIsCapOpen] = useState(false)
     const currency = round?.currency_symbol || '฿'
     const setPrice = round?.set_prices?.['4_top'] || 120
+    const isSetBasedLottery = ['lao', 'hanoi'].includes(round?.lottery_type)
 
     const filteredSelectedCount = items.filter(item => selectedItems[`${item.bet_type}|${item.numbers}`]).length
     const filteredSelectedAmount = items
@@ -78,6 +87,308 @@ export default function ExcessLayoffPanel({
         }
     })
     const betTypeList = Object.values(betTypeStats)
+
+    // Combine all bet types present in the round's submissions + any currently in excess
+    const settingsBetTypes = (() => {
+        const seen = new Set()
+        const list = []
+        const addType = (bt) => {
+            if (!bt || seen.has(bt)) return
+            seen.add(bt)
+            const stat = betTypeStats[bt]
+            list.push({
+                bet_type: bt,
+                label: stat?.label || BET_TYPES_BY_LOTTERY[round?.lottery_type]?.[bt]?.label || BET_TYPES[bt] || bt,
+                excessCount: stat?.count || 0,
+                isSetBased: stat ? stat.isSetBased : (isSetBasedLottery && ['4_set', '4_top', '3_set'].includes(bt))
+            })
+        }
+        // Show currently exceeding types first, then remaining bet types in this round
+        betTypeList.forEach(bt => addType(bt.bet_type))
+        availableBetTypes.forEach(bt => addType(bt))
+        return list
+    })()
+
+    const normalizeLimitStr = (v) => (v === undefined || v === null || v === '') ? '' : String(v)
+    const hasUnsavedTypeLimits = settingsBetTypes.some(
+        bt => normalizeLimitStr(typeLimits[bt.bet_type]) !== normalizeLimitStr(savedTypeLimits[bt.bet_type])
+    )
+
+    const renderTypeLimitAndCapSettings = () => {
+        if (settingsBetTypes.length === 0) return null
+        return (
+            <div style={{
+                marginTop: items.length > 0 ? '0.45rem' : 0,
+                paddingTop: items.length > 0 ? '0.65rem' : 0,
+                borderTop: items.length > 0 ? '1px solid rgba(255, 255, 255, 0.08)' : 'none',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem'
+            }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--color-text-main)' }}>
+                            🛡️ ค่าอั้น (รับไม่เกิน) & 📤 แบ่งตีออกไม่เกิน (แยกตามประเภทเลข):
+                        </span>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
+                            (แก้ค่าอั้นแล้วคำนวณทันที • กดบันทึกเพื่ออัปเดตลงงวด)
+                        </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <button
+                            type="button"
+                            onClick={() => setIsCapOpen(prev => !prev)}
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.2rem',
+                                background: isCapOpen ? 'rgba(255, 255, 255, 0.05)' : 'rgba(245, 158, 11, 0.14)',
+                                border: `1px solid ${isCapOpen ? 'var(--color-border)' : 'rgba(245, 158, 11, 0.45)'}`,
+                                color: isCapOpen ? 'var(--color-text-muted)' : '#fbbf24',
+                                borderRadius: '5px',
+                                padding: '0.18rem 0.55rem',
+                                fontSize: '0.72rem',
+                                fontWeight: 500,
+                                cursor: 'pointer'
+                            }}
+                            aria-expanded={isCapOpen}
+                        >
+                            <span>{isCapOpen ? 'พับตั้งค่า' : 'เปิดตั้งค่า'}</span>
+                            {isCapOpen ? <FiChevronUp size={13} /> : <FiChevronDown size={13} />}
+                        </button>
+                        {!isAuditLocked && hasUnsavedTypeLimits && onSaveTypeLimits && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={onSaveTypeLimits}
+                                    disabled={savingTypeLimits}
+                                    style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '0.3rem',
+                                        background: 'var(--color-warning, #f59e0b)',
+                                        border: '1px solid var(--color-warning, #f59e0b)',
+                                        color: '#111827',
+                                        borderRadius: '5px',
+                                        padding: '0.2rem 0.6rem',
+                                        fontSize: '0.74rem',
+                                        fontWeight: 700,
+                                        cursor: savingTypeLimits ? 'not-allowed' : 'pointer',
+                                        opacity: savingTypeLimits ? 0.7 : 1
+                                    }}
+                                >
+                                    <FiSave size={12} /> {savingTypeLimits ? 'กำลังบันทึก...' : 'บันทึกค่าอั้น'}
+                                </button>
+                                {onResetTypeLimits && (
+                                    <button
+                                        type="button"
+                                        onClick={onResetTypeLimits}
+                                        disabled={savingTypeLimits}
+                                        style={{
+                                            background: 'transparent',
+                                            border: '1px solid var(--color-border)',
+                                            color: 'var(--color-text-muted)',
+                                            borderRadius: '5px',
+                                            padding: '0.18rem 0.5rem',
+                                            fontSize: '0.72rem',
+                                            cursor: savingTypeLimits ? 'not-allowed' : 'pointer'
+                                        }}
+                                    >
+                                        คืนค่าเดิม
+                                    </button>
+                                )}
+                            </>
+                        )}
+                        {Object.values(maxCapByType).some(v => v !== '' && v !== undefined && v !== null) && (
+                            <button
+                                type="button"
+                                onClick={() => onMaxCapByTypeChange({})}
+                                style={{
+                                    background: 'transparent',
+                                    border: '1px solid var(--color-border)',
+                                    color: 'var(--color-text-muted)',
+                                    borderRadius: '4px',
+                                    padding: '0.15rem 0.5rem',
+                                    fontSize: '0.72rem',
+                                    cursor: 'pointer'
+                                }}
+                            >
+                                ล้างยอดตีไม่เกิน
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {isCapOpen ? (
+                    <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                        gap: '0.55rem'
+                    }}>
+                        {settingsBetTypes.map(bt => {
+                            const limitVal = typeLimits[bt.bet_type] ?? ''
+                            const savedVal = savedTypeLimits[bt.bet_type] ?? ''
+                            const isLimitDirty = normalizeLimitStr(limitVal) !== normalizeLimitStr(savedVal)
+                            const capVal = maxCapByType[bt.bet_type] ?? ''
+                            const hasCap = capVal !== '' && !isNaN(Number(capVal)) && Number(capVal) > 0
+                            const unitLabel = bt.isSetBased ? 'ชุด' : currency
+                            const isHighlighted = isLimitDirty || hasCap || bt.excessCount > 0
+
+                            return (
+                                <div
+                                    key={`excess-setting-${bt.bet_type}`}
+                                    style={{
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        padding: '0.65rem 0.75rem',
+                                        background: isLimitDirty
+                                            ? 'rgba(245, 158, 11, 0.14)'
+                                            : hasCap
+                                                ? 'rgba(56, 189, 248, 0.1)'
+                                                : 'rgba(0, 0, 0, 0.25)',
+                                        border: `1px solid ${isLimitDirty
+                                            ? 'rgba(245, 158, 11, 0.55)'
+                                            : hasCap
+                                                ? 'rgba(56, 189, 248, 0.4)'
+                                                : 'var(--color-border, #334155)'}`,
+                                        borderRadius: '8px',
+                                        gap: '0.5rem'
+                                    }}
+                                >
+                                    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                        <span style={{ fontSize: '0.84rem', fontWeight: 600, color: isHighlighted ? '#fbbf24' : 'var(--color-text-main)' }}>
+                                            {bt.label}
+                                        </span>
+                                        <span style={{ fontSize: '0.72rem', color: bt.excessCount > 0 ? '#fbbf24' : 'var(--color-text-muted)' }}>
+                                            {bt.excessCount > 0 ? `เกิน ${bt.excessCount} รายการ` : 'ยังไม่เกิน'}
+                                            {isLimitDirty ? ' • ยังไม่บันทึก' : ''}
+                                        </span>
+                                    </div>
+
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0 }}>
+                                            <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>ค่าอั้น (รับไม่เกิน)</span>
+                                            <div style={{ position: 'relative', width: '100%' }}>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    step={bt.isSetBased ? '1' : undefined}
+                                                    placeholder="ไม่จำกัด"
+                                                    value={limitVal}
+                                                    disabled={isAuditLocked || savingTypeLimits || !onTypeLimitChange}
+                                                    onChange={(e) => {
+                                                        if (onTypeLimitChange) {
+                                                            onTypeLimitChange(bt.bet_type, e.target.value)
+                                                        }
+                                                    }}
+                                                    style={{
+                                                        width: '100%',
+                                                        height: '36px',
+                                                        padding: bt.isSetBased ? '0.35rem 1.85rem 0.35rem 0.5rem' : '0.35rem 1.4rem 0.35rem 0.5rem',
+                                                        fontSize: '0.82rem',
+                                                        fontWeight: 600,
+                                                        borderRadius: '6px',
+                                                        border: `1px solid ${isLimitDirty ? 'rgba(245, 158, 11, 0.7)' : 'var(--color-border)'}`,
+                                                        background: 'var(--color-surface, #0f172a)',
+                                                        color: isLimitDirty ? '#fbbf24' : 'var(--color-text-main)',
+                                                        textAlign: 'right',
+                                                        boxSizing: 'border-box',
+                                                        opacity: isAuditLocked ? 0.65 : 1
+                                                    }}
+                                                />
+                                                <span style={{
+                                                    position: 'absolute',
+                                                    right: '0.45rem',
+                                                    top: '50%',
+                                                    transform: 'translateY(-50%)',
+                                                    fontSize: '0.72rem',
+                                                    color: 'var(--color-text-muted)',
+                                                    pointerEvents: 'none'
+                                                }}>
+                                                    {unitLabel}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0 }}>
+                                            <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>ตีไม่เกิน</span>
+                                            <div style={{ position: 'relative', width: '100%' }}>
+                                                <input
+                                                    type="number"
+                                                    min="1"
+                                                    step={bt.isSetBased ? '1' : undefined}
+                                                    placeholder="ไม่จำกัด"
+                                                    value={capVal}
+                                                    disabled={isAuditLocked}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value
+                                                        onMaxCapByTypeChange(prev => ({
+                                                            ...prev,
+                                                            [bt.bet_type]: val
+                                                        }))
+                                                    }}
+                                                    style={{
+                                                        width: '100%',
+                                                        height: '36px',
+                                                        padding: bt.isSetBased ? '0.35rem 1.85rem 0.35rem 0.5rem' : '0.35rem 1.4rem 0.35rem 0.5rem',
+                                                        fontSize: '0.82rem',
+                                                        fontWeight: 600,
+                                                        borderRadius: '6px',
+                                                        border: '1px solid var(--color-border)',
+                                                        background: 'var(--color-surface, #0f172a)',
+                                                        color: hasCap ? '#38bdf8' : 'var(--color-text-main)',
+                                                        textAlign: 'right',
+                                                        boxSizing: 'border-box',
+                                                        opacity: isAuditLocked ? 0.65 : 1
+                                                    }}
+                                                />
+                                                <span style={{
+                                                    position: 'absolute',
+                                                    right: '0.45rem',
+                                                    top: '50%',
+                                                    transform: 'translateY(-50%)',
+                                                    fontSize: '0.72rem',
+                                                    color: 'var(--color-text-muted)',
+                                                    pointerEvents: 'none'
+                                                }}>
+                                                    {unitLabel}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )
+                        })}
+                    </div>
+                ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', fontSize: '0.74rem', color: 'var(--color-text-muted)' }}>
+                        {settingsBetTypes.map(bt => {
+                            const lim = typeLimits[bt.bet_type]
+                            const hasLim = lim !== '' && lim !== undefined && lim !== null && !isNaN(Number(lim))
+                            const cVal = maxCapByType[bt.bet_type]
+                            const hasCap = cVal !== '' && cVal !== undefined && cVal !== null && Number(cVal) > 0
+                            const unit = bt.isSetBased ? 'ชุด' : currency
+                            return (
+                                <span
+                                    key={`excess-chip-${bt.bet_type}`}
+                                    style={{
+                                        padding: '0.15rem 0.45rem',
+                                        borderRadius: '4px',
+                                        background: bt.excessCount > 0 ? 'rgba(245, 158, 11, 0.14)' : 'rgba(255, 255, 255, 0.04)',
+                                        border: `1px solid ${bt.excessCount > 0 ? 'rgba(245, 158, 11, 0.35)' : 'var(--color-border)'}`,
+                                        color: bt.excessCount > 0 ? '#fbbf24' : 'var(--color-text-muted)'
+                                    }}
+                                >
+                                    {bt.label}: อั้น {hasLim ? (bt.isSetBased ? `${Number(lim).toLocaleString()} ชุด` : `${unit}${Number(lim).toLocaleString()}`) : 'ไม่จำกัด'}
+                                    {hasCap ? ` • ตีไม่เกิน ${bt.isSetBased ? `${Number(cVal).toLocaleString()} ชุด` : `${unit}${Number(cVal).toLocaleString()}`}` : ''}
+                                </span>
+                            )
+                        })}
+                    </div>
+                )}
+            </div>
+        )
+    }
 
     const items3Digit = items.filter(item => is3DigitBetType(item.bet_type))
     const items2Digit = items.filter(item => is2DigitBetType(item.bet_type))
@@ -115,12 +426,25 @@ export default function ExcessLayoffPanel({
     return (
         <div className="inline-tab-content">
             {items.length === 0 ? (
-                <div className="empty-state" style={{ padding: '2rem', textAlign: 'center' }}>
-                    <FiCheck style={{ fontSize: '2rem', color: 'var(--color-success)', marginBottom: '0.5rem' }} />
-                    <p style={{ color: 'var(--color-text-muted)' }}>
-                        {!hasAnyActiveExcess ? 'ไม่มียอดเกิน' : 'ไม่พบรายการที่ค้นหา'}
-                    </p>
-                </div>
+                <>
+                    {settingsBetTypes.length > 0 && (
+                        <div style={{
+                            background: 'var(--color-surface, #1e293b)',
+                            border: '1px solid var(--color-border, #334155)',
+                            borderRadius: '10px',
+                            padding: '0.75rem 0.9rem',
+                            marginBottom: '0.85rem'
+                        }}>
+                            {renderTypeLimitAndCapSettings()}
+                        </div>
+                    )}
+                    <div className="empty-state" style={{ padding: '2rem', textAlign: 'center' }}>
+                        <FiCheck style={{ fontSize: '2rem', color: 'var(--color-success)', marginBottom: '0.5rem' }} />
+                        <p style={{ color: 'var(--color-text-muted)' }}>
+                            {!hasAnyActiveExcess ? 'ไม่มียอดเกิน' : 'ไม่พบรายการที่ค้นหา'}
+                        </p>
+                    </div>
+                </>
             ) : (
                 <>
                     <div className="inline-summary" style={{ marginBottom: '1rem' }}>
@@ -282,144 +606,8 @@ export default function ExcessLayoffPanel({
                                 onToggleSingleType={toggleSingleType}
                             />
 
-                            {/* Split Cap Settings */}
-                            <div style={{
-                                marginTop: '0.45rem',
-                                paddingTop: '0.65rem',
-                                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '0.5rem'
-                            }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                        <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--color-text-main)' }}>
-                                            📤 แบ่งตีออกไม่เกิน (แยกตามประเภทเลข):
-                                        </span>
-                                        <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
-                                            (เว้นว่าง = ตีออกยอดเกินทั้งหมด | ใส่ตัวเลข = เพดานตีออก/ครั้ง)
-                                        </span>
-                                    </div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                        <button
-                                            type="button"
-                                            onClick={() => setIsCapOpen(prev => !prev)}
-                                            style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: '0.2rem',
-                                                background: isCapOpen ? 'rgba(255, 255, 255, 0.05)' : 'rgba(56, 189, 248, 0.14)',
-                                                border: `1px solid ${isCapOpen ? 'var(--color-border)' : 'rgba(56, 189, 248, 0.45)'}`,
-                                                color: isCapOpen ? 'var(--color-text-muted)' : '#38bdf8',
-                                                borderRadius: '5px',
-                                                padding: '0.15rem 0.5rem',
-                                                fontSize: '0.72rem',
-                                                fontWeight: 500,
-                                                cursor: 'pointer'
-                                            }}
-                                            aria-expanded={isCapOpen}
-                                        >
-                                            <span>{isCapOpen ? 'พับตั้งค่า' : 'เปิดตั้งค่า'}</span>
-                                            {isCapOpen ? <FiChevronUp size={13} /> : <FiChevronDown size={13} />}
-                                        </button>
-                                        {Object.values(maxCapByType).some(v => v !== '' && v !== undefined && v !== null) && (
-                                            <button
-                                                type="button"
-                                                onClick={() => onMaxCapByTypeChange({})}
-                                                style={{
-                                                    background: 'transparent',
-                                                    border: '1px solid var(--color-border)',
-                                                    color: 'var(--color-text-muted)',
-                                                    borderRadius: '4px',
-                                                    padding: '0.15rem 0.5rem',
-                                                    fontSize: '0.72rem',
-                                                    cursor: 'pointer'
-                                                }}
-                                            >
-                                                ล้างยอดตีไม่เกิน
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-
-                                {isCapOpen && (
-                                    <div style={{
-                                        display: 'grid',
-                                        gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
-                                        gap: '0.55rem'
-                                    }}>
-                                        {betTypeList.map(bt => {
-                                            const capVal = maxCapByType[bt.bet_type] ?? ''
-                                            const hasCap = capVal !== '' && !isNaN(Number(capVal)) && Number(capVal) > 0
-                                            return (
-                                                <div
-                                                    key={`excess-cap-${bt.bet_type}`}
-                                                    style={{
-                                                        display: 'flex',
-                                                        flexDirection: 'column',
-                                                        padding: '0.65rem 0.75rem',
-                                                        background: hasCap ? 'rgba(56, 189, 248, 0.1)' : 'rgba(0, 0, 0, 0.25)',
-                                                        border: `1px solid ${hasCap ? 'rgba(56, 189, 248, 0.4)' : 'var(--color-border, #334155)'}`,
-                                                        borderRadius: '8px',
-                                                        gap: '0.45rem'
-                                                    }}
-                                                >
-                                                    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                                        <span style={{ fontSize: '0.84rem', fontWeight: 600, color: hasCap ? '#38bdf8' : 'var(--color-text-main)' }}>
-                                                            {bt.label}
-                                                        </span>
-                                                        <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
-                                                            {bt.count} รายการ {hasCap ? `(ไม่เกิน ${bt.isSetBased ? `${Number(capVal).toLocaleString()} ชุด` : `${currency}${Number(capVal).toLocaleString()}`})` : '(ออกหมด)'}
-                                                        </span>
-                                                    </div>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                                        <span style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>ตีไม่เกิน:</span>
-                                                        <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-                                                            <input
-                                                                type="number"
-                                                                min="1"
-                                                                placeholder="ไม่จำกัด"
-                                                                value={capVal}
-                                                                onChange={(e) => {
-                                                                    const val = e.target.value
-                                                                    onMaxCapByTypeChange(prev => ({
-                                                                        ...prev,
-                                                                        [bt.bet_type]: val
-                                                                    }))
-                                                                }}
-                                                                style={{
-                                                                    width: '100%',
-                                                                    height: '36px',
-                                                                    padding: bt.isSetBased ? '0.35rem 1.85rem 0.35rem 0.5rem' : '0.35rem 1.4rem 0.35rem 0.5rem',
-                                                                    fontSize: '0.82rem',
-                                                                    fontWeight: 600,
-                                                                    borderRadius: '6px',
-                                                                    border: '1px solid var(--color-border)',
-                                                                    background: 'var(--color-surface, #0f172a)',
-                                                                    color: hasCap ? '#38bdf8' : 'var(--color-text-main)',
-                                                                    textAlign: 'right',
-                                                                    boxSizing: 'border-box'
-                                                                }}
-                                                            />
-                                                            <span style={{
-                                                                position: 'absolute',
-                                                                right: '0.45rem',
-                                                                top: '50%',
-                                                                transform: 'translateY(-50%)',
-                                                                fontSize: '0.72rem',
-                                                                color: 'var(--color-text-muted)',
-                                                                pointerEvents: 'none'
-                                                            }}>
-                                                                {bt.isSetBased ? 'ชุด' : currency}
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            )
-                                        })}
-                                    </div>
-                                )}
-                            </div>
+                            {/* Type Limits (อั้น) & Split Cap Settings */}
+                            {renderTypeLimitAndCapSettings()}
                         </div>
                     )}
 
