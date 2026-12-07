@@ -21947,7 +21947,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           if (!hasTempAccess) {
             await sendLineReply(
               replyToken,
-              `❌ ขออภัยค่ะ งวดหวยประเภท ${lotteryType.toUpperCase()} ปิดรับแทงแล้วค่ะ`
+              `หมดเวลารับแทงแล้วนะคะ พบกันใหม่งวดหน้าค่ะ`
             );
             continue;
           }
