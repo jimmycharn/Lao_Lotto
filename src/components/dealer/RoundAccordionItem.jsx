@@ -4038,6 +4038,17 @@ export default function RoundAccordionItem({
                                                 <span className="stat-label">ค่าคอม</span>
                                                 <span className="stat-value danger">-{round.currency_symbol}{roundedGrandTotalCommission.toLocaleString()}</span>
                                             </span>
+                                            {(() => {
+                                                const incomingNet = roundedGrandTotalBet - roundedGrandTotalCommission
+                                                return (
+                                                    <span className="stat-box">
+                                                        <span className="stat-label">เหลือสุทธิ</span>
+                                                        <span className={`stat-value ${incomingNet >= 0 ? 'success' : 'danger'}`}>
+                                                            {incomingNet >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(incomingNet).toLocaleString()}
+                                                        </span>
+                                                    </span>
+                                                )
+                                            })()}
                                             <span className="stat-box">
                                                 <span className="stat-label">จ่าย</span>
                                                 <span className={`stat-value ${roundedGrandTotalWin > 0 ? 'danger' : ''}`}>{roundedGrandTotalWin > 0 ? `-${round.currency_symbol}${roundedGrandTotalWin.toLocaleString()}` : `${round.currency_symbol}0`}</span>
@@ -4066,6 +4077,17 @@ export default function RoundAccordionItem({
                                                     <span className="stat-label">ค่าคอม</span>
                                                     <span className="stat-value success">+{round.currency_symbol}{roundedOutgoingCommission.toLocaleString()}</span>
                                                 </span>
+                                                {(() => {
+                                                    const outgoingNet = roundedOutgoingCommission - roundedOutgoingBet
+                                                    return (
+                                                        <span className="stat-box">
+                                                            <span className="stat-label">เหลือสุทธิ</span>
+                                                            <span className={`stat-value ${outgoingNet >= 0 ? 'success' : 'danger'}`}>
+                                                                {outgoingNet >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(outgoingNet).toLocaleString()}
+                                                            </span>
+                                                        </span>
+                                                    )
+                                                })()}
                                                 <span className="stat-box">
                                                     <span className="stat-label">รับ</span>
                                                     <span className={`stat-value ${roundedOutgoingWin > 0 ? 'success' : ''}`}>{roundedOutgoingWin > 0 ? '+' : ''}{round.currency_symbol}{roundedOutgoingWin.toLocaleString()}</span>
@@ -4191,6 +4213,17 @@ export default function RoundAccordionItem({
                                                     <span className="stat-label">ค่าคอม</span>
                                                     <span className="stat-value danger">-{round.currency_symbol}{roundedGrandTotalCommission.toLocaleString()}</span>
                                                 </span>
+                                                {(() => {
+                                                    const incomingNet = roundedGrandTotalBet - roundedGrandTotalCommission
+                                                    return (
+                                                        <span className="stat-item">
+                                                            <span className="stat-label">เหลือสุทธิ</span>
+                                                            <span className={`stat-value ${incomingNet >= 0 ? 'success' : 'danger'}`}>
+                                                                {incomingNet >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(incomingNet).toLocaleString()}
+                                                            </span>
+                                                        </span>
+                                                    )
+                                                })()}
                                                 <span className="stat-item">
                                                     <span className="stat-label">จ่าย</span>
                                                     <span className="stat-value">{round.currency_symbol}0</span>
@@ -4218,6 +4251,17 @@ export default function RoundAccordionItem({
                                                     <span className="stat-label">ค่าคอม</span>
                                                     <span className="stat-value success">+{round.currency_symbol}{Math.round(outgoingTotalCommission).toLocaleString()}</span>
                                                 </span>
+                                                {(() => {
+                                                    const outgoingNet = Math.round(outgoingTotalCommission) - Math.round(outgoingTotalBet)
+                                                    return (
+                                                        <span className="stat-item">
+                                                            <span className="stat-label">เหลือสุทธิ</span>
+                                                            <span className={`stat-value ${outgoingNet >= 0 ? 'success' : 'danger'}`}>
+                                                                {outgoingNet >= 0 ? '+' : '-'}{round.currency_symbol}{Math.abs(outgoingNet).toLocaleString()}
+                                                            </span>
+                                                        </span>
+                                                    )
+                                                })()}
                                                 <span className="stat-item">
                                                     <span className="stat-label">รับ</span>
                                                     <span className="stat-value">{round.currency_symbol}0</span>
