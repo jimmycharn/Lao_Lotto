@@ -8081,6 +8081,9 @@ serve(async (req) => {
 
             console.log(`[auto_create] Job ${job.id} slot=${sessionNum ?? 'single'}: PROCEEDING to create round`);
 
+            const shouldStartActive = job.round_initial_active !== false;
+            const roundInactiveMessage = (job.round_inactive_message || '').trim() || 'ขณะนี้ระบบปิดรับแทงอยู่ กรุณารอให้ระบบเปิดรับก่อนนะคะ';
+
             // Insert new round (round_date = closeDateStr per Domain Rule #1)
             const { data: round, error: insertError } = await supabase
               .from('lottery_rounds')
@@ -8099,8 +8102,8 @@ serve(async (req) => {
                 set_prices: tmpl?.set_prices || {},
                 notify_close_to_groups: job.layoff_notify_group_enabled || false,
                 created_by_job_id: job.id,
-                is_active: true,
-                inactive_message: DEFAULT_INACTIVE_ROUND_MESSAGE
+                is_active: shouldStartActive,
+                inactive_message: roundInactiveMessage
               })
               .select('id')
               .single()
@@ -8160,7 +8163,7 @@ serve(async (req) => {
 
             const { data: groups } = await groupsQuery;
 
-            if (groups && groups.length > 0 && job.open_notify_enabled !== false) {
+            if (shouldStartActive && groups && groups.length > 0 && job.open_notify_enabled !== false) {
               // Build the open-round notification from the customizable template (or default)
               const deleteBeforeMin = tmpl?.delete_before_minutes || 30;
               const closeTimeMinus30 = subtractMinutesToHHMM(closeDateStr, slotCloseTime, deleteBeforeMin);

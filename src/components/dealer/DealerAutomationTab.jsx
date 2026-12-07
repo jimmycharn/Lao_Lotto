@@ -52,6 +52,8 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
 
     // Active tab in settings: 'jobs' (automation list) or 'defaults' (type limits/prices)
 
+    const DEFAULT_AUTOMATION_INACTIVE_MESSAGE = 'ขณะนี้ระบบปิดรับแทงอยู่ กรุณารอให้ระบบเปิดรับก่อนนะคะ'
+
     // Monthly calendar day order (1..31 + 'last') for range picker
     const MONTHLY_DAY_ORDER = [...Array.from({ length: 31 }, (_, i) => i + 1), 'last']
 
@@ -112,6 +114,8 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
         close_day_offset: 0,
         round_slots: [{ slot: 1, name: '', open_time: '06:00', close_time: '20:15' }],
         creation_frequency: 'once_per_day',
+        round_initial_active: true,
+        round_inactive_message: DEFAULT_AUTOMATION_INACTIVE_MESSAGE,
         open_notify_message: '',
         open_notify_enabled: true,
         open_notify_group_id: '',
@@ -190,6 +194,8 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
             close_day_offset: 0,
             round_slots: [{ slot: 1, name: '', open_time: '06:00', close_time: '20:15' }],
             creation_frequency: 'once_per_day',
+            round_initial_active: true,
+            round_inactive_message: DEFAULT_AUTOMATION_INACTIVE_MESSAGE,
             open_notify_message: '',
             open_notify_enabled: true,
             open_notify_group_id: '',
@@ -242,6 +248,8 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
             close_day_offset: job.close_day_offset || 0,
             round_slots: normalizedSlots,
             creation_frequency: job.creation_frequency || 'once_per_day',
+            round_initial_active: job.round_initial_active ?? true,
+            round_inactive_message: job.round_inactive_message || DEFAULT_AUTOMATION_INACTIVE_MESSAGE,
             open_notify_message: job.open_notify_message || '',
             open_notify_enabled: job.open_notify_enabled ?? true,
             open_notify_group_id: job.open_notify_group_id || '',
@@ -397,6 +405,8 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
             close_day_offset: computedOffset,
             round_slots: finalSlots,
             creation_frequency: isMultiSlot ? 'multi_slot' : 'once_per_day',
+            round_initial_active: jobForm.round_initial_active !== false,
+            round_inactive_message: (jobForm.round_inactive_message || '').trim() || DEFAULT_AUTOMATION_INACTIVE_MESSAGE,
             open_notify_message: jobForm.open_notify_message || null,
             open_notify_enabled: jobForm.open_notify_enabled,
             open_notify_group_id: jobForm.open_notify_group_id || null,
@@ -711,6 +721,9 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
                                                                         {job.schedule_mode !== 'monthly' && job.close_day_offset > 0 && ` (ปิดวันถัดไป)`}
                                                                     </>
                                                                 )}
+                                                                <div style={{ marginTop: '0.25rem', fontSize: '0.8rem' }}>
+                                                                    สถานะงวดใหม่: {job.round_initial_active === false ? '⏸️ ปิดอยู่ (รอเจ้ามือเปิด)' : '🟢 เปิดรับทันที'}
+                                                                </div>
                                                             </div>
                                                         </div>
                                                         <div>
@@ -1094,6 +1107,80 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
                                                             </div>
                                                         )}
                                                     </div>
+
+                                                    {/* Initial Active Status & Inactive Message */}
+                                                    <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                                                        <div>
+                                                            <label className="form-label">สถานะงวดเมื่อระบบสร้างอัตโนมัติ</label>
+                                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setJobForm({ ...jobForm, round_initial_active: true })}
+                                                                    style={{
+                                                                        textAlign: 'left',
+                                                                        padding: '0.65rem 0.8rem',
+                                                                        borderRadius: '8px',
+                                                                        cursor: 'pointer',
+                                                                        border: jobForm.round_initial_active !== false
+                                                                            ? '1.5px solid #10b981'
+                                                                            : '1px solid var(--border-color)',
+                                                                        background: jobForm.round_initial_active !== false
+                                                                            ? 'rgba(16, 185, 129, 0.12)'
+                                                                            : 'rgba(255,255,255,0.02)',
+                                                                        color: 'var(--text-primary)'
+                                                                    }}
+                                                                >
+                                                                    <div style={{ fontWeight: 600, fontSize: '0.88rem', color: jobForm.round_initial_active !== false ? '#10b981' : 'var(--text-primary)' }}>
+                                                                        🟢 เปิดอยู่ (พร้อมรับแทงทันที)
+                                                                    </div>
+                                                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+                                                                        สร้างงวดแล้วสมาชิกแทงได้ทันที และส่งข้อความแจ้งเปิดงวด
+                                                                    </div>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setJobForm({ ...jobForm, round_initial_active: false })}
+                                                                    style={{
+                                                                        textAlign: 'left',
+                                                                        padding: '0.65rem 0.8rem',
+                                                                        borderRadius: '8px',
+                                                                        cursor: 'pointer',
+                                                                        border: jobForm.round_initial_active === false
+                                                                            ? '1.5px solid #f59e0b'
+                                                                            : '1px solid var(--border-color)',
+                                                                        background: jobForm.round_initial_active === false
+                                                                            ? 'rgba(245, 158, 11, 0.12)'
+                                                                            : 'rgba(255,255,255,0.02)',
+                                                                        color: 'var(--text-primary)'
+                                                                    }}
+                                                                >
+                                                                    <div style={{ fontWeight: 600, fontSize: '0.88rem', color: jobForm.round_initial_active === false ? '#f59e0b' : 'var(--text-primary)' }}>
+                                                                        ⏸️ ปิดอยู่ (รอเจ้ามือมากดเปิดเอง)
+                                                                    </div>
+                                                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+                                                                        ยังไม่รับแทงและไม่ส่งข้อความเปิดงวด จนกว่าจะกดปุ่ม "เปิดอยู่"
+                                                                    </div>
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        <div>
+                                                            <label className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                                                                <span>💬 ข้อความตอบกลับเมื่อสมาชิกแทงเข้ามาตอนงวด "ปิดอยู่"</span>
+                                                            </label>
+                                                            <textarea
+                                                                rows={2}
+                                                                value={jobForm.round_inactive_message}
+                                                                onChange={(e) => setJobForm({ ...jobForm, round_inactive_message: e.target.value })}
+                                                                placeholder={DEFAULT_AUTOMATION_INACTIVE_MESSAGE}
+                                                                className="form-input"
+                                                                style={{ width: '100%', resize: 'vertical', fontSize: '0.85rem' }}
+                                                            />
+                                                            <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: '0.25rem 0 0 0' }}>
+                                                                ข้อความนี้จะถูกตั้งค่าให้กับงวดที่สร้างขึ้นอัตโนมัติ (สามารถแก้ไขภายหลังที่ตัวงวดได้เช่นกัน)
+                                                            </p>
+                                                        </div>
+                                                    </div>
                                                 </div>
                                             )
                                         })()}
@@ -1135,6 +1222,19 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
                                                 </div>
                                             </label>
                                         </div>
+                                        {jobForm.round_initial_active === false && (
+                                            <div style={{
+                                                marginBottom: '0.85rem',
+                                                padding: '0.6rem 0.8rem',
+                                                borderRadius: '8px',
+                                                background: 'rgba(245, 158, 11, 0.12)',
+                                                border: '1px solid rgba(245, 158, 11, 0.35)',
+                                                color: '#fbbf24',
+                                                fontSize: '0.82rem'
+                                            }}>
+                                                ⚠️ <strong>ไม่ส่งข้อความแจ้งเปิดงวดอัตโนมัติ:</strong> เนื่องจากตั้งค่าให้สร้างงวดแบบ "ปิดอยู่" (รอเจ้ามือมากดเปิดเอง) ระบบจะส่งข้อความแจ้งเปิดงวดเฉพาะเมื่อสร้างแบบ "เปิดอยู่" เท่านั้น
+                                            </div>
+                                        )}
                                         {jobForm.open_notify_enabled && (
                                         <>
                                         <div style={{ marginBottom: '0.8rem' }}>
