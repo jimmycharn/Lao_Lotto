@@ -8494,7 +8494,8 @@ serve(async (req) => {
 
       for (const r of uniquePending) {
         const { lottery_type, round_date } = r;
-        debugLogs.push(`Starting loop iteration for lottery_type=${lottery_type}, round_date=${round_date}`);
+        const session_number = Number(r.session_number || 0);
+        debugLogs.push(`Starting loop iteration for lottery_type=${lottery_type}, round_date=${round_date}, session_number=${session_number}`);
 
         try {
           // Check if already exists in central_lottery_results
@@ -8503,6 +8504,7 @@ serve(async (req) => {
             .select('*')
             .eq('lottery_type', lottery_type)
             .eq('round_date', round_date)
+            .eq('session_number', session_number)
             .maybeSingle();
 
           debugLogs.push(`Checked existingCentral: error=${JSON.stringify(centralErr)}, exists=${!!existingCentral}`);
@@ -8560,6 +8562,7 @@ serve(async (req) => {
                 .upsert({
                   lottery_type,
                   round_date,
+                  session_number,
                   primary_number: primaryNumber,
                   secondary_number: secondaryNumber,
                   three_digit_sets: threeDigitSets,
@@ -8570,7 +8573,7 @@ serve(async (req) => {
                   is_verified: true,
                   updated_at: new Date().toISOString()
                 }, {
-                  onConflict: 'lottery_type,round_date'
+                  onConflict: 'lottery_type,round_date,session_number'
                 });
 
               if (insErr) {
@@ -8587,7 +8590,8 @@ serve(async (req) => {
                   updated_at: new Date().toISOString()
                 })
                 .eq('lottery_type', lottery_type)
-                .eq('round_date', round_date);
+                .eq('round_date', round_date)
+                .eq('session_number', session_number);
 
             } else {
               debugLogs.push("No announced fallback found, starting search job flow");
@@ -8597,6 +8601,7 @@ serve(async (req) => {
                 .select('*')
                 .eq('lottery_type', lottery_type)
                 .eq('round_date', round_date)
+                .eq('session_number', session_number)
                 .maybeSingle();
 
               debugLogs.push(`Checked central_ai_search_jobs: error=${JSON.stringify(jobErr)}, job=${JSON.stringify(job)}`);
@@ -8636,11 +8641,12 @@ serve(async (req) => {
               .upsert({
                 lottery_type,
                 round_date,
+                session_number,
                 status: 'running',
                 retry_count: isManualTrigger ? retryCount : retryCount + 1,
                 last_attempt_at: new Date().toISOString()
               }, {
-                onConflict: 'lottery_type,round_date'
+                onConflict: 'lottery_type,round_date,session_number'
               });
 
             // Fetch remembered sources
@@ -8857,6 +8863,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .upsert({
                   lottery_type,
                   round_date,
+                  session_number,
                   primary_number: primaryNumber,
                   secondary_number: secondaryNumber,
                   three_digit_sets: threeDigitSets,
@@ -8867,7 +8874,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   is_verified: true,
                   updated_at: new Date().toISOString()
                 }, {
-                  onConflict: 'lottery_type,round_date'
+                  onConflict: 'lottery_type,round_date,session_number'
                 });
 
               if (insErr) {
