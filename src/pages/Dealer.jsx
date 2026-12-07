@@ -67,6 +67,7 @@ import {
 } from '../constants/lotteryTypes'
 import { isRateLimitDefault } from '../utils/numberLimits'
 import { getAvailableClosedLotteryTypes, filterClosedRounds } from '../utils/closedRoundsFilterHelper'
+import { fetchTestRoundConfig, DEFAULT_TEST_ROUND_CONFIG } from '../utils/testRoundHelper'
 
 // Import separated modal components
 import ResultsModal from '../components/dealer/ResultsModal'
@@ -1907,10 +1908,14 @@ export default function Dealer() {
         return now >= openTime && now <= closeTime
     }
 
+    const [testRoundConfig, setTestRoundConfig] = useState(DEFAULT_TEST_ROUND_CONFIG)
+    const [testRoundsUsedCount, setTestRoundsUsedCount] = useState(0)
+
     // Form state for creating round
     const [roundForm, setRoundForm] = useState({
         lottery_type: 'thai',
         lottery_name: '',
+        is_test_round: false,
         open_date: new Date().toISOString().split('T')[0],
         open_time: '06:00',
         close_date: new Date().toISOString().split('T')[0],
@@ -1931,11 +1936,18 @@ export default function Dealer() {
         let currentAllowed = allowedLotteryTypes
         if (user?.id) {
             try {
-                const { data: profData } = await supabase
-                    .from('profiles')
-                    .select('allowed_lottery_types')
-                    .eq('id', user.id)
-                    .single()
+                const [{ data: profData }, trConfig] = await Promise.all([
+                    supabase
+                        .from('profiles')
+                        .select('allowed_lottery_types, test_rounds_created_count')
+                        .eq('id', user.id)
+                        .single(),
+                    fetchTestRoundConfig()
+                ])
+                setTestRoundConfig(trConfig)
+                if (profData) {
+                    setTestRoundsUsedCount(Number(profData.test_rounds_created_count) || 0)
+                }
                 if (profData?.allowed_lottery_types && Array.isArray(profData.allowed_lottery_types)) {
                     currentAllowed = profData.allowed_lottery_types
                     setAllowedLotteryTypes(profData.allowed_lottery_types)
@@ -1988,6 +2000,7 @@ export default function Dealer() {
         setRoundForm({
             lottery_type: defaultType,
             lottery_name: '',
+            is_test_round: false,
             open_date: new Date().toISOString().split('T')[0],
             open_time,
             close_date: new Date().toISOString().split('T')[0],
@@ -4081,6 +4094,29 @@ export default function Dealer() {
                 return
             }
 
+            const isTestRound = Boolean(roundForm.is_test_round)
+            if (isTestRound) {
+                const latestConfig = await fetchTestRoundConfig()
+                setTestRoundConfig(latestConfig)
+                if (!latestConfig.enabled) {
+                    toast.error('ระบบงวดทดลองถูกปิดใช้งานโดยผู้ดูแลระบบ')
+                    return
+                }
+                if (latestConfig.maxRounds > 0) {
+                    const { data: profCount } = await supabase
+                        .from('profiles')
+                        .select('test_rounds_created_count')
+                        .eq('id', user.id)
+                        .single()
+                    const used = Number(profCount?.test_rounds_created_count) || 0
+                    setTestRoundsUsedCount(used)
+                    if (used >= latestConfig.maxRounds) {
+                        toast.error(`คุณใช้สิทธิ์สร้างงวดทดลองครบโควตาแล้ว (${used}/${latestConfig.maxRounds} งวด)`)
+                        return
+                    }
+                }
+            }
+
             // Combine date and time - store as ISO string with timezone
             const openDateTime = new Date(`${roundForm.open_date}T${roundForm.open_time}:00`)
             const closeDateTime = new Date(`${roundForm.close_date}T${roundForm.close_time}:00`)
@@ -4118,6 +4154,7 @@ export default function Dealer() {
                     set_prices: roundForm.set_prices,
                     notify_close_to_groups: roundForm.notify_close_to_groups,
                     is_active: false,
+                    is_test_round: isTestRound,
                     inactive_message: DEFAULT_INACTIVE_ROUND_MESSAGE
                 })
                 .select()
@@ -4155,7 +4192,9 @@ export default function Dealer() {
 
             setShowCreateModal(false)
             fetchData()
-            toast.success('สร้างงวดสำเร็จ! (ปิดใช้งานไว้จนกว่าจะกดเปิด)')
+            toast.success(isTestRound
+                ? 'สร้างงวดทดลองสำเร็จ! (ไม่หักเครดิต • ปิดใช้งานไว้จนกว่าจะกดเปิด)'
+                : 'สร้างงวดสำเร็จ! (ปิดใช้งานไว้จนกว่าจะกดเปิด)')
 
         } catch (error) {
             console.error('Error creating round:', error)
@@ -4316,7 +4355,13 @@ export default function Dealer() {
             }
 
             console.log('[handleDeleteRound] Delete round success:', deleteResult)
-            toast.success('ลบงวดสำเร็จ')
+            if (deleteResult?.hard_deleted_reason === 'test_round') {
+                toast.success('ลบงวดทดลองออกจากระบบเรียบร้อยแล้ว')
+            } else if (deleteResult?.hard_deleted_reason === 'empty_round') {
+                toast.success('ลบงวดที่ไม่มีข้อมูลออกจากระบบเรียบร้อยแล้ว')
+            } else {
+                toast.success('ลบงวดสำเร็จ')
+            }
             // Refresh dealer credit & round history in background
             fetchDealerCredit()
             fetchRoundHistory()
@@ -4332,6 +4377,11 @@ export default function Dealer() {
     // Synchronize round data to history tables (round_history and user_round_history)
     async function handleSyncRoundToHistory(roundId, isSilent = false, historyId = null) {
         if (!user?.id || !roundId) return
+        const targetRoundObj = rounds.find(r => r.id === roundId)
+        if (targetRoundObj?.is_test_round) {
+            if (!isSilent) toast.info('งวดทดลองจะไม่ถูกบันทึกเข้าประวัติการเงินจริง')
+            return
+        }
         setSyncingRoundIds(prev => ({
             ...prev,
             [roundId]: true,
@@ -6975,6 +7025,89 @@ export default function Dealer() {
                         </div>
 
                         <div className="modal-body">
+                            {/* Round Mode: Real vs Test Round */}
+                            {(() => {
+                                const quotaExceeded = testRoundConfig.maxRounds > 0 && testRoundsUsedCount >= testRoundConfig.maxRounds
+                                const canChooseTest = testRoundConfig.enabled && !quotaExceeded
+                                return (
+                                    <div className="form-group" style={{ marginBottom: '1rem' }}>
+                                        <label className="form-label">รูปแบบงวดหวย</label>
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem' }}>
+                                            <button
+                                                type="button"
+                                                onClick={() => setRoundForm(prev => ({ ...prev, is_test_round: false }))}
+                                                style={{
+                                                    padding: '0.65rem 0.75rem',
+                                                    borderRadius: '10px',
+                                                    border: `1.5px solid ${!roundForm.is_test_round ? 'var(--color-primary, #f59e0b)' : 'var(--color-border)'}`,
+                                                    background: !roundForm.is_test_round ? 'rgba(245, 158, 11, 0.14)' : 'rgba(255, 255, 255, 0.03)',
+                                                    color: !roundForm.is_test_round ? '#fbbf24' : 'var(--color-text-muted)',
+                                                    cursor: 'pointer',
+                                                    textAlign: 'left',
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: '0.15rem'
+                                                }}
+                                            >
+                                                <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>🎯 งวดจริง</span>
+                                                <span style={{ fontSize: '0.72rem', opacity: 0.85 }}>ใช้งานจริง คิดค่าบริการตามแพ็คเกจ</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={!canChooseTest}
+                                                onClick={() => canChooseTest && setRoundForm(prev => ({ ...prev, is_test_round: true }))}
+                                                style={{
+                                                    padding: '0.65rem 0.75rem',
+                                                    borderRadius: '10px',
+                                                    border: `1.5px solid ${roundForm.is_test_round ? '#22d3ee' : 'var(--color-border)'}`,
+                                                    background: roundForm.is_test_round ? 'rgba(6, 182, 212, 0.15)' : 'rgba(255, 255, 255, 0.03)',
+                                                    color: roundForm.is_test_round ? '#67e8f9' : 'var(--color-text-muted)',
+                                                    cursor: canChooseTest ? 'pointer' : 'not-allowed',
+                                                    opacity: canChooseTest ? 1 : 0.5,
+                                                    textAlign: 'left',
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: '0.15rem'
+                                                }}
+                                            >
+                                                <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>🧪 งวดทดลอง (ฟรี)</span>
+                                                <span style={{ fontSize: '0.72rem', opacity: 0.85 }}>
+                                                    {!testRoundConfig.enabled
+                                                        ? 'ปิดใช้งานโดยผู้ดูแลระบบ'
+                                                        : quotaExceeded
+                                                            ? `ใช้ครบโควตาแล้ว (${testRoundsUsedCount}/${testRoundConfig.maxRounds} งวด)`
+                                                            : (testRoundConfig.maxRounds > 0
+                                                                ? `ไม่หักเครดิต • เหลือ ${testRoundConfig.maxRounds - testRoundsUsedCount}/${testRoundConfig.maxRounds} งวด`
+                                                                : 'ไม่หักเครดิต • ไม่จำกัดจำนวนงวด')}
+                                                </span>
+                                            </button>
+                                        </div>
+                                        {roundForm.is_test_round && (
+                                            <div style={{
+                                                marginTop: '0.5rem',
+                                                padding: '0.55rem 0.75rem',
+                                                borderRadius: '8px',
+                                                background: 'rgba(6, 182, 212, 0.1)',
+                                                border: '1px solid rgba(6, 182, 212, 0.35)',
+                                                color: '#67e8f9',
+                                                fontSize: '0.76rem',
+                                                lineHeight: 1.45
+                                            }}>
+                                                🧪 <strong>โหมดทดลอง:</strong> ไม่หักเครดิต ไม่บันทึกเข้าประวัติการเงินจริง และสามารถลบถาวรได้ทันที
+                                                {(testRoundConfig.maxItems > 0 || testRoundConfig.maxAmount > 0) && (
+                                                    <span>
+                                                        {' '}(จำกัด
+                                                        {testRoundConfig.maxItems > 0 ? ` สูงสุด ${testRoundConfig.maxItems.toLocaleString()} รายการ` : ''}
+                                                        {testRoundConfig.maxItems > 0 && testRoundConfig.maxAmount > 0 ? ' /' : ''}
+                                                        {testRoundConfig.maxAmount > 0 ? ` ยอดรวมไม่เกิน ฿${testRoundConfig.maxAmount.toLocaleString()}` : ''})
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                )
+                            })()}
+
                             {/* Lottery Type */}
                             <div className="form-group">
                                 <label className="form-label">ประเภทหวย</label>

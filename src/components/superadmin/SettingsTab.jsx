@@ -186,6 +186,92 @@ export default function SettingsTab({
                         </div>
                     </div>
 
+                    {/* Test Round Settings */}
+                    <div className="settings-section">
+                        <h3>🧪 ตั้งค่างวดทดลอง (ไม่หักเครดิต / ลบถาวรได้ทันที)</h3>
+                        <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '-0.25rem', marginBottom: '0.85rem' }}>
+                            กำหนดโควตาและเพดานสำหรับงวดทดลอง เพื่อให้เจ้ามือใหม่ลองใช้งานก่อนโดยไม่เสียเครดิต (ใส่ 0 = ไม่จำกัด)
+                        </p>
+                        <div className="settings-grid">
+                            <div className="setting-item">
+                                <label>เปิดใช้งานงวดทดลอง</label>
+                                <div className="setting-input">
+                                    <select
+                                        value={String(settings.test_round_enabled !== false && settings.test_round_enabled !== 'false')}
+                                        onChange={(e) => {
+                                            const enabled = e.target.value === 'true'
+                                            setSettings({ ...settings, test_round_enabled: enabled })
+                                            onUpdateSetting('test_round_enabled', enabled)
+                                        }}
+                                    >
+                                        <option value="true">เปิดใช้งาน (อนุญาตให้สร้างงวดทดลอง)</option>
+                                        <option value="false">ปิดใช้งาน (สร้างได้เฉพาะงวดจริง)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="setting-item">
+                                <label>จำนวนงวดทดลองสูงสุดต่อเจ้ามือ (0 = ไม่จำกัด)</label>
+                                <div className="setting-input">
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={settings.test_round_max_rounds ?? 3}
+                                        onChange={(e) => setSettings({ ...settings, test_round_max_rounds: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                                    />
+                                    <span className="unit">งวด</span>
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm btn-primary"
+                                        onClick={() => onUpdateSetting('test_round_max_rounds', Math.max(0, parseInt(settings.test_round_max_rounds ?? 3, 10) || 0))}
+                                    >
+                                        <FiSave />
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="setting-item">
+                                <label>จำนวนรายการสูงสุดต่องวดทดลอง (0 = ไม่จำกัด)</label>
+                                <div className="setting-input">
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={settings.test_round_max_items ?? 50}
+                                        onChange={(e) => setSettings({ ...settings, test_round_max_items: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                                    />
+                                    <span className="unit">รายการ</span>
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm btn-primary"
+                                        onClick={() => onUpdateSetting('test_round_max_items', Math.max(0, parseInt(settings.test_round_max_items ?? 50, 10) || 0))}
+                                    >
+                                        <FiSave />
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="setting-item">
+                                <label>ยอดรวมสูงสุดต่องวดทดลอง (0 = ไม่จำกัด)</label>
+                                <div className="setting-input">
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={settings.test_round_max_amount ?? 5000}
+                                        onChange={(e) => setSettings({ ...settings, test_round_max_amount: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                                    />
+                                    <span className="unit">บาท</span>
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm btn-primary"
+                                        onClick={() => onUpdateSetting('test_round_max_amount', Math.max(0, parseInt(settings.test_round_max_amount ?? 5000, 10) || 0))}
+                                    >
+                                        <FiSave />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     {/* Packages Section (Integrated cleanly) */}
                     <div className="sa-section-stack">
                         <div className="sa-section-title-row">

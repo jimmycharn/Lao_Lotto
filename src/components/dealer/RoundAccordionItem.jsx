@@ -2516,6 +2516,11 @@ export default function RoundAccordionItem({
         try {
             const batchId = generateBatchId()
             const isLinked = !!(selectedUpstreamDealer?.is_linked && selectedUpstreamDealer?.upstream_dealer_id)
+            if (round?.is_test_round && isLinked) {
+                toast.error('งวดทดลองไม่สามารถส่งตีออกเข้าเจ้ามือในระบบได้ (สามารถตีออกแบบนอกระบบเพื่อทดสอบได้เท่านั้น)')
+                setSavingTransfer(false)
+                return
+            }
             const canSendToUpstream = isLinked && upstreamRoundStatus === 'available'
 
             // If linked dealer with available round, find their active round and create submission
@@ -3903,6 +3908,23 @@ export default function RoundAccordionItem({
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flex: 1, minWidth: 0, flexWrap: 'wrap' }}>
                                     <span className={`lottery-badge ${round.lottery_type}`}>{LOTTERY_TYPES[round.lottery_type]}</span>
                                     <h3 className="lottery-title">{round.lottery_name || LOTTERY_TYPES[round.lottery_type]}</h3>
+                                    {round.is_test_round && (
+                                        <span
+                                            title="งวดทดลอง — ไม่หักเครดิต ไม่บันทึกเข้าประวัติจริง ลบถาวรได้ทันที"
+                                            style={{
+                                                padding: '0.12rem 0.48rem',
+                                                borderRadius: '999px',
+                                                fontSize: '0.7rem',
+                                                fontWeight: 700,
+                                                background: 'rgba(6, 182, 212, 0.16)',
+                                                border: '1px solid rgba(34, 211, 238, 0.5)',
+                                                color: '#67e8f9',
+                                                whiteSpace: 'nowrap'
+                                            }}
+                                        >
+                                            🧪 ทดลอง
+                                        </span>
+                                    )}
                                     {getStatusBadge(round)}
                                 </div>
                                 {!isAuditLocked && (
@@ -3995,7 +4017,7 @@ export default function RoundAccordionItem({
                                         🤖 AI วิเคราะห์
                                     </button>
                                 )}
-                                {!isAuditLocked && onSyncRoundToHistory && (round.status === 'announced' || isAnnounced || round.status === 'closed') && (
+                                {!isAuditLocked && !round.is_test_round && onSyncRoundToHistory && (round.status === 'announced' || isAnnounced || round.status === 'closed') && (
                                     <button
                                         className="extra-action-btn sync-history-btn"
                                         disabled={isSyncingHistory}
@@ -4132,6 +4154,23 @@ export default function RoundAccordionItem({
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flex: 1, minWidth: 0 }}>
                                     <span className={`lottery-badge ${round.lottery_type}`}>{LOTTERY_TYPES[round.lottery_type]}</span>
                                     <span className="round-name">{round.lottery_name || LOTTERY_TYPES[round.lottery_type]}</span>
+                                    {round.is_test_round && (
+                                        <span
+                                            title="งวดทดลอง — ไม่หักเครดิต ไม่บันทึกเข้าประวัติจริง ลบถาวรได้ทันที"
+                                            style={{
+                                                padding: '0.12rem 0.48rem',
+                                                borderRadius: '999px',
+                                                fontSize: '0.7rem',
+                                                fontWeight: 700,
+                                                background: 'rgba(6, 182, 212, 0.16)',
+                                                border: '1px solid rgba(34, 211, 238, 0.5)',
+                                                color: '#67e8f9',
+                                                whiteSpace: 'nowrap'
+                                            }}
+                                        >
+                                            🧪 ทดลอง
+                                        </span>
+                                    )}
                                     {getStatusBadge(round)}
                                 </div>
                                 <button className="icon-btn danger" onClick={(e) => { e.stopPropagation(); onDeleteRound(); }} title="ลบ" style={{ marginLeft: 'auto', flexShrink: 0 }}><FiTrash2 /></button>

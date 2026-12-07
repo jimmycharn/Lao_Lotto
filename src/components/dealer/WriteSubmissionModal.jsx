@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../contexts/ToastContext'
 import { updatePendingDeduction, checkDealerCreditForBet } from '../../utils/creditCheck'
+import { checkTestRoundSubmissionQuota } from '../../utils/testRoundHelper'
 import {
     FiPlus,
     FiTrash2,
@@ -1020,6 +1021,16 @@ export default function WriteSubmissionModal({
                 submitted_by: dealerId,
                 submitted_by_type: 'dealer'
             }))
+
+            if (round?.is_test_round) {
+                const addingAmt = inserts.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+                const quotaCheck = await checkTestRoundSubmissionQuota(round, inserts.length, addingAmt)
+                if (!quotaCheck.allowed) {
+                    toast.error(quotaCheck.reason)
+                    setSubmitting(false)
+                    return
+                }
+            }
 
             const { error } = await supabase.from('submissions').insert(inserts)
             if (error) throw error

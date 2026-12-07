@@ -37,8 +37,25 @@ const getFallbackPayout = (betType, lotteryType) => {
  * @param {number} newBetAmount - The amount of the new bet
  * @returns {Promise<{allowed: boolean, message: string, details: object}>}
  */
+async function isTestRoundId(roundId) {
+    if (!roundId) return false
+    try {
+        const { data } = await supabase
+            .from('lottery_rounds')
+            .select('is_test_round')
+            .eq('id', roundId)
+            .maybeSingle()
+        return Boolean(data?.is_test_round)
+    } catch {
+        return false
+    }
+}
+
 export async function checkDealerCreditForBet(dealerId, roundId, newBetAmount) {
     try {
+        if (await isTestRoundId(roundId)) {
+            return { allowed: true, message: 'งวดทดลอง ไม่หักเครดิต', details: { isTestRound: true } }
+        }
         // Get dealer's subscription with package info (include both active and trial status)
         const { data: subscriptions, error: subError } = await supabase
             .from('dealer_subscriptions')
@@ -324,10 +341,11 @@ export async function updatePendingDeduction(dealerId) {
         // Closed rounds have already been charged, so don't include them in pending
         const { data: rounds } = await supabase
             .from('lottery_rounds')
-            .select('id, lottery_type, lottery_name')
+            .select('id, lottery_type, lottery_name, is_test_round')
             .eq('dealer_id', dealerId)
             .is('dealer_deleted_at', null)
             .eq('status', 'open') // Only open rounds, closed rounds are already charged
+            .or('is_test_round.is.null,is_test_round.eq.false')
 
         if (!rounds || rounds.length === 0) {
             // No open rounds, clear pending deduction and round_pending_credits
@@ -632,6 +650,9 @@ export async function updatePendingDeduction(dealerId) {
  */
 export async function calculateRoundCreditFee(dealerId, roundId) {
     try {
+        if (await isTestRoundId(roundId)) {
+            return { fee: 0, details: { reason: 'Test round (no fee)', isTestRound: true } }
+        }
         // Get dealer's subscription
         const { data: subscriptions } = await supabase
             .from('dealer_subscriptions')
@@ -1156,6 +1177,15 @@ export async function calculateRoundProfit(dealerId, roundId) {
  */
 export async function deductProfitBasedCredit(dealerId, roundId, previousPendingAmount = 0) {
     try {
+        if (await isTestRoundId(roundId)) {
+            return {
+                success: true,
+                amountDeducted: 0,
+                profitAmount: 0,
+                message: 'งวดทดลอง ไม่มีการหักเครดิต',
+                details: { isTestRound: true }
+            }
+        }
         // 1. Get dealer's subscription to get profit_percentage_rate
         const { data: subscriptions } = await supabase
             .from('dealer_subscriptions')
@@ -1422,9 +1452,13 @@ export async function reconcileProfitCreditOnDealerEdit(dealerId, roundId) {
 
         const { data: roundData } = await supabase
             .from('lottery_rounds')
-            .select('charged_credit_amount, lottery_type')
+            .select('charged_credit_amount, lottery_type, is_test_round')
             .eq('id', roundId)
             .maybeSingle()
+
+        if (roundData?.is_test_round) {
+            return { success: true, amountDeducted: 0, message: 'งวดทดลอง ไม่มีการหักเครดิต' }
+        }
 
         let alreadyCharged = parseFloat(roundData?.charged_credit_amount || 0)
         if (alreadyCharged <= 0) {

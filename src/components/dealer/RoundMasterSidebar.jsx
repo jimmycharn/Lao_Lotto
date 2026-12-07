@@ -96,7 +96,9 @@ export default function RoundMasterSidebar({
                                 aria-current={isActive ? 'true' : undefined}
                             >
                                 <div className="dealer-master-item-top">
-                                    <span className="dealer-master-item-name">{getLotteryName(round)}</span>
+                                    <span className="dealer-master-item-name">
+                                        {round.is_test_round ? '🧪 ' : ''}{getLotteryName(round)}
+                                    </span>
                                     {isAnnounced ? (
                                         <span className="dealer-master-dot announced" title="ประกาศผลแล้ว" />
                                     ) : roundsTab === 'open' ? (

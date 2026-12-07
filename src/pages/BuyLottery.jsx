@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { resolveRoundInactiveMessage, shouldShowRoundInactiveNotice } from '../utils/roundInactiveNotice'
+import { checkTestRoundSubmissionQuota } from '../utils/testRoundHelper'
 import LotteryCard from '../components/LotteryCard'
 import { FiCheck, FiX, FiPlus, FiMinus, FiShoppingCart, FiRefreshCw } from 'react-icons/fi'
 import { toast } from 'react-hot-toast'
@@ -311,6 +312,16 @@ export default function BuyLottery() {
                     commission_amount: commissionAmount
                 }
             })
+
+            if (activeRound?.is_test_round) {
+                const addingAmt = submissions.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+                const quotaCheck = await checkTestRoundSubmissionQuota(activeRound, submissions.length, addingAmt)
+                if (!quotaCheck.allowed) {
+                    toast.error(quotaCheck.reason)
+                    setSubmitting(false)
+                    return
+                }
+            }
 
             const { error } = await supabase
                 .from('submissions')
