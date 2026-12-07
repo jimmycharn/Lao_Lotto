@@ -3151,11 +3151,12 @@ async function updatePendingDeduction(dealerId: string): Promise<void> {
 
     const { data: rounds } = await supabase
       .from('lottery_rounds')
-      .select('id, lottery_type, lottery_name')
+      .select('id, lottery_type, lottery_name, is_test_round')
       .eq('dealer_id', dealerId)
       .eq('status', 'open')
       .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null);
+      .is('audit_locked_at', null)
+      .or('is_test_round.is.null,is_test_round.eq.false');
 
     if (!rounds || rounds.length === 0) {
       await supabase.from('dealer_credits').update({ pending_deduction: 0, updated_at: new Date().toISOString() }).eq('dealer_id', dealerId);
@@ -5209,7 +5210,91 @@ async function fetchAllDealerMembers(dealerId: string): Promise<any[]> {
   return allMembers;
 }
 
+async function isTestRoundDeno(roundId: string): Promise<boolean> {
+  if (!roundId) return false;
+  try {
+    const { data } = await supabase
+      .from('lottery_rounds')
+      .select('is_test_round')
+      .eq('id', roundId)
+      .maybeSingle();
+    return Boolean(data?.is_test_round);
+  } catch {
+    return false;
+  }
+}
+
+async function checkTestRoundSubmissionQuotaDeno(
+  round: any,
+  addingCount: number,
+  addingAmount: number
+): Promise<{ allowed: boolean; reason?: string }> {
+  if (!round?.is_test_round || !round?.id) return { allowed: true };
+
+  let maxItems = 50;
+  let maxAmount = 5000;
+  try {
+    const { data: settingRows } = await supabase
+      .from('system_settings')
+      .select('key, value')
+      .in('key', ['test_round_max_items', 'test_round_max_amount']);
+    if (Array.isArray(settingRows)) {
+      for (const row of settingRows) {
+        const cleaned = typeof row.value === 'string' ? row.value.replace(/^"|"$/g, '').trim() : row.value;
+        const parsed = Number(cleaned);
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          if (row.key === 'test_round_max_items') maxItems = parsed;
+          if (row.key === 'test_round_max_amount') maxAmount = parsed;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[line-bot] Failed reading test round limits:', err);
+  }
+
+  if (maxItems <= 0 && maxAmount <= 0) return { allowed: true };
+
+  // Paginated fetch (respecting PostgREST 1,000-row cap)
+  let currentCount = 0;
+  let currentAmount = 0;
+  const PAGE_SIZE = 1000;
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data: rows, error } = await supabase
+      .from('submissions')
+      .select('amount')
+      .eq('round_id', round.id)
+      .eq('is_deleted', false)
+      .order('created_at', { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error || !rows || rows.length === 0) break;
+    currentCount += rows.length;
+    for (const r of rows) currentAmount += Number(r.amount) || 0;
+    if (rows.length < PAGE_SIZE) break;
+  }
+
+  if (maxItems > 0 && (currentCount + addingCount) > maxItems) {
+    const remaining = Math.max(0, maxItems - currentCount);
+    return {
+      allowed: false,
+      reason: `งวดทดลองจำกัดสูงสุด ${maxItems.toLocaleString('th-TH')} รายการต่อรอบ (ปัจจุบันมี ${currentCount.toLocaleString('th-TH')} รายการ เหลือเพิ่มได้อีก ${remaining.toLocaleString('th-TH')} รายการ)`
+    };
+  }
+
+  if (maxAmount > 0 && (currentAmount + addingAmount) > maxAmount) {
+    const remainingAmt = Math.max(0, maxAmount - currentAmount);
+    return {
+      allowed: false,
+      reason: `งวดทดลองจำกัดยอดรวมสูงสุด ฿${maxAmount.toLocaleString('th-TH')} ต่อรอบ (ปัจจุบัน ฿${Math.round(currentAmount).toLocaleString('th-TH')} เหลือเพิ่มได้อีก ฿${Math.round(remainingAmt).toLocaleString('th-TH')})`
+    };
+  }
+
+  return { allowed: true };
+}
+
 async function calculateRoundCreditFeeDeno(dealerId: string, roundId: string): Promise<{ fee: number; details: any }> {
+  if (await isTestRoundDeno(roundId)) {
+    return { fee: 0, details: { reason: 'Test round (no fee)', isTestRound: true } };
+  }
   const { data: subscriptions } = await supabase
     .from('dealer_subscriptions')
     .select(`
@@ -5459,6 +5544,14 @@ async function deductAdditionalCreditForRoundDeno(dealerId: string, roundId: str
 
 async function deductProfitBasedCreditDeno(dealerId: string, roundId: string, previousPendingAmount: number): Promise<{ success: boolean; amountDeducted: number; profitAmount: number; message: string }> {
   try {
+    if (await isTestRoundDeno(roundId)) {
+      return {
+        success: true,
+        amountDeducted: 0,
+        profitAmount: 0,
+        message: 'งวดทดลอง ไม่มีการหักเครดิต'
+      };
+    }
     const { data: subscriptions } = await supabase
       .from('dealer_subscriptions')
       .select(`
@@ -22316,11 +22409,20 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             continue;
           }
 
-        // Verify Credit Limit of Dealer (using preloaded credit in 0ms)
-        const creditCheck = await checkDealerCreditForBet(dealerId, totalBetAmount, preloadedSubscription, preloadedCredit);
-        if (!creditCheck.allowed) {
-          await sendLineReply(replyToken, `❌ ส่งโพยไม่สำเร็จ: เครดิตห้องของเจ้ามือไม่เพียงพอกรุณาแจ้งเจ้ามือเพื่อเพิ่มเครดิตค่ะ\n(${creditCheck.message})`);
-          continue;
+        if (activeRound?.is_test_round) {
+          // Enforce SuperAdmin-configured Test Round item/amount quota
+          const quotaCheck = await checkTestRoundSubmissionQuotaDeno(activeRound, processedInserts.length, totalBetAmount);
+          if (!quotaCheck.allowed) {
+            await sendLineReply(replyToken, `❌ ส่งโพยไม่สำเร็จ: ${quotaCheck.reason}`);
+            continue;
+          }
+        } else {
+          // Verify Credit Limit of Dealer (using preloaded credit in 0ms)
+          const creditCheck = await checkDealerCreditForBet(dealerId, totalBetAmount, preloadedSubscription, preloadedCredit);
+          if (!creditCheck.allowed) {
+            await sendLineReply(replyToken, `❌ ส่งโพยไม่สำเร็จ: เครดิตห้องของเจ้ามือไม่เพียงพอกรุณาแจ้งเจ้ามือเพื่อเพิ่มเครดิตค่ะ\n(${creditCheck.message})`);
+            continue;
+          }
         }
 
         // Write Submissions to Database (always track actual LINE UID who keyed the bet & actual_payout_percent)
@@ -22339,10 +22441,12 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           continue;
         }
 
-        // Trigger Credit pending calculation update in background
-        updatePendingDeduction(dealerId).catch(err => {
-          console.error("Failed updating credit pending:", err);
-        });
+        // Trigger Credit pending calculation update in background (skip for test rounds)
+        if (!activeRound?.is_test_round) {
+          updatePendingDeduction(dealerId).catch(err => {
+            console.error("Failed updating credit pending:", err);
+          });
+        }
 
         // Format and send confirmation ticket
         const isGroupAssistantSubmit = Boolean((singlePrimaryAssistantMeta || groupAssistant) && !isDealer && !isAdmin && !isManager);
@@ -22357,7 +22461,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               : baseSenderName);
         const senderIdVal = ticketProfile?.member_code || (ticketProfile?.id ? ticketProfile.id.substring(0, 5) : '-');
 
-        let summaryText = `✅บันทึกโพยสำเร็จ!✅\n`;
+        let summaryText = activeRound?.is_test_round
+          ? `✅บันทึกโพยสำเร็จ! (🧪 งวดทดลอง)✅\n`
+          : `✅บันทึกโพยสำเร็จ!✅\n`;
         summaryText += `ผู้ส่งโพย: ${senderName}\n`;
         summaryText += `ID: ${senderIdVal}\n`;
         summaryText += `------------------------\n`;
