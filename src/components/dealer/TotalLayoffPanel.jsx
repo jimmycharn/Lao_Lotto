@@ -13,7 +13,7 @@ import {
     calculateRemainingItemTransfer,
     getRemainingBetTypeDisplay
 } from '../../utils/layoffTodConverter'
-import BetTypeSelectDropdown from './BetTypeSelectDropdown'
+import BetTypeSelectDropdown, { sortBetTypesByDigit } from './BetTypeSelectDropdown'
 
 const is3DigitBetType = (bt) =>
     ['3_top', '3_straight', '3_tod', '3_tod_single', '3_front', '3_bottom', '3_set'].includes(bt)
@@ -80,7 +80,7 @@ export default function TotalLayoffPanel({
             betTypeStats[bt].selectedCount += 1
         }
     })
-    const betTypeList = Object.values(betTypeStats)
+    const betTypeList = sortBetTypesByDigit(Object.values(betTypeStats))
 
     const items3Digit = items.filter(item => is3DigitBetType(item.bet_type))
     const items2Digit = items.filter(item => is2DigitBetType(item.bet_type))

@@ -12,7 +12,7 @@ import {
 } from 'react-icons/fi'
 import { BET_TYPES, BET_TYPES_BY_LOTTERY } from '../../constants/lotteryTypes'
 import { calculateExcessItemTransfer } from '../../utils/layoffTodConverter'
-import BetTypeSelectDropdown from './BetTypeSelectDropdown'
+import BetTypeSelectDropdown, { sortBetTypesByDigit } from './BetTypeSelectDropdown'
 
 const is3DigitBetType = (bt) =>
     ['3_top', '3_straight', '3_tod', '3_tod_single', '3_front', '3_bottom', '3_set'].includes(bt)
@@ -86,7 +86,7 @@ export default function ExcessLayoffPanel({
             betTypeStats[bt].selectedCount += 1
         }
     })
-    const betTypeList = Object.values(betTypeStats)
+    const betTypeList = sortBetTypesByDigit(Object.values(betTypeStats))
 
     // Combine all bet types present in the round's submissions + any currently in excess
     const settingsBetTypes = (() => {
@@ -103,10 +103,9 @@ export default function ExcessLayoffPanel({
                 isSetBased: stat ? stat.isSetBased : (isSetBasedLottery && ['4_set', '4_top', '3_set'].includes(bt))
             })
         }
-        // Show currently exceeding types first, then remaining bet types in this round
         betTypeList.forEach(bt => addType(bt.bet_type))
         availableBetTypes.forEach(bt => addType(bt))
-        return list
+        return sortBetTypesByDigit(list)
     })()
 
     const normalizeLimitStr = (v) => (v === undefined || v === null || v === '') ? '' : String(v)

@@ -1,5 +1,39 @@
 import React from 'react'
 
+const BET_TYPE_DIGIT_ORDER = [
+    // 1 digit
+    'run_top', '1_top',
+    'run_bottom', '1_bottom',
+    'pak_top', 'front_top_1', 'middle_top_1', 'back_top_1',
+    'pak_bottom', 'front_bottom_1', 'back_bottom_1',
+    // 2 digit
+    '2_top', '2_front', '2_center', '2_spread', '2_run', '2_bottom',
+    '2_teng', '2_tang', '2_have',
+    // 3 digit
+    '3_top', '3_straight', '3_tod', '3_tod_single', '3_front', '3_bottom', '3_set',
+    // 4 digit
+    '4_float', '4_set', '4_top',
+    // 5 digit
+    '5_float'
+]
+
+export function getBetTypeSortRank(betType) {
+    const idx = BET_TYPE_DIGIT_ORDER.indexOf(betType)
+    return idx === -1 ? 999 : idx
+}
+
+export function sortBetTypesByDigit(list = []) {
+    return [...list].sort((a, b) => {
+        const typeA = typeof a === 'string' ? a : a?.bet_type
+        const typeB = typeof b === 'string' ? b : b?.bet_type
+        const rankDiff = getBetTypeSortRank(typeA) - getBetTypeSortRank(typeB)
+        if (rankDiff !== 0) return rankDiff
+        const labelA = typeof a === 'string' ? a : (a?.label || typeA || '')
+        const labelB = typeof b === 'string' ? b : (b?.label || typeB || '')
+        return labelA.localeCompare(labelB, 'th')
+    })
+}
+
 /**
  * Compact bet-type selector for layoff panels (Remaining / Excess / Total).
  * Keeps all bet types hidden inside a dropdown by default to avoid screen clutter,
@@ -8,12 +42,13 @@ import React from 'react'
 export default function BetTypeSelectDropdown({ betTypeList = [], onToggleSingleType }) {
     if (!betTypeList || betTypeList.length === 0) return null
 
-    const selectedTypes = betTypeList.filter(bt => bt.selectedCount > 0)
+    const sortedBetTypeList = sortBetTypesByDigit(betTypeList)
+    const selectedTypes = sortedBetTypeList.filter(bt => bt.selectedCount > 0)
 
     const handleSelectChange = (e) => {
         const chosenType = e.target.value
         if (!chosenType) return
-        const bt = betTypeList.find(item => item.bet_type === chosenType)
+        const bt = sortedBetTypeList.find(item => item.bet_type === chosenType)
         if (!bt) return
         const isAll = bt.selectedCount === bt.count && bt.count > 0
         onToggleSingleType(bt.bet_type, isAll)
@@ -40,10 +75,10 @@ export default function BetTypeSelectDropdown({ betTypeList = [], onToggleSingle
                 >
                     <option value="">
                         {selectedTypes.length > 0
-                            ? `เลือกประเภทเลขเพิ่ม... (เลือกอยู่ ${selectedTypes.length}/${betTypeList.length} ประเภท)`
-                            : `เลือกประเภทเลข... (${betTypeList.length} ประเภท)`}
+                            ? `เลือกประเภทเลขเพิ่ม... (เลือกอยู่ ${selectedTypes.length}/${sortedBetTypeList.length} ประเภท)`
+                            : `เลือกประเภทเลข... (${sortedBetTypeList.length} ประเภท)`}
                     </option>
-                    {betTypeList.map(bt => {
+                    {sortedBetTypeList.map(bt => {
                         const isAll = bt.selectedCount === bt.count && bt.count > 0
                         const isPartial = bt.selectedCount > 0 && bt.selectedCount < bt.count
                         const prefix = isAll ? '✓ ' : isPartial ? '◐ ' : ''
