@@ -4,6 +4,7 @@ import { useToast } from '../contexts/ToastContext'
 import { useTheme, DASHBOARDS } from '../contexts/ThemeContext'
 import { supabase, fetchAllRows } from '../lib/supabase'
 import { checkDealerCreditForBet, updatePendingDeduction } from '../utils/creditCheck'
+import { checkTestRoundSubmissionQuota } from '../utils/testRoundHelper'
 import { fetchNumberLimits, fetchCurrentTotals, checkBatchSubmissions } from '../utils/numberLimits'
 import { resolveRoundInactiveMessage, shouldShowRoundInactiveNotice } from '../utils/roundInactiveNotice'
 import { evaluateBillCancelEligibility, formatCancelDeniedMessage, formatCancelConditionsInline } from '../utils/cancelWindowHelper'
@@ -1679,6 +1680,14 @@ export default function UserDashboard() {
             }
         })
 
+        if (selectedRound?.is_test_round) {
+            const addingAmt = submissionsToInsert.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+            const quotaCheck = await checkTestRoundSubmissionQuota(selectedRound, submissionsToInsert.length, addingAmt)
+            if (!quotaCheck.allowed) {
+                throw new Error(quotaCheck.reason)
+            }
+        }
+
         // Insert to database
         const { error, data: insertedData } = await supabase
             .from('submissions')
@@ -1814,6 +1823,14 @@ export default function UserDashboard() {
                 actual_payout_percent: actualPayoutPercent
             }
         })
+
+        if (selectedRound?.is_test_round) {
+            const editAmt = submissionsToInsert.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+            const quotaCheck = await checkTestRoundSubmissionQuota(selectedRound, submissionsToInsert.length, editAmt)
+            if (!quotaCheck.allowed) {
+                throw new Error(quotaCheck.reason)
+            }
+        }
 
         const { error } = await supabase
             .from('submissions')

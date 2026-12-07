@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../contexts/ToastContext'
 import { updatePendingDeduction, checkDealerCreditForBet } from '../../utils/creditCheck'
+import { checkTestRoundSubmissionQuota } from '../../utils/testRoundHelper'
 import { generateUUID, BET_TYPES_BY_LOTTERY } from '../../constants/lotteryTypes'
 import { fetchNumberLimits, fetchCurrentTotals, checkBatchSubmissions, generateLimitWarnings } from '../../utils/numberLimits'
 import WriteSubmissionModal from '../WriteSubmissionModal'
@@ -110,6 +111,14 @@ export default function DealerWriteSubmissionWrapper({
         const creditCheck = await checkDealerCreditForBet(dealerId, round.id, totalAmount)
         if (!creditCheck.allowed) {
             throw new Error(creditCheck.message)
+        }
+
+        // Check Test Round item/amount quota before saving
+        if (round?.is_test_round) {
+            const quotaCheck = await checkTestRoundSubmissionQuota(round, entries.length, totalAmount)
+            if (!quotaCheck.allowed) {
+                throw new Error(quotaCheck.reason)
+            }
         }
 
         // Check specific bet type close times (bypass if dealer force submits for closed/announced round)
@@ -287,6 +296,14 @@ export default function DealerWriteSubmissionWrapper({
         const creditCheck = await checkDealerCreditForBet(dealerId, round.id, totalAmount)
         if (!creditCheck.allowed) {
             throw new Error(creditCheck.message)
+        }
+
+        // Check Test Round item/amount quota before saving
+        if (round?.is_test_round) {
+            const quotaCheck = await checkTestRoundSubmissionQuota(round, entries.length, totalAmount)
+            if (!quotaCheck.allowed) {
+                throw new Error(quotaCheck.reason)
+            }
         }
 
         // Check number limits (after soft delete so totals are recalculated)
