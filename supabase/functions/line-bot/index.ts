@@ -4,7 +4,7 @@ import { encode as encodeBase64 } from "https://deno.land/std@0.168.0/encoding/b
 import { parseMultiLinePaste, ParsedBet, getPermutations, getUnique3DigitPermsFrom4, getUnique3DigitPermsFrom5, extractBuyerNote } from "./pasteParser.ts"
 import { buildBetItems, calculateScenarios, greedyRecommendations } from "./layoffCalculator.ts"
 import { convertAndMergeTodItems } from "./layoffTodConverter.ts"
-import { isMemberCodeParam, matchMembersByCode, parseRoundDateParam, parseMemberAndRoundDateParam } from "./memberCode.ts"
+import { isMemberCodeParam, matchMembersByCode, parseRoundDateParam, parseMemberAndRoundDateParam, extractSessionNumber } from "./memberCode.ts"
 import { parseWinningNumbers, getWinningNumberFormatHelp, isRoundOpenBeforeCloseTime } from "./winningNumbers.ts"
 import { isConversationMessage } from "./conversationHelper.ts"
 import { buildMemberResultFlexBubble } from "./memberResultFlex.ts"
@@ -1453,26 +1453,96 @@ function parseReportParams(param: string): { lotteryType: string; dateStr: strin
 
 // Note: parseRoundDateParam is imported from ./memberCode.ts
 
-// Helper: Find a round within a list of rounds matching a Gregorian date string (YYYY-MM-DD).
-// Checks both round_date (opening/start date) and the date portion of close_time (closing/draw date).
-function findRoundByDate(rounds: any[], dateStr: string): any | null {
-  if (!rounds || rounds.length === 0) return null;
-  return rounds.find((r: any) => {
-    if (r.round_date === dateStr) return true;
-    if (r.close_time) {
-      try {
-        const dateObj = new Date(r.close_time);
-        const day = dateObj.toLocaleDateString('en-US', { day: '2-digit', timeZone: 'Asia/Bangkok' });
-        const month = dateObj.toLocaleDateString('en-US', { month: '2-digit', timeZone: 'Asia/Bangkok' });
-        const year = dateObj.toLocaleDateString('en-US', { year: 'numeric', timeZone: 'Asia/Bangkok' });
-        const formattedCloseDate = `${year}-${month}-${day}`;
-        if (formattedCloseDate === dateStr) return true;
-      } catch (e) {
-        console.error('Error parsing close_time in findRoundByDate:', e);
-      }
+// Helper: Extract Bangkok calendar date (YYYY-MM-DD) from a round's close_time (or round_date fallback)
+function getRoundBkkDateStr(r: any): string | null {
+  if (r?.close_time) {
+    try {
+      const dateObj = new Date(r.close_time);
+      const day = dateObj.toLocaleDateString('en-US', { day: '2-digit', timeZone: 'Asia/Bangkok' });
+      const month = dateObj.toLocaleDateString('en-US', { month: '2-digit', timeZone: 'Asia/Bangkok' });
+      const year = dateObj.toLocaleDateString('en-US', { year: 'numeric', timeZone: 'Asia/Bangkok' });
+      return `${year}-${month}-${day}`;
+    } catch (e) {
+      console.error('Error parsing close_time in getRoundBkkDateStr:', e);
     }
-    return false;
-  }) || null;
+  }
+  return r?.round_date || null;
+}
+
+// Helper: Find ALL rounds matching a Gregorian date string (YYYY-MM-DD), ordered by session_number / open_time ASC.
+function findRoundsByDate(rounds: any[], dateStr: string): any[] {
+  if (!rounds || rounds.length === 0) return [];
+  const matched = rounds.filter((r: any) => {
+    if (r.round_date === dateStr) return true;
+    return getRoundBkkDateStr(r) === dateStr;
+  });
+  return matched.sort((a: any, b: any) => {
+    const sa = a.session_number ?? Number.MAX_SAFE_INTEGER;
+    const sb = b.session_number ?? Number.MAX_SAFE_INTEGER;
+    if (sa !== sb) return sa - sb;
+    const ta = new Date(a.open_time || a.created_at || 0).getTime();
+    const tb = new Date(b.open_time || b.created_at || 0).getTime();
+    return ta - tb;
+  });
+}
+
+// Helper: Find a single round matching a date string (and optional 1-based sessionNumber for multi-round days).
+// Defaults to the latest round of that day when sessionNumber is omitted.
+function findRoundByDate(rounds: any[], dateStr: string, sessionNumber?: number | null): any | null {
+  const matched = findRoundsByDate(rounds, dateStr);
+  if (matched.length === 0) return null;
+  if (sessionNumber && sessionNumber > 0) {
+    const bySession = matched.find((r: any) => Number(r.session_number) === sessionNumber);
+    if (bySession) return bySession;
+    return matched[sessionNumber - 1] || null;
+  }
+  return matched[matched.length - 1];
+}
+
+// Helper: Build LINE Quick Reply buttons to switch between sessions on a multi-round day (only when >1 round exists).
+function buildSessionQuickReply(
+  baseCommand: string,
+  sameDayRounds: any[],
+  activeRoundId: string
+): { items: any[] } | undefined {
+  if (!sameDayRounds || sameDayRounds.length <= 1) return undefined;
+  const items = sameDayRounds.slice(0, 13).map((r: any, idx: number) => {
+    const num = r.session_number || (idx + 1);
+    const parenMatch = typeof r.lottery_name === 'string' ? r.lottery_name.match(/\(([^)]+)\)\s*$/) : null;
+    const shortSlot = parenMatch ? parenMatch[1].trim() : '';
+    const marker = r.id === activeRoundId ? '✓ ' : '';
+    const suffix = shortSlot && shortSlot !== `รอบ ${num}` ? ` ${shortSlot}` : '';
+    const label = `${marker}รอบ ${num}${suffix}`.slice(0, 20);
+    return {
+      type: 'action',
+      action: {
+        type: 'message',
+        label,
+        text: `${baseCommand} #${num}`.trim()
+      }
+    };
+  });
+  return { items };
+}
+
+function attachQuickReply(
+  payload: string | Record<string, any> | Array<string | Record<string, any>>,
+  quickReply?: { items: any[] }
+): string | Record<string, any> | Array<string | Record<string, any>> {
+  if (!quickReply || !quickReply.items || quickReply.items.length === 0) return payload;
+  if (typeof payload === 'string') {
+    return { type: 'text', text: payload, quickReply };
+  }
+  if (Array.isArray(payload)) {
+    if (payload.length === 0) return payload;
+    const copy = [...payload];
+    const last = copy[copy.length - 1];
+    copy[copy.length - 1] = typeof last === 'string'
+      ? { type: 'text', text: last, quickReply }
+      : { ...last, quickReply };
+    return copy;
+  }
+  return { ...payload, quickReply };
 }
 
 // Helper: Parse a month-year param (e.g. 6-69, 6-2569, 6-26, 6-2026, 6/69, 6/2026).
@@ -7819,6 +7889,39 @@ serve(async (req) => {
         return `${datePart}T${timePart || '00:00'}:00+07:00`;
       }
 
+      // Resolve exact close date (YYYY-MM-DD) for Monthly Range Picker (supports cross-month wrap like 'last' -> '1')
+      const resolveMonthlyCloseDateStr = (openDateStr: string, closeDayRaw: string | number | null | undefined, fallbackOffset: number): string => {
+        if (closeDayRaw === null || closeDayRaw === undefined || closeDayRaw === '') {
+          return bkkDateStrWithOffset(fallbackOffset || 0);
+        }
+        const [yStr, mStr, dStr] = openDateStr.split('-');
+        const year = parseInt(yStr, 10);
+        const month = parseInt(mStr, 10); // 1..12
+        const openDay = parseInt(dStr, 10);
+        const daysInCurrentMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+        if (String(closeDayRaw) === 'last') {
+          return `${year}-${String(month).padStart(2, '0')}-${String(daysInCurrentMonth).padStart(2, '0')}`;
+        }
+
+        const targetDay = parseInt(String(closeDayRaw), 10);
+        if (!Number.isFinite(targetDay) || targetDay < 1 || targetDay > 31) {
+          return bkkDateStrWithOffset(fallbackOffset || 0);
+        }
+
+        if (targetDay >= openDay) {
+          const clampedDay = Math.min(targetDay, daysInCurrentMonth);
+          return `${year}-${String(month).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+        } else {
+          // Cross-month wrap (e.g. open on 'last' / 29 / 30 / 31 -> close on 1 of next month)
+          const nextMonth = month === 12 ? 1 : month + 1;
+          const nextYear = month === 12 ? year + 1 : year;
+          const daysInNextMonth = new Date(Date.UTC(nextYear, nextMonth, 0)).getUTCDate();
+          const clampedDay = Math.min(targetDay, daysInNextMonth);
+          return `${nextYear}-${String(nextMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+        }
+      };
+
       const LOTTERY_TYPE_NAMES: Record<string, string> = {
         lao: 'หวยพัฒนาลาว',
         thai: 'หวยรัฐบาลไทย',
@@ -7834,7 +7937,7 @@ serve(async (req) => {
       console.log(`[auto_create] Started. jobs=${(jobs||[]).length}, templates=${(templates||[]).length}, now=${currentHourMin}, date=${roundDateStr}, dow=${currentDayOfWeek}, dom=${currentDayOfMonth}`);
       for (const job of (jobs || [])) {
         try {
-          console.log(`[auto_create] Job ${job.id}: name=${job.name}, type=${job.lottery_type}, freq=${job.creation_frequency}, open=${job.open_time}, close=${job.close_time}, active=${job.is_active}`);
+          console.log(`[auto_create] Job ${job.id}: name=${job.name}, type=${job.lottery_type}, freq=${job.creation_frequency}, open=${job.open_time}, close=${job.close_time}, close_day=${job.close_day}, slots=${Array.isArray(job.round_slots) ? job.round_slots.length : 0}, active=${job.is_active}`);
           let shouldCreate = false;
           const scheduleDays = Array.isArray(job.schedule_days) ? job.schedule_days : [];
 
@@ -7843,7 +7946,7 @@ serve(async (req) => {
               shouldCreate = true;
             }
           } else if (job.schedule_mode === 'monthly') {
-            if (scheduleDays.includes(currentDayOfMonth) || (scheduleDays.includes('last') && isLastDayOfMonth)) {
+            if (scheduleDays.includes(currentDayOfMonth) || scheduleDays.includes(String(currentDayOfMonth)) || (scheduleDays.includes('last') && isLastDayOfMonth)) {
               shouldCreate = true;
             }
           }
@@ -7853,39 +7956,26 @@ serve(async (req) => {
             continue;
           }
 
-          // Check if open_time has arrived
-          if (currentHourMin < job.open_time) {
-            console.log(`[auto_create] Job ${job.id}: SKIP - before open_time (${currentHourMin} < ${job.open_time})`);
-            continue;
-          }
+          // Build slots list (multi-slot sequential per day OR single slot fallback)
+          const rawSlots = Array.isArray(job.round_slots) && job.round_slots.length > 1
+            ? [...job.round_slots].sort((a: any, b: any) => String(a.open_time || '').localeCompare(String(b.open_time || '')))
+            : null;
+          const isMultiSlot = !!rawSlots;
+          const slotsToProcess = rawSlots
+            ? rawSlots.map((s: any, idx: number) => ({
+                slot: Number(s.slot) || (idx + 1),
+                name: (s.name || '').trim(),
+                open_time: String(s.open_time || job.open_time || '06:00').slice(0, 5),
+                close_time: String(s.close_time || job.close_time || '20:15').slice(0, 5)
+              }))
+            : [{
+                slot: null as number | null,
+                name: '',
+                open_time: String(job.open_time || '06:00').slice(0, 5),
+                close_time: String(job.close_time || '20:15').slice(0, 5)
+              }];
 
-          // For unlimited mode, don't create if current time has passed close_time
-          if ((job.creation_frequency || 'once_per_day') === 'unlimited' && currentHourMin >= job.close_time) {
-            console.log(`[auto_create] Job ${job.id}: SKIP - past close_time (${currentHourMin} >= ${job.close_time})`);
-            results.push({ job_id: job.id, status: 'skipped', reason: 'past_close_time' });
-            continue;
-          }
-
-          // Respect the per-job creation frequency setting (default: once per day)
-          if ((job.creation_frequency || 'once_per_day') !== 'unlimited') {
-            let alreadyCreatedToday = false;
-            if (job.last_created_at) {
-              const lastRunBkkDate = new Date(new Date(job.last_created_at).toLocaleString("en-US", { timeZone: "Asia/Bangkok" }));
-              const lastRunDatePart = lastRunBkkDate.getFullYear() + '-' +
-                                      String(lastRunBkkDate.getMonth() + 1).padStart(2, '0') + '-' +
-                                      String(lastRunBkkDate.getDate()).padStart(2, '0');
-              if (lastRunDatePart === roundDateStr) {
-                alreadyCreatedToday = true;
-              }
-            }
-
-            if (alreadyCreatedToday) {
-              results.push({ job_id: job.id, status: 'skipped', reason: 'already_created_today' });
-              continue;
-            }
-          }
-
-          // Fetch default template settings if exists to copy configuration
+          // Fetch default template settings once per job
           const { data: tmpl } = await supabase
             .from('dealer_lottery_templates')
             .select('*')
@@ -7893,155 +7983,217 @@ serve(async (req) => {
             .eq('lottery_type', job.lottery_type)
             .maybeSingle();
 
-          const closeDateStr = bkkDateStrWithOffset(job.close_day_offset || 0);
+          for (const slotItem of slotsToProcess) {
+            const slotOpenTime = slotItem.open_time;
+            const slotCloseTime = slotItem.close_time;
+            const sessionNum = isMultiSlot ? slotItem.slot : null;
 
-          const openTimestamp = formatLocalDateTimeStr(roundDateStr, job.open_time);
-          const closeTimestamp = formatLocalDateTimeStr(closeDateStr, job.close_time);
-          const lotteryName = job.name || LOTTERY_TYPE_NAMES[job.lottery_type] || 'หวยอัตโนมัติ';
-
-          // Check for overlapping active rounds
-          const { data: existingRounds } = await supabase
-            .from('lottery_rounds')
-            .select('id, open_time, close_time, status, created_by_job_id')
-            .eq('dealer_id', job.dealer_id)
-            .eq('lottery_type', job.lottery_type)
-            .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
-            .not('status', 'in', '("closed","announced","cancelled")');
-
-          console.log(`[auto_create] Job ${job.id}: existingRounds=${JSON.stringify(existingRounds)}, newOpen=${openTimestamp}, newClose=${closeTimestamp}`);
-
-          const hasOverlap = (existingRounds || []).some((r: any) => {
-            const extOpen = new Date(r.open_time);
-            const extClose = new Date(r.close_time);
-            const newOpen = new Date(openTimestamp);
-            const newClose = new Date(closeTimestamp);
-
-            const overlap = (r.status !== 'closed' && r.status !== 'announced' && r.status !== 'cancelled' && now < extClose) &&
-                   (newOpen < extClose && newClose > extOpen);
-            if (overlap) console.log(`[auto_create] Job ${job.id}: OVERLAP with round ${r.id} (status=${r.status}, open=${r.open_time}, close=${r.close_time})`);
-            return overlap;
-          });
-
-          if (hasOverlap) {
-            console.log(`[auto_create] Job ${job.id}: SKIP - overlapping_active_round`);
-            results.push({ job_id: job.id, status: 'skipped', reason: 'overlapping_active_round' });
-            continue;
-          }
-
-          console.log(`[auto_create] Job ${job.id}: PROCEEDING to create round`);
-
-          // Insert new round
-          const { data: round, error: insertError } = await supabase
-            .from('lottery_rounds')
-            .insert({
-              dealer_id: job.dealer_id,
-              lottery_type: job.lottery_type,
-              lottery_name: lotteryName,
-              round_date: roundDateStr,
-              open_time: openTimestamp,
-              close_time: closeTimestamp,
-              delete_before_minutes: tmpl?.delete_before_minutes || 30,
-              delete_after_submit_minutes: tmpl?.delete_after_submit_minutes || 120,
-              currency_symbol: tmpl?.currency_symbol || '฿',
-              currency_name: tmpl?.currency_name || 'บาท',
-              set_prices: tmpl?.set_prices || {},
-              notify_close_to_groups: job.layoff_notify_group_enabled || false,
-              created_by_job_id: job.id,
-              is_active: true,
-              inactive_message: DEFAULT_INACTIVE_ROUND_MESSAGE
-            })
-            .select('id')
-            .single()
-
-          if (insertError || !round) {
-            console.error(`Error inserting round for job ${job.id}:`, insertError);
-            results.push({ job_id: job.id, status: 'failed', error: insertError?.message });
-            continue;
-          }
-
-          // Insert type limits from defaults if any exist
-          if (tmpl && tmpl.type_limits && typeof tmpl.type_limits === 'object') {
-            const typeLimitsData = Object.entries(tmpl.type_limits).map(([betType, maxAmount]) => {
-              const specificTime = tmpl.type_close_times?.[betType];
-              let specificCloseTimestamp = null;
-              if (specificTime) {
-                specificCloseTimestamp = formatLocalDateTimeStr(closeDateStr, specificTime);
-              }
-              return {
-                round_id: round.id,
-                bet_type: betType,
-                max_per_number: typeof maxAmount === 'number' ? maxAmount : 0,
-                payout_rate: 0,
-                close_time: specificCloseTimestamp,
-                close_time_behavior: tmpl.type_close_time_behaviors?.[betType] || 'close_immediately'
-              };
-            });
-
-            if (typeLimitsData.length > 0) {
-              const { error: limitsError } = await supabase
-                .from('type_limits')
-                .insert(typeLimitsData);
-              if (limitsError) {
-                console.error(`Error inserting type limits for round ${round.id}:`, limitsError);
-              }
+            // Check if slot open_time has arrived
+            if (currentHourMin < slotOpenTime) {
+              continue;
             }
-          }
 
-          // Fetch LINE groups configured to receive round created notification
-          let groupsQuery = supabase
-            .from('line_groups')
-            .select('line_group_id, group_name')
-            .eq('dealer_id', job.dealer_id)
-            .eq('is_active', true);
+            // For multi-slot or unlimited mode, don't create if current time has passed slot close_time
+            if ((isMultiSlot || (job.creation_frequency || 'once_per_day') === 'unlimited') && currentHourMin >= slotCloseTime) {
+              continue;
+            }
 
-          if (job.open_notify_group_id) {
-            const targetGid = await resolveTargetLineGroupId(job.open_notify_group_id);
-            if (targetGid) {
-              groupsQuery = groupsQuery.eq('line_group_id', targetGid);
+            // Resolve close date (Domain Rule #1: round_date MUST be the close date!)
+            let closeDateStr: string;
+            if (isMultiSlot) {
+              closeDateStr = roundDateStr;
+            } else if (job.schedule_mode === 'monthly' && job.close_day !== null && job.close_day !== undefined && job.close_day !== '') {
+              closeDateStr = resolveMonthlyCloseDateStr(roundDateStr, job.close_day, job.close_day_offset || 0);
             } else {
-              groupsQuery = groupsQuery.eq('id', job.open_notify_group_id);
+              const effectiveOffset = Number(job.close_day_offset || 0) || (slotCloseTime < slotOpenTime ? 1 : 0);
+              closeDateStr = bkkDateStrWithOffset(effectiveOffset);
             }
-          } else {
-            // When sending to "all groups", notify all active groups of this lottery type
-            groupsQuery = groupsQuery.eq('lottery_type', job.lottery_type);
-          }
 
-          const { data: groups } = await groupsQuery;
+            // Deduplication check
+            if (isMultiSlot) {
+              const { data: existingSlotRound } = await supabase
+                .from('lottery_rounds')
+                .select('id')
+                .eq('created_by_job_id', job.id)
+                .eq('round_date', closeDateStr)
+                .eq('session_number', sessionNum)
+                .is('dealer_deleted_at', null)
+                .limit(1)
+                .maybeSingle();
 
-          if (groups && groups.length > 0 && job.open_notify_enabled !== false) {
-            // Build the open-round notification from the customizable template (or default)
-            const deleteBeforeMin = tmpl?.delete_before_minutes || 30;
-            const closeTimeMinus30 = subtractMinutesToHHMM(closeDateStr, job.close_time, deleteBeforeMin);
-            const roundDisplayDate = getRoundDisplayDate({ round_date: roundDateStr, close_time: closeTimestamp }, false);
-            const closeDisplayDate = getRoundDisplayDate({ round_date: closeDateStr, close_time: closeTimestamp }, false);
-            const notifyTemplate = job.open_notify_message || getDefaultOpenNotifyTemplate(job.lottery_type);
-            const announceText = renderOpenNotifyMessage(notifyTemplate, {
-              'ประเภทหวย': lotteryName,
-              'งวดวันที่': roundDisplayDate,
-              'วันที่ปิดงวด': closeDisplayDate,
-              'เวลาปิดงวด': job.close_time,
-              'เวลาปิดงวด-30 นาที': closeTimeMinus30
+              if (existingSlotRound) {
+                continue;
+              }
+            } else if ((job.creation_frequency || 'once_per_day') !== 'unlimited') {
+              let alreadyCreatedToday = false;
+              if (job.last_created_at) {
+                const lastRunBkkDate = new Date(new Date(job.last_created_at).toLocaleString("en-US", { timeZone: "Asia/Bangkok" }));
+                const lastRunDatePart = lastRunBkkDate.getFullYear() + '-' +
+                                        String(lastRunBkkDate.getMonth() + 1).padStart(2, '0') + '-' +
+                                        String(lastRunBkkDate.getDate()).padStart(2, '0');
+                if (lastRunDatePart === roundDateStr) {
+                  alreadyCreatedToday = true;
+                }
+              }
+
+              if (alreadyCreatedToday) {
+                results.push({ job_id: job.id, status: 'skipped', reason: 'already_created_today' });
+                continue;
+              }
+            }
+
+            const openTimestamp = formatLocalDateTimeStr(roundDateStr, slotOpenTime);
+            const closeTimestamp = formatLocalDateTimeStr(closeDateStr, slotCloseTime);
+            const baseLotteryName = job.name || LOTTERY_TYPE_NAMES[job.lottery_type] || 'หวยอัตโนมัติ';
+            const lotteryName = isMultiSlot
+              ? `${baseLotteryName} (${slotItem.name || `รอบ ${sessionNum}`})`
+              : baseLotteryName;
+
+            // Check for overlapping active rounds
+            const { data: existingRounds } = await supabase
+              .from('lottery_rounds')
+              .select('id, open_time, close_time, status, created_by_job_id')
+              .eq('dealer_id', job.dealer_id)
+              .eq('lottery_type', job.lottery_type)
+              .is('dealer_deleted_at', null)
+              .is('audit_locked_at', null)
+              .not('status', 'in', '("closed","announced","cancelled")');
+
+            console.log(`[auto_create] Job ${job.id} slot=${sessionNum ?? 'single'}: existingRounds=${JSON.stringify(existingRounds)}, newOpen=${openTimestamp}, newClose=${closeTimestamp}`);
+
+            const hasOverlap = (existingRounds || []).some((r: any) => {
+              const extOpen = new Date(r.open_time);
+              const extClose = new Date(r.close_time);
+              const newOpen = new Date(openTimestamp);
+              const newClose = new Date(closeTimestamp);
+
+              const overlap = (r.status !== 'closed' && r.status !== 'announced' && r.status !== 'cancelled' && now < extClose) &&
+                     (newOpen < extClose && newClose > extOpen);
+              if (overlap) console.log(`[auto_create] Job ${job.id}: OVERLAP with round ${r.id} (status=${r.status}, open=${r.open_time}, close=${r.close_time})`);
+              return overlap;
             });
 
-            for (const g of groups) {
-              if (g.line_group_id) {
-                try {
-                  await sendLinePush(g.line_group_id, announceText);
-                } catch (pushErr) {
-                  console.error(`Error sending LINE push notification for round creation to group ${g.line_group_id}:`, pushErr);
+            if (hasOverlap) {
+              console.log(`[auto_create] Job ${job.id} slot=${sessionNum ?? 'single'}: SKIP - overlapping_active_round`);
+              results.push({ job_id: job.id, session: sessionNum, status: 'skipped', reason: 'overlapping_active_round' });
+              continue;
+            }
+
+            console.log(`[auto_create] Job ${job.id} slot=${sessionNum ?? 'single'}: PROCEEDING to create round`);
+
+            // Insert new round (round_date = closeDateStr per Domain Rule #1)
+            const { data: round, error: insertError } = await supabase
+              .from('lottery_rounds')
+              .insert({
+                dealer_id: job.dealer_id,
+                lottery_type: job.lottery_type,
+                lottery_name: lotteryName,
+                round_date: closeDateStr,
+                open_time: openTimestamp,
+                close_time: closeTimestamp,
+                session_number: sessionNum,
+                delete_before_minutes: tmpl?.delete_before_minutes || 30,
+                delete_after_submit_minutes: tmpl?.delete_after_submit_minutes || 120,
+                currency_symbol: tmpl?.currency_symbol || '฿',
+                currency_name: tmpl?.currency_name || 'บาท',
+                set_prices: tmpl?.set_prices || {},
+                notify_close_to_groups: job.layoff_notify_group_enabled || false,
+                created_by_job_id: job.id,
+                is_active: true,
+                inactive_message: DEFAULT_INACTIVE_ROUND_MESSAGE
+              })
+              .select('id')
+              .single()
+
+            if (insertError || !round) {
+              console.error(`Error inserting round for job ${job.id}:`, insertError);
+              results.push({ job_id: job.id, session: sessionNum, status: 'failed', error: insertError?.message });
+              continue;
+            }
+
+            // Insert type limits from defaults if any exist
+            if (tmpl && tmpl.type_limits && typeof tmpl.type_limits === 'object') {
+              const typeLimitsData = Object.entries(tmpl.type_limits).map(([betType, maxAmount]) => {
+                const specificTime = tmpl.type_close_times?.[betType];
+                let specificCloseTimestamp = null;
+                if (specificTime && !isMultiSlot) {
+                  specificCloseTimestamp = formatLocalDateTimeStr(closeDateStr, specificTime);
+                }
+                return {
+                  round_id: round.id,
+                  bet_type: betType,
+                  max_per_number: typeof maxAmount === 'number' ? maxAmount : 0,
+                  payout_rate: 0,
+                  close_time: specificCloseTimestamp,
+                  close_time_behavior: tmpl.type_close_time_behaviors?.[betType] || 'close_immediately'
+                };
+              });
+
+              if (typeLimitsData.length > 0) {
+                const { error: limitsError } = await supabase
+                  .from('type_limits')
+                  .insert(typeLimitsData);
+                if (limitsError) {
+                  console.error(`Error inserting type limits for round ${round.id}:`, limitsError);
                 }
               }
             }
+
+            // Fetch LINE groups configured to receive round created notification
+            let groupsQuery = supabase
+              .from('line_groups')
+              .select('line_group_id, group_name')
+              .eq('dealer_id', job.dealer_id)
+              .eq('is_active', true);
+
+            if (job.open_notify_group_id) {
+              const targetGid = await resolveTargetLineGroupId(job.open_notify_group_id);
+              if (targetGid) {
+                groupsQuery = groupsQuery.eq('line_group_id', targetGid);
+              } else {
+                groupsQuery = groupsQuery.eq('id', job.open_notify_group_id);
+              }
+            } else {
+              // When sending to "all groups", notify all active groups of this lottery type
+              groupsQuery = groupsQuery.eq('lottery_type', job.lottery_type);
+            }
+
+            const { data: groups } = await groupsQuery;
+
+            if (groups && groups.length > 0 && job.open_notify_enabled !== false) {
+              // Build the open-round notification from the customizable template (or default)
+              const deleteBeforeMin = tmpl?.delete_before_minutes || 30;
+              const closeTimeMinus30 = subtractMinutesToHHMM(closeDateStr, slotCloseTime, deleteBeforeMin);
+              const roundDisplayDate = getRoundDisplayDate({ round_date: closeDateStr, close_time: closeTimestamp }, false);
+              const closeDisplayDate = getRoundDisplayDate({ round_date: closeDateStr, close_time: closeTimestamp }, false);
+              const notifyTemplate = job.open_notify_message || getDefaultOpenNotifyTemplate(job.lottery_type);
+              const announceText = renderOpenNotifyMessage(notifyTemplate, {
+                'ประเภทหวย': lotteryName,
+                'งวดวันที่': roundDisplayDate,
+                'วันที่ปิดงวด': closeDisplayDate,
+                'เวลาปิดงวด': slotCloseTime,
+                'เวลาปิดงวด-30 นาที': closeTimeMinus30
+              });
+
+              for (const g of groups) {
+                if (g.line_group_id) {
+                  try {
+                    await sendLinePush(g.line_group_id, announceText);
+                  } catch (pushErr) {
+                    console.error(`Error sending LINE push notification for round creation to group ${g.line_group_id}:`, pushErr);
+                  }
+                }
+              }
+            }
+
+            // Update job last_created_at
+            await supabase
+              .from('dealer_automation_jobs')
+              .update({ last_created_at: new Date().toISOString() })
+              .eq('id', job.id);
+
+            results.push({ job_id: job.id, session: sessionNum, status: 'success', round_id: round.id });
           }
-
-          // Update job last_created_at
-          await supabase
-            .from('dealer_automation_jobs')
-            .update({ last_created_at: new Date().toISOString() })
-            .eq('id', job.id);
-
-          results.push({ job_id: job.id, status: 'success', round_id: round.id });
         } catch (itemErr: any) {
           console.error(`Error processing job ${job.id}:`, itemErr);
           results.push({ job_id: job.id, status: 'error', error: itemErr.message });
@@ -11513,13 +11665,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 continue;
               }
 
-              const param = text.substring('/แจ้งผล'.length).trim();
+              const rawAnnounceParam = text.substring('/แจ้งผล'.length).trim();
+              const { cleaned: param, sessionNumber: requestedAnnounceSession } = extractSessionNumber(rawAnnounceParam);
               let activeRound: any = null;
 
-              if (param !== "") {
-                const dateStr = parseRoundDateParam(param);
+              if (param !== "" || requestedAnnounceSession) {
+                const dateStr = param !== "" ? parseRoundDateParam(param) : getRoundBkkDateStr({ close_time: new Date().toISOString() });
                 if (!dateStr) {
-                  await sendLineReply(replyToken, `❌ รูปแบบระบุงวดหวยไม่ถูกต้อง\nกรุณาระบุในรูปแบบ /แจ้งผล [วัน]-[เดือน]-[ปี]\nตัวอย่างเช่น:\n- /แจ้งผล 10-05-2026\n- /แจ้งผล 10-05-26\n- /แจ้งผล 10-05-69\n- /แจ้งผล 10-05-2569`);
+                  await sendLineReply(replyToken, `❌ รูปแบบระบุงวดหวยไม่ถูกต้อง\nกรุณาระบุในรูปแบบ /แจ้งผล [วัน]-[เดือน]-[ปี] [#รอบ]\nตัวอย่างเช่น:\n- /แจ้งผล 10-05-2026\n- /แจ้งผล 10-05-69 #1\n- /แจ้งผล #1`);
                   continue;
                 }
 
@@ -11529,9 +11682,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', groupLink.lottery_type)
                   .order('created_at', { ascending: false })
-                  .limit(20);
+                  .limit(30);
 
-                const targetRound = findRoundByDate(recentRounds || [], dateStr);
+                const targetRound = findRoundByDate(recentRounds || [], dateStr, requestedAnnounceSession);
 
                 if (!targetRound || !targetRound.is_result_announced || (targetRound.status !== 'announced' && targetRound.status !== 'closed')) {
                   await sendLineReply(replyToken, `❌ ไม่มีงวดหวยที่ท่านต้องการให้แจ้งผล`);
@@ -12674,6 +12827,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const requestedRoundDate = parsed?.dateStr || null;
               const rawDateParam = parsed?.rawDate || '';
               const memberLookupParam = parsed?.memberParam || '';
+              const requestedSessionNum = parsed?.sessionNumber || null;
 
               if (memberLookupParam !== '') {
                 if (showOwnOnly || !permissions.can_view_total) {
@@ -12688,38 +12842,48 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const summaryLotteryType = groupLink ? (groupLink.lottery_type || 'thai') : (privateSession?.lottery_type || 'lao');
 
               let activeRound: any;
-              if (requestedRoundDate) {
+              let sameDaySummaryRounds: any[] = [];
+              if (requestedRoundDate || requestedSessionNum) {
                 const { data: recentRounds } = await supabase
                   .from('lottery_rounds')
                   .select('*')
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', summaryLotteryType)
+                  .is('dealer_deleted_at', null)
                   .order('created_at', { ascending: false })
                   .limit(100);
 
-                const dateRound = findRoundByDate(recentRounds || [], requestedRoundDate);
+                const targetDate = requestedRoundDate || getRoundBkkDateStr((recentRounds || [])[0]) || getRoundBkkDateStr({ close_time: new Date().toISOString() })!;
+                sameDaySummaryRounds = findRoundsByDate(recentRounds || [], targetDate);
+                const dateRound = findRoundByDate(recentRounds || [], targetDate, requestedSessionNum);
 
                 if (!dateRound) {
-                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${summaryLotteryType.toUpperCase()} ของวันที่ ${rawDateParam || requestedRoundDate}\n(งวดอาจถูกลบไปแล้ว หรือยังไม่ได้สร้างงวดของวันนั้น)`);
+                  const sessionHint = requestedSessionNum ? ` รอบที่ ${requestedSessionNum}` : '';
+                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${summaryLotteryType.toUpperCase()} ของวันที่ ${rawDateParam || targetDate}${sessionHint}\n(งวดอาจถูกลบไปแล้ว หรือยังไม่ได้สร้างงวดของวันนั้น)`);
                   continue;
                 }
                 activeRound = dateRound;
               } else {
-                const { data: latestRound } = await supabase
+                const { data: recentRounds } = await supabase
                   .from('lottery_rounds')
                   .select('*')
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', summaryLotteryType)
                   .in('status', ['open', 'closed', 'announced'])
+                  .is('dealer_deleted_at', null)
                   .order('created_at', { ascending: false })
-                  .limit(1)
-                  .maybeSingle();
+                  .limit(20);
 
+                const latestRound = (recentRounds || [])[0];
                 if (!latestRound) {
                   await sendLineReply(replyToken, `❌ ไม่มีงวดที่กำลังเปิดรับแทงหรือกำลังตรวจผลสำหรับหวยประเภท ${summaryLotteryType.toUpperCase()}`);
                   continue;
                 }
                 activeRound = latestRound;
+                const latestDate = getRoundBkkDateStr(latestRound);
+                if (latestDate) {
+                  sameDaySummaryRounds = findRoundsByDate(recentRounds || [], latestDate);
+                }
               }
 
               // Check if the param is a valid winning number format (only when NOT a past round date)
@@ -12925,7 +13089,13 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 }
               );
 
-              await sendLineReply(replyToken, flexMessage, groupId || userId);
+              const summaryQuickBase = [
+                isSummaryTh ? '/สรุป' : '/summary',
+                memberLookupParam || '',
+                rawDateParam || ''
+              ].filter(Boolean).join(' ');
+              const summaryQuickReply = buildSessionQuickReply(summaryQuickBase, sameDaySummaryRounds, activeRound.id);
+              await sendLineReply(replyToken, attachQuickReply(flexMessage, summaryQuickReply), groupId || userId);
               continue;
             }
 
@@ -12938,6 +13108,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const requestedRoundDate = parsed?.dateStr || null;
               const rawDateParam = parsed?.rawDate || '';
               const searchArg = parsed?.memberParam || '';
+              const requestedTotalSession = parsed?.sessionNumber || null;
 
               if (searchArg !== '') {
                 if (showOwnOnly || !permissions.can_view_total) {
@@ -12954,20 +13125,22 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const targetLotteryType = groupLink ? (groupLink.lottery_type || 'thai') : (privateSession?.lottery_type || 'lao');
 
               let activeRound: any = null;
-              if (requestedRoundDate) {
+              if (requestedRoundDate || requestedTotalSession) {
                 const { data: recentRounds } = await supabase
                   .from('lottery_rounds')
-                  .select('id, round_date, close_time, status, is_result_announced, winning_numbers, lottery_type, lottery_name, dealer_id, set_prices')
+                  .select('id, round_date, open_time, close_time, session_number, status, is_result_announced, winning_numbers, lottery_type, lottery_name, dealer_id, set_prices')
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', targetLotteryType)
                   .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                  .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(100);
 
-                const dateRound = findRoundByDate(recentRounds || [], requestedRoundDate);
+                const targetDate = requestedRoundDate || getRoundBkkDateStr((recentRounds || [])[0]) || getRoundBkkDateStr({ close_time: new Date().toISOString() })!;
+                const dateRound = findRoundByDate(recentRounds || [], targetDate, requestedTotalSession);
                 if (!dateRound) {
-                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${targetLotteryType.toUpperCase()} ของวันที่ ${rawDateParam || requestedRoundDate}\n(งวดอาจถูกลบไปแล้ว หรือยังไม่ได้สร้างงวดของวันนั้น)`);
+                  const sessionHint = requestedTotalSession ? ` รอบที่ ${requestedTotalSession}` : '';
+                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${targetLotteryType.toUpperCase()} ของวันที่ ${rawDateParam || targetDate}${sessionHint}\n(งวดอาจถูกลบไปแล้ว หรือยังไม่ได้สร้างงวดของวันนั้น)`);
                   continue;
                 }
                 activeRound = dateRound;
@@ -13935,24 +14108,27 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const parsed = parseMemberAndRoundDateParam(rawSearchArg);
               const requestedRoundDate = parsed?.dateStr || null;
               const rawDateParam = parsed?.rawDate || '';
+              const requestedSession = parsed?.sessionNumber || null;
 
               const targetLotteryType = groupLink ? (groupLink.lottery_type || 'thai') : (privateSession?.lottery_type || 'lao');
 
               let activeRound: any = null;
-              if (requestedRoundDate) {
+              if (requestedRoundDate || requestedSession) {
                 const { data: recentRounds } = await supabase
                   .from('lottery_rounds')
-                  .select('id, round_date, close_time, status, is_result_announced, winning_numbers, lottery_type, lottery_name, dealer_id, set_prices')
+                  .select('id, round_date, open_time, close_time, session_number, status, is_result_announced, winning_numbers, lottery_type, lottery_name, dealer_id, set_prices')
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', targetLotteryType)
                   .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                  .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(100);
 
-                const dateRound = findRoundByDate(recentRounds || [], requestedRoundDate);
+                const targetDate = requestedRoundDate || getRoundBkkDateStr((recentRounds || [])[0]) || getRoundBkkDateStr({ close_time: new Date().toISOString() })!;
+                const dateRound = findRoundByDate(recentRounds || [], targetDate, requestedSession);
                 if (!dateRound) {
-                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${targetLotteryType.toUpperCase()} ของวันที่ ${rawDateParam || requestedRoundDate}\n(งวดอาจถูกลบไปแล้ว หรือยังไม่ได้สร้างงวดของวันนั้น)`);
+                  const sessionHint = requestedSession ? ` รอบที่ ${requestedSession}` : '';
+                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${targetLotteryType.toUpperCase()} ของวันที่ ${rawDateParam || targetDate}${sessionHint}\n(งวดอาจถูกลบไปแล้ว หรือยังไม่ได้สร้างงวดของวันนั้น)`);
                   continue;
                 }
                 activeRound = dateRound;
@@ -14585,24 +14761,27 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const parsed = parseMemberAndRoundDateParam(rawSearchArg);
               const requestedRoundDate = parsed?.dateStr || null;
               const rawDateParam = parsed?.rawDate || '';
+              const requestedSession = parsed?.sessionNumber || null;
 
               const targetLotteryType = groupLink ? (groupLink.lottery_type || 'thai') : (privateSession?.lottery_type || 'lao');
 
               let activeRound: any = null;
-              if (requestedRoundDate) {
+              if (requestedRoundDate || requestedSession) {
                 const { data: recentRounds } = await supabase
                   .from('lottery_rounds')
-                  .select('id, round_date, close_time, status, is_result_announced, winning_numbers, lottery_type, lottery_name, dealer_id, set_prices')
+                  .select('id, round_date, open_time, close_time, session_number, status, is_result_announced, winning_numbers, lottery_type, lottery_name, dealer_id, set_prices')
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', targetLotteryType)
                   .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                  .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(100);
 
-                const dateRound = findRoundByDate(recentRounds || [], requestedRoundDate);
+                const targetDate = requestedRoundDate || getRoundBkkDateStr((recentRounds || [])[0]) || getRoundBkkDateStr({ close_time: new Date().toISOString() })!;
+                const dateRound = findRoundByDate(recentRounds || [], targetDate, requestedSession);
                 if (!dateRound) {
-                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${targetLotteryType.toUpperCase()} ของวันที่ ${rawDateParam || requestedRoundDate}\n(งวดอาจถูกลบไปแล้ว หรือยังไม่ได้สร้างงวดของวันนั้น)`);
+                  const sessionHint = requestedSession ? ` รอบที่ ${requestedSession}` : '';
+                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${targetLotteryType.toUpperCase()} ของวันที่ ${rawDateParam || targetDate}${sessionHint}\n(งวดอาจถูกลบไปแล้ว หรือยังไม่ได้สร้างงวดของวันนั้น)`);
                   continue;
                 }
                 activeRound = dateRound;
@@ -20106,6 +20285,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             const requestedWinRoundDate = parsedWinParam?.dateStr || null;
             const rawWinDateParam = parsedWinParam?.rawDate || '';
             const targetMemberId = parsedWinParam?.memberParam || null;
+            const requestedWinSession = parsedWinParam?.sessionNumber || null;
             const isWinningMemberQuery = isWinningAny && !!targetMemberId;
             const isWinningQuery = isWinningAny && !targetMemberId;
 
@@ -20289,9 +20469,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 }
               }
 
-              // 4. Find the target announced round (by requested date if provided, else latest announced)
+              // 4. Find the target announced round (by requested date/session if provided, else latest announced)
               let activeRound: any = null;
-              if (requestedWinRoundDate) {
+              let sameDayWinRounds: any[] = [];
+              if (requestedWinRoundDate || requestedWinSession) {
                 const { data: recentAnnouncedRounds } = await supabase
                   .from('lottery_rounds')
                   .select('*')
@@ -20299,13 +20480,16 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('lottery_type', listLotteryType)
                   .eq('is_result_announced', true)
                   .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                  .is('audit_locked_at', null)
                   .order('close_time', { ascending: false })
                   .limit(100);
 
-                activeRound = findRoundByDate(recentAnnouncedRounds || [], requestedWinRoundDate);
+                const targetWinDate = requestedWinRoundDate || getRoundBkkDateStr((recentAnnouncedRounds || [])[0]) || getRoundBkkDateStr({ close_time: new Date().toISOString() })!;
+                sameDayWinRounds = findRoundsByDate(recentAnnouncedRounds || [], targetWinDate);
+                activeRound = findRoundByDate(recentAnnouncedRounds || [], targetWinDate, requestedWinSession);
                 if (!activeRound) {
-                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${listLotteryType.toUpperCase()} ที่ประกาศผลแล้วของวันที่ ${rawWinDateParam || requestedWinRoundDate}`);
+                  const sessionHint = requestedWinSession ? ` รอบที่ ${requestedWinSession}` : '';
+                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${listLotteryType.toUpperCase()} ที่ประกาศผลแล้วของวันที่ ${rawWinDateParam || targetWinDate}${sessionHint}`);
                   continue;
                 }
               } else {
@@ -20316,14 +20500,18 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('lottery_type', listLotteryType)
                   .eq('is_result_announced', true)
                   .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                  .is('audit_locked_at', null)
                   .order('close_time', { ascending: false })
-                  .limit(1);
+                  .limit(20);
 
                 activeRound = targetRounds?.[0];
                 if (!activeRound) {
                   await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่ประกาศผลรางวัลค่ะ`);
                   continue;
+                }
+                const latestWinDate = getRoundBkkDateStr(activeRound);
+                if (latestWinDate) {
+                  sameDayWinRounds = findRoundsByDate(targetRounds || [], latestWinDate);
                 }
               }
 
@@ -20545,7 +20733,13 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 out += `รวมถูกรางวัลทั้งหมด: ${billOrder.length} ใบโพย (${totalWinningItems} รายการ)\n`;
                 out += `🏆 ยอดรวมรางวัลรวม: ฿${grandTotalWin.toLocaleString('th-TH')}`;
 
-                await sendLineReply(replyToken, splitTextByLimit(out, 4000));
+                const winQuickBase = [
+                  '/โพยถูก',
+                  targetMemberId || '',
+                  rawWinDateParam || ''
+                ].filter(Boolean).join(' ');
+                const winQuickReply = buildSessionQuickReply(winQuickBase, sameDayWinRounds, activeRound.id);
+                await sendLineReply(replyToken, attachQuickReply(splitTextByLimit(out, 4000), winQuickReply));
                 continue;
               }
 
@@ -20608,7 +20802,13 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 out += `รวมถูกรางวัลทั้งหมด: ${billOrder.length} ใบโพย (${totalWinningItems} รายการ)\n`;
                 out += `🏆 ยอดรวมรางวัลรวม: ฿${grandTotalWin.toLocaleString('th-TH')}`;
 
-                await sendLineReply(replyToken, splitTextByLimit(out, 4000));
+                const winQuickBase = [
+                  '/โพยถูก',
+                  targetMemberId || '',
+                  rawWinDateParam || ''
+                ].filter(Boolean).join(' ');
+                const winQuickReply = buildSessionQuickReply(winQuickBase, sameDayWinRounds, activeRound.id);
+                await sendLineReply(replyToken, attachQuickReply(splitTextByLimit(out, 4000), winQuickReply));
                 continue;
               } else {
                 // Branch 3: Dealer/Manager viewing all members who won in this round
@@ -20706,7 +20906,13 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 out += `🏆 ยอดรวมจ่ายรางวัลทั้งหมด: ฿${grandTotalWin.toLocaleString('th-TH')}\n`;
                 out += `(รวมถูกรางวัล ${totalRoundWinningItems} รายการ จากสมาชิก ${userOrder.length} ท่าน)`;
 
-                await sendLineReply(replyToken, splitTextByLimit(out, 4000));
+                const winQuickBase = [
+                  '/โพยถูก',
+                  targetMemberId || '',
+                  rawWinDateParam || ''
+                ].filter(Boolean).join(' ');
+                const winQuickReply = buildSessionQuickReply(winQuickBase, sameDayWinRounds, activeRound.id);
+                await sendLineReply(replyToken, attachQuickReply(splitTextByLimit(out, 4000), winQuickReply));
                 continue;
               }
             }

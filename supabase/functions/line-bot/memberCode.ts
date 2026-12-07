@@ -75,19 +75,53 @@ export interface ParsedMemberAndDate {
   memberParam: string | null;
   dateStr: string | null;
   rawDate: string | null;
+  sessionNumber?: number | null;
 }
 
 /**
- * Parse compound command parameters like `/สรุป [id]/[งวดวันที่]` or `/ยอดรวม [id]/[งวดวันที่]`.
+ * Extract an optional multi-round session selector from a command parameter string.
+ * Supports: `#1`, `#2`, `รอบ1`, `รอบ 2` anywhere at the end (or standalone).
  * Examples:
- * - `10039/8-9-69`  -> { memberParam: '10039', dateStr: '2026-09-08', rawDate: '8-9-69' }
- * - `10039/8-9-26`  -> { memberParam: '10039', dateStr: '2026-09-08', rawDate: '8-9-26' }
- * - `10039/8/9/69`  -> { memberParam: '10039', dateStr: '2026-09-08', rawDate: '8/9/69' }
- * - `/10039/8-9-69` -> { memberParam: '10039', dateStr: '2026-09-08', rawDate: '8-9-69' }
- * - `สมชาย/8-9-69`  -> { memberParam: 'สมชาย', dateStr: '2026-09-08', rawDate: '8-9-69' }
- * - `8-9-69`        -> { memberParam: null, dateStr: '2026-09-08', rawDate: '8-9-69' }
- * - `10048`         -> { memberParam: '10048', dateStr: null, rawDate: null }
- * - `123456/25`     -> { memberParam: '123456/25', dateStr: null, rawDate: null } (Thai announcement)
+ * - `#1`              -> { cleaned: '', sessionNumber: 1 }
+ * - `รอบ 2`           -> { cleaned: '', sessionNumber: 2 }
+ * - `10039 #1`        -> { cleaned: '10039', sessionNumber: 1 }
+ * - `7-12-69 #2`      -> { cleaned: '7-12-69', sessionNumber: 2 }
+ * - `10039/7-12-69#3` -> { cleaned: '10039/7-12-69', sessionNumber: 3 }
+ */
+export function extractSessionNumber(raw: string | null | undefined): { cleaned: string; sessionNumber: number | null } {
+  if (!raw || typeof raw !== 'string') return { cleaned: '', sessionNumber: null };
+  const trimmed = raw.trim();
+  if (!trimmed) return { cleaned: '', sessionNumber: null };
+
+  // Standalone: "#1" or "รอบ1" or "รอบ 1"
+  const standalone = trimmed.match(/^(?:#|รอบ\s*)(\d{1,2})$/i);
+  if (standalone) {
+    const n = parseInt(standalone[1], 10);
+    return { cleaned: '', sessionNumber: n > 0 ? n : null };
+  }
+
+  // Trailing: "... #1", ".../#1", "... รอบ1", "... รอบ 1"
+  const trailing = trimmed.match(/^(.+?)(?:[\s/]+(?:#|รอบ\s*)|#)(\d{1,2})$/i);
+  if (trailing) {
+    const n = parseInt(trailing[2], 10);
+    if (n > 0) {
+      return { cleaned: trailing[1].trim(), sessionNumber: n };
+    }
+  }
+
+  return { cleaned: trimmed, sessionNumber: null };
+}
+
+/**
+ * Parse compound command parameters like `/สรุป [id]/[งวดวันที่] [#รอบ]` or `/ยอดรวม [id]/[งวดวันที่] [#รอบ]`.
+ * Examples:
+ * - `10039/8-9-69`     -> { memberParam: '10039', dateStr: '2026-09-08', rawDate: '8-9-69', sessionNumber: null }
+ * - `10039/8-9-69 #2`  -> { memberParam: '10039', dateStr: '2026-09-08', rawDate: '8-9-69', sessionNumber: 2 }
+ * - `#1`               -> { memberParam: null, dateStr: null, rawDate: null, sessionNumber: 1 }
+ * - `10039 #1`         -> { memberParam: '10039', dateStr: null, rawDate: null, sessionNumber: 1 }
+ * - `8-9-69 #2`        -> { memberParam: null, dateStr: '2026-09-08', rawDate: '8-9-69', sessionNumber: 2 }
+ * - `10048`            -> { memberParam: '10048', dateStr: null, rawDate: null, sessionNumber: null }
+ * - `123456/25`        -> { memberParam: '123456/25', dateStr: null, rawDate: null, sessionNumber: null }
  */
 export function parseMemberAndRoundDateParam(raw: string | null | undefined): ParsedMemberAndDate | null {
   if (!raw || typeof raw !== 'string') return null;
@@ -100,10 +134,18 @@ export function parseMemberAndRoundDateParam(raw: string | null | undefined): Pa
   }
   if (!trimmed) return null;
 
-  // 1. Check if the entire string is just a date (e.g. 8-9-69, 8/9/69, 8-9-26, 08-09-2569)
+  // Extract optional trailing/standalone session number (#1, รอบ1, etc.)
+  const { cleaned, sessionNumber } = extractSessionNumber(trimmed);
+  const sessionPart = sessionNumber !== null ? { sessionNumber } : {};
+  if (!cleaned && sessionNumber !== null) {
+    return { memberParam: null, dateStr: null, rawDate: null, sessionNumber };
+  }
+  trimmed = cleaned;
+
+  // 1. Check if the remaining string is just a date (e.g. 8-9-69, 8/9/69, 8-9-26, 08-09-2569)
   const soloDate = parseRoundDateParam(trimmed);
   if (soloDate) {
-    return { memberParam: null, dateStr: soloDate, rawDate: trimmed };
+    return { memberParam: null, dateStr: soloDate, rawDate: trimmed, ...sessionPart };
   }
 
   // 2. Check for member + date: e.g. 10039/8-9-69, 10039/8-9-26, 10039/8/9/69, 10039 8-9-69, สมชาย/8-9-69
@@ -114,12 +156,12 @@ export function parseMemberAndRoundDateParam(raw: string | null | undefined): Pa
     const rawDate = match[2].trim();
     const dateStr = parseRoundDateParam(rawDate);
     if (dateStr && memberParam) {
-      return { memberParam, dateStr, rawDate };
+      return { memberParam, dateStr, rawDate, ...sessionPart };
     }
   }
 
   // 3. Otherwise, it's just a member param (or winning number, etc.)
-  return { memberParam: trimmed, dateStr: null, rawDate: null };
+  return { memberParam: trimmed, dateStr: null, rawDate: null, ...sessionPart };
 }
 
 /**

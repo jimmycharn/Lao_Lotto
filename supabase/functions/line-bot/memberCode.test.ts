@@ -239,6 +239,39 @@ describe('parseMemberAndRoundDateParam', () => {
         expect(parseMemberAndRoundDateParam(null)).toBeNull()
         expect(parseMemberAndRoundDateParam(undefined)).toBeNull()
     })
+
+    it('parses standalone and combined multi-round session selectors (#1, รอบ 2)', () => {
+        expect(parseMemberAndRoundDateParam('#1')).toEqual({
+            memberParam: null,
+            dateStr: null,
+            rawDate: null,
+            sessionNumber: 1
+        })
+        expect(parseMemberAndRoundDateParam('รอบ 2')).toEqual({
+            memberParam: null,
+            dateStr: null,
+            rawDate: null,
+            sessionNumber: 2
+        })
+        expect(parseMemberAndRoundDateParam('10039 #1')).toEqual({
+            memberParam: '10039',
+            dateStr: null,
+            rawDate: null,
+            sessionNumber: 1
+        })
+        expect(parseMemberAndRoundDateParam('7-12-69 #2')).toEqual({
+            memberParam: null,
+            dateStr: '2026-12-07',
+            rawDate: '7-12-69',
+            sessionNumber: 2
+        })
+        expect(parseMemberAndRoundDateParam('10039/7-12-69 #3')).toEqual({
+            memberParam: '10039',
+            dateStr: '2026-12-07',
+            rawDate: '7-12-69',
+            sessionNumber: 3
+        })
+    })
 })
 
 describe('formatMemberNameWithCode', () => {

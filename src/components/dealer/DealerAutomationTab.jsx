@@ -52,6 +52,52 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
 
     // Active tab in settings: 'jobs' (automation list) or 'defaults' (type limits/prices)
 
+    // Monthly calendar day order (1..31 + 'last') for range picker
+    const MONTHLY_DAY_ORDER = [...Array.from({ length: 31 }, (_, i) => i + 1), 'last']
+
+    const STOCK_4_SLOTS_PRESET = [
+        { slot: 1, name: 'รอบเช้า', open_time: '08:00', close_time: '10:00' },
+        { slot: 2, name: 'รอบเที่ยง', open_time: '10:01', close_time: '12:15' },
+        { slot: 3, name: 'รอบบ่าย', open_time: '12:16', close_time: '14:30' },
+        { slot: 4, name: 'รอบเย็น', open_time: '14:31', close_time: '16:30' }
+    ]
+
+    const normalizeMonthlyDay = (d) => {
+        if (d === null || d === undefined || d === '') return null
+        if (d === 'last') return 'last'
+        const n = Number(d)
+        return Number.isFinite(n) && n >= 1 && n <= 31 ? n : null
+    }
+
+    const formatMonthlyDayLabel = (d) => {
+        if (d === 'last') return 'วันสุดท้ายของเดือน'
+        return `วันที่ ${d}`
+    }
+
+    const deriveInitialMonthlyCloseDay = (job) => {
+        if (job.schedule_mode !== 'monthly') return null
+        const explicit = normalizeMonthlyDay(job.close_day)
+        if (explicit !== null) return explicit
+        const days = Array.isArray(job.schedule_days) ? job.schedule_days : []
+        const start = normalizeMonthlyDay(days[0])
+        if (start === null) return null
+        const offset = Number(job.close_day_offset || 0)
+        if (offset <= 0) return start
+        if (start === 'last') return Math.min(31, offset)
+        const next = Number(start) + offset
+        return next <= 31 ? next : (next - 31)
+    }
+
+    const isMonthlyDayInBetween = (day, openDay, closeDay) => {
+        if (openDay === null || closeDay === null || openDay === closeDay) return false
+        const startIdx = MONTHLY_DAY_ORDER.indexOf(openDay)
+        const endIdx = MONTHLY_DAY_ORDER.indexOf(closeDay)
+        const idx = MONTHLY_DAY_ORDER.indexOf(day)
+        if (startIdx === -1 || endIdx === -1 || idx === -1) return false
+        if (startIdx < endIdx) return idx > startIdx && idx < endIdx
+        return idx > startIdx || idx < endIdx
+    }
+
     // Modal / Form state for creating/editing job
     const [isFormOpen, setIsFormOpen] = useState(false)
     const [editingJobId, setEditingJobId] = useState(null)
@@ -60,9 +106,11 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
         lottery_type: 'lao',
         schedule_mode: 'weekly',
         schedule_days: [],
+        close_day: null,
         open_time: '06:00',
         close_time: '20:15',
         close_day_offset: 0,
+        round_slots: [{ slot: 1, name: '', open_time: '06:00', close_time: '20:15' }],
         creation_frequency: 'once_per_day',
         open_notify_message: '',
         open_notify_enabled: true,
@@ -136,9 +184,11 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
             lottery_type: allowedLotteryTypes?.[0] || 'lao',
             schedule_mode: 'weekly',
             schedule_days: [],
+            close_day: null,
             open_time: '06:00',
             close_time: '20:15',
             close_day_offset: 0,
+            round_slots: [{ slot: 1, name: '', open_time: '06:00', close_time: '20:15' }],
             creation_frequency: 'once_per_day',
             open_notify_message: '',
             open_notify_enabled: true,
@@ -166,14 +216,31 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
     // Opens form for editing existing job
     const handleOpenEdit = (job) => {
         setEditingJobId(job.id)
+        const openTime = job.open_time ? job.open_time.slice(0, 5) : '06:00'
+        const closeTime = job.close_time ? job.close_time.slice(0, 5) : '20:15'
+        const normalizedSlots = Array.isArray(job.round_slots) && job.round_slots.length > 0
+            ? job.round_slots.map((s, idx) => ({
+                slot: idx + 1,
+                name: s.name || '',
+                open_time: (s.open_time || openTime).slice(0, 5),
+                close_time: (s.close_time || closeTime).slice(0, 5)
+            }))
+            : [{ slot: 1, name: '', open_time: openTime, close_time: closeTime }]
+        const rawDays = Array.isArray(job.schedule_days) ? job.schedule_days : []
+        const monthlyOpenDay = job.schedule_mode === 'monthly' && rawDays.length > 0
+            ? [normalizeMonthlyDay(rawDays[0])].filter(d => d !== null)
+            : rawDays
+
         setJobForm({
             name: job.name || '',
             lottery_type: job.lottery_type || 'lao',
             schedule_mode: job.schedule_mode || 'weekly',
-            schedule_days: Array.isArray(job.schedule_days) ? job.schedule_days : [],
-            open_time: job.open_time ? job.open_time.slice(0, 5) : '06:00',
-            close_time: job.close_time ? job.close_time.slice(0, 5) : '20:15',
+            schedule_days: monthlyOpenDay,
+            close_day: deriveInitialMonthlyCloseDay(job),
+            open_time: openTime,
+            close_time: closeTime,
             close_day_offset: job.close_day_offset || 0,
+            round_slots: normalizedSlots,
             creation_frequency: job.creation_frequency || 'once_per_day',
             open_notify_message: job.open_notify_message || '',
             open_notify_enabled: job.open_notify_enabled ?? true,
@@ -243,8 +310,77 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
             return
         }
         if (jobForm.schedule_days.length === 0) {
-            toast.error('กรุณาเลือกวันที่ต้องการให้รันงานอย่างน้อย 1 วัน')
+            toast.error(jobForm.schedule_mode === 'monthly'
+                ? 'กรุณาเลือกวันเปิดรับและวันปิดรับในปฏิทิน'
+                : 'กรุณาเลือกวันที่ต้องการให้รันงานอย่างน้อย 1 วัน')
             return
+        }
+
+        const isMonthly = jobForm.schedule_mode === 'monthly'
+        const monthlyOpenDay = isMonthly ? normalizeMonthlyDay(jobForm.schedule_days[0]) : null
+        const monthlyCloseDay = isMonthly ? (normalizeMonthlyDay(jobForm.close_day) ?? monthlyOpenDay) : null
+        const isMultiDayMonthly = isMonthly && monthlyOpenDay !== null && monthlyCloseDay !== null && monthlyOpenDay !== monthlyCloseDay
+
+        // Validate slots
+        const rawSlots = Array.isArray(jobForm.round_slots) && jobForm.round_slots.length > 0
+            ? jobForm.round_slots
+            : [{ slot: 1, name: '', open_time: jobForm.open_time, close_time: jobForm.close_time }]
+
+        const activeSlots = isMultiDayMonthly ? [rawSlots[0]] : rawSlots
+        const isMultiSlot = activeSlots.length > 1
+
+        if (isMultiSlot) {
+            for (let i = 0; i < activeSlots.length; i++) {
+                const s = activeSlots[i]
+                if (!s.open_time || !s.close_time) {
+                    toast.error(`กรุณาระบุเวลาเปิดและปิดของรอบที่ ${i + 1}`)
+                    return
+                }
+                if (s.open_time >= s.close_time) {
+                    toast.error(`รอบที่ ${i + 1}: เวลาปิดต้องมากกว่าเวลาเปิด (เปิดต่อคิวภายในวันเดียวกัน)`)
+                    return
+                }
+            }
+            const sorted = [...activeSlots].sort((a, b) => a.open_time.localeCompare(b.open_time))
+            for (let i = 1; i < sorted.length; i++) {
+                if (sorted[i].open_time < sorted[i - 1].close_time) {
+                    toast.error(`เวลาของรอบที่ ${i} (${sorted[i - 1].open_time}-${sorted[i - 1].close_time}) และรอบที่ ${i + 1} (${sorted[i].open_time}-${sorted[i].close_time}) ซ้อนทับกัน`)
+                    return
+                }
+            }
+        }
+
+        const finalSlots = isMultiSlot
+            ? [...activeSlots]
+                .sort((a, b) => a.open_time.localeCompare(b.open_time))
+                .map((s, idx) => ({
+                    slot: idx + 1,
+                    name: (s.name || '').trim(),
+                    open_time: s.open_time,
+                    close_time: s.close_time
+                }))
+            : null
+
+        const primaryOpenTime = finalSlots ? finalSlots[0].open_time : activeSlots[0].open_time
+        const primaryCloseTime = finalSlots ? finalSlots[finalSlots.length - 1].close_time : activeSlots[0].close_time
+
+        // Compute close_day_offset for backward compatibility
+        let computedOffset = 0
+        if (isMonthly && monthlyOpenDay !== null && monthlyCloseDay !== null) {
+            if (monthlyOpenDay === monthlyCloseDay) {
+                computedOffset = primaryCloseTime < primaryOpenTime ? 1 : 0
+            } else {
+                const startIdx = MONTHLY_DAY_ORDER.indexOf(monthlyOpenDay)
+                const endIdx = MONTHLY_DAY_ORDER.indexOf(monthlyCloseDay)
+                if (startIdx < endIdx) {
+                    computedOffset = monthlyCloseDay === 'last' ? 1 : (Number(monthlyCloseDay) - Number(monthlyOpenDay))
+                } else {
+                    // Cross-month wrap (e.g. last -> 1 => 1 day; 29 -> 1 => ~2-3 days; exact date resolved in backend via close_day)
+                    computedOffset = monthlyOpenDay === 'last' ? Number(monthlyCloseDay) : Math.max(1, (31 - Number(monthlyOpenDay)) + Number(monthlyCloseDay))
+                }
+            }
+        } else if (!isMultiSlot) {
+            computedOffset = (jobForm.close_day_offset > 0 || primaryCloseTime < primaryOpenTime) ? 1 : 0
         }
 
         setSavingJob(true)
@@ -254,11 +390,13 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
             name: jobForm.name,
             lottery_type: jobForm.lottery_type,
             schedule_mode: jobForm.schedule_mode,
-            schedule_days: jobForm.schedule_days,
-            open_time: jobForm.open_time,
-            close_time: jobForm.close_time,
-            close_day_offset: jobForm.close_day_offset,
-            creation_frequency: jobForm.creation_frequency,
+            schedule_days: isMonthly ? [monthlyOpenDay] : jobForm.schedule_days,
+            close_day: isMonthly && monthlyCloseDay !== null ? String(monthlyCloseDay) : null,
+            open_time: primaryOpenTime,
+            close_time: primaryCloseTime,
+            close_day_offset: computedOffset,
+            round_slots: finalSlots,
+            creation_frequency: isMultiSlot ? 'multi_slot' : 'once_per_day',
             open_notify_message: jobForm.open_notify_message || null,
             open_notify_enabled: jobForm.open_notify_enabled,
             open_notify_group_id: jobForm.open_notify_group_id || null,
@@ -317,14 +455,91 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
         setJobForm({ ...jobForm, schedule_days: updated })
     }
 
-    const toggleFormMonthlyDate = (dateVal) => {
-        let updated = [...jobForm.schedule_days]
-        if (updated.includes(dateVal)) {
-            updated = updated.filter(d => d !== dateVal)
-        } else {
-            updated.push(dateVal)
+    const handleMonthlyRangeClick = (dateVal) => {
+        const currentOpen = normalizeMonthlyDay(jobForm.schedule_days[0])
+        const currentClose = normalizeMonthlyDay(jobForm.close_day)
+
+        // Start a new range if nothing selected yet OR a full range is already selected
+        if (currentOpen === null || currentClose !== null) {
+            setJobForm({
+                ...jobForm,
+                schedule_days: [dateVal],
+                close_day: null
+            })
+            return
         }
-        setJobForm({ ...jobForm, schedule_days: updated })
+
+        // Second click completes the range (openDay -> closeDay)
+        const isMultiDay = dateVal !== currentOpen
+        setJobForm({
+            ...jobForm,
+            schedule_days: [currentOpen],
+            close_day: dateVal,
+            round_slots: isMultiDay
+                ? [jobForm.round_slots[0] || { slot: 1, name: '', open_time: jobForm.open_time, close_time: jobForm.close_time }]
+                : jobForm.round_slots
+        })
+    }
+
+    const handleAddRoundSlot = () => {
+        const slots = Array.isArray(jobForm.round_slots) ? [...jobForm.round_slots] : []
+        if (slots.length >= 12) {
+            toast.warning('รองรับสูงสุด 12 รอบต่อวัน')
+            return
+        }
+        const prev = slots[slots.length - 1]
+        // Suggest next non-overlapping time (+1 min after previous close, +2h duration)
+        let nextOpen = '10:01'
+        let nextClose = '12:15'
+        if (prev?.close_time) {
+            const [h, m] = prev.close_time.split(':').map(Number)
+            const startMins = Math.min(23 * 60 + 50, h * 60 + m + 1)
+            const endMins = Math.min(23 * 60 + 59, startMins + 120)
+            const fmt = (mins) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+            nextOpen = fmt(startMins)
+            nextClose = fmt(endMins)
+        }
+        slots.push({
+            slot: slots.length + 1,
+            name: '',
+            open_time: nextOpen,
+            close_time: nextClose
+        })
+        setJobForm({ ...jobForm, round_slots: slots, close_day_offset: 0 })
+    }
+
+    const handleUpdateRoundSlot = (index, field, value) => {
+        const slots = [...jobForm.round_slots]
+        slots[index] = { ...slots[index], [field]: value }
+        setJobForm({
+            ...jobForm,
+            round_slots: slots,
+            open_time: index === 0 && field === 'open_time' ? value : jobForm.open_time,
+            close_time: index === slots.length - 1 && field === 'close_time' ? value : jobForm.close_time
+        })
+    }
+
+    const handleRemoveRoundSlot = (index) => {
+        if (jobForm.round_slots.length <= 1) return
+        const slots = jobForm.round_slots
+            .filter((_, idx) => idx !== index)
+            .map((s, idx) => ({ ...s, slot: idx + 1 }))
+        setJobForm({
+            ...jobForm,
+            round_slots: slots,
+            open_time: slots[0]?.open_time || jobForm.open_time,
+            close_time: slots[slots.length - 1]?.close_time || jobForm.close_time
+        })
+    }
+
+    const handleApplyStock4SlotsPreset = () => {
+        setJobForm({
+            ...jobForm,
+            round_slots: STOCK_4_SLOTS_PRESET.map(s => ({ ...s })),
+            open_time: STOCK_4_SLOTS_PRESET[0].open_time,
+            close_time: STOCK_4_SLOTS_PRESET[STOCK_4_SLOTS_PRESET.length - 1].close_time,
+            close_day_offset: 0
+        })
     }
 
     const toggleFormReportType = (typeVal) => {
@@ -340,12 +555,20 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
     const formatScheduleSummary = (job) => {
         const days = Array.isArray(job.schedule_days) ? job.schedule_days : [];
         if (job.schedule_mode === 'weekly') {
-            const thaiDays = days
+            const thaiDays = [...days]
                 .sort((a, b) => a - b)
                 .map(d => WEEK_DAYS.find(wd => wd.value === d)?.label || d);
             return `ทุกวัน ${thaiDays.join(', ')}`;
         } else {
-            const sortedDates = days.sort((a, b) => {
+            const openDay = normalizeMonthlyDay(days[0]);
+            const closeDay = deriveInitialMonthlyCloseDay(job);
+            if (openDay !== null && closeDay !== null && openDay !== closeDay) {
+                const startIdx = MONTHLY_DAY_ORDER.indexOf(openDay);
+                const endIdx = MONTHLY_DAY_ORDER.indexOf(closeDay);
+                const crossMonth = endIdx < startIdx;
+                return `ทุกเดือน เปิด${formatMonthlyDayLabel(openDay)} → ปิด${formatMonthlyDayLabel(closeDay)}${crossMonth ? ' (เดือนถัดไป)' : ''}`;
+            }
+            const sortedDates = [...days].sort((a, b) => {
                 if (a === 'last') return 1;
                 if (b === 'last') return -1;
                 return Number(a) - Number(b);
@@ -470,10 +693,24 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
                                                         <div>
                                                             <strong>⏰ กำหนดเวลา:</strong>
                                                             <div style={{ color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-                                                                เปิดรับ: {job.open_time ? job.open_time.slice(0, 5) : '-'} น.<br />
-                                                                ปิดรับ: {job.close_time ? job.close_time.slice(0, 5) : '-'} น.
-                                                                {job.close_day_offset > 0 && ` (ปิดถัดไป ${job.close_day_offset} วัน)`}<br />
-                                                                สร้างงวด: {job.creation_frequency === 'unlimited' ? 'ไม่จำกัด/วัน' : 'วันละครั้ง'}
+                                                                {Array.isArray(job.round_slots) && job.round_slots.length > 1 ? (
+                                                                    <>
+                                                                        <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>วันละ {job.round_slots.length} รอบ (ต่อคิว):</span>
+                                                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', marginTop: '0.2rem', fontSize: '0.8rem' }}>
+                                                                            {job.round_slots.map((s, idx) => (
+                                                                                <span key={idx}>
+                                                                                    • รอบ {s.slot || idx + 1}{s.name ? ` (${s.name})` : ''}: {(s.open_time || '').slice(0, 5)} - {(s.close_time || '').slice(0, 5)} น.
+                                                                                </span>
+                                                                            ))}
+                                                                        </div>
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        เปิดรับ: {job.open_time ? job.open_time.slice(0, 5) : '-'} น.<br />
+                                                                        ปิดรับ: {job.close_time ? job.close_time.slice(0, 5) : '-'} น.
+                                                                        {job.schedule_mode !== 'monthly' && job.close_day_offset > 0 && ` (ปิดวันถัดไป)`}
+                                                                    </>
+                                                                )}
                                                             </div>
                                                         </div>
                                                         <div>
@@ -577,122 +814,289 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
                                         <h4 style={{ margin: '0 0 1rem 0', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                                             <FiClock /> กำหนดเวลาเปิด/ปิดรอบ (Schedule Settings)
                                         </h4>
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                                                <div>
-                                                    <label className="form-label">ความถี่ในการทำซ้ำ</label>
-                                                    <select
-                                                        value={jobForm.schedule_mode}
-                                                        onChange={(e) => setJobForm({ ...jobForm, schedule_mode: e.target.value, schedule_days: [] })}
-                                                        className="form-input"
-                                                    >
-                                                        <option value="weekly">ทุกสัปดาห์ (Weekly)</option>
-                                                        <option value="monthly">ทุกเดือน (Monthly)</option>
-                                                    </select>
-                                                </div>
-                                                <div>
-                                                    <label className="form-label">วันปิดรับต่างจากวันเปิดรับ</label>
-                                                    <select
-                                                        value={jobForm.close_day_offset}
-                                                        onChange={(e) => setJobForm({ ...jobForm, close_day_offset: Number(e.target.value) })}
-                                                        className="form-input"
-                                                    >
-                                                        <option value="0">วันเดียวกัน (0 วัน)</option>
-                                                        <option value="1">วันถัดไป (1 วัน)</option>
-                                                        <option value="2">2 วัน</option>
-                                                    </select>
-                                                </div>
-                                            </div>
+                                        {(() => {
+                                            const isMonthly = jobForm.schedule_mode === 'monthly'
+                                            const monthlyOpenDay = isMonthly ? normalizeMonthlyDay(jobForm.schedule_days[0]) : null
+                                            const monthlyCloseDay = isMonthly ? normalizeMonthlyDay(jobForm.close_day) : null
+                                            const effectiveMonthlyClose = monthlyCloseDay ?? monthlyOpenDay
+                                            const isMultiDayMonthly = isMonthly && monthlyOpenDay !== null && effectiveMonthlyClose !== null && monthlyOpenDay !== effectiveMonthlyClose
+                                            const isCrossMonth = isMultiDayMonthly && MONTHLY_DAY_ORDER.indexOf(effectiveMonthlyClose) < MONTHLY_DAY_ORDER.indexOf(monthlyOpenDay)
+                                            const slots = Array.isArray(jobForm.round_slots) && jobForm.round_slots.length > 0
+                                                ? jobForm.round_slots
+                                                : [{ slot: 1, name: '', open_time: jobForm.open_time, close_time: jobForm.close_time }]
+                                            const isMultiSlot = !isMultiDayMonthly && slots.length > 1
 
-                                            <div>
-                                                <label className="form-label">จำนวนครั้งที่สร้างงวดต่อวัน</label>
-                                                <select
-                                                    value={jobForm.creation_frequency}
-                                                    onChange={(e) => setJobForm({ ...jobForm, creation_frequency: e.target.value })}
-                                                    className="form-input"
-                                                >
-                                                    <option value="once_per_day">สร้างได้วันละครั้ง (Once per day)</option>
-                                                    <option value="unlimited">สร้างได้ไม่จำกัด (Unlimited)</option>
-                                                </select>
-                                                <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '0.4rem 0 0 0' }}>
-                                                    {jobForm.creation_frequency === 'unlimited'
-                                                        ? 'ระบบจะสร้างงวดใหม่ได้หลายครั้งต่อวัน โดยจะสร้างเมื่อไม่คาบเกี่ยวเวลากับงวดหวยประเภทเดียวกันที่ยังไม่ปิดเท่านั้น'
-                                                        : 'ระบบจะสร้างงวดใหม่ให้อัตโนมัติเพียงวันละ 1 ครั้งเท่านั้น'}
-                                                </p>
-                                            </div>
-
-                                            <div>
-                                                <label className="form-label">
-                                                    เลือกวันที่ต้องการให้เปิดงวด ({jobForm.schedule_mode === 'weekly' ? 'วันในสัปดาห์' : 'วันที่ในปฏิทิน'})
-                                                </label>
-                                                {jobForm.schedule_mode === 'weekly' ? (
-                                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.5rem' }}>
-                                                        {WEEK_DAYS.map((day) => {
-                                                            const isSelected = jobForm.schedule_days.includes(day.value);
-                                                            return (
-                                                                <button
-                                                                    key={day.value}
-                                                                    type="button"
-                                                                    onClick={() => toggleFormWeekDay(day.value)}
-                                                                    className={`btn ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
-                                                                    style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}
-                                                                >
-                                                                    {day.label}
-                                                                </button>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                ) : (
-                                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: '0.4rem', marginTop: '0.5rem' }}>
-                                                        {Array.from({ length: 31 }, (_, i) => i + 1).map((date) => {
-                                                            const isSelected = jobForm.schedule_days.includes(date);
-                                                            return (
-                                                                <button
-                                                                    key={date}
-                                                                    type="button"
-                                                                    onClick={() => toggleFormMonthlyDate(date)}
-                                                                    className={`btn ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
-                                                                    style={{ padding: '0.3rem', fontSize: '0.8rem' }}
-                                                                >
-                                                                    {date}
-                                                                </button>
-                                                            );
-                                                        })}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => toggleFormMonthlyDate('last')}
-                                                            className={`btn ${jobForm.schedule_days.includes('last') ? 'btn-primary' : 'btn-secondary'}`}
-                                                            style={{ padding: '0.3rem', fontSize: '0.8rem', gridColumn: 'span 2' }}
+                                            return (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                                                    <div>
+                                                        <label className="form-label">ความถี่ในการทำซ้ำ</label>
+                                                        <select
+                                                            value={jobForm.schedule_mode}
+                                                            onChange={(e) => setJobForm({
+                                                                ...jobForm,
+                                                                schedule_mode: e.target.value,
+                                                                schedule_days: [],
+                                                                close_day: null,
+                                                                close_day_offset: 0
+                                                            })}
+                                                            className="form-input"
                                                         >
-                                                            วันสุดท้าย
-                                                        </button>
+                                                            <option value="weekly">ทุกสัปดาห์ (Weekly)</option>
+                                                            <option value="monthly">ทุกเดือน (Monthly)</option>
+                                                        </select>
                                                     </div>
-                                                )}
-                                            </div>
 
-                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                                                <div>
-                                                    <label className="form-label">เวลาเปิดรับแทง</label>
-                                                    <input
-                                                        type="time"
-                                                        value={jobForm.open_time}
-                                                        onChange={(e) => setJobForm({ ...jobForm, open_time: e.target.value })}
-                                                        className="form-input"
-                                                        required
-                                                    />
+                                                    <div>
+                                                        <label className="form-label">
+                                                            {isMonthly
+                                                                ? 'เลือกช่วงวันเปิดรับ → วันปิดรับ (วันงวดหวย)'
+                                                                : 'เลือกวันที่ต้องการให้เปิดงวด (วันในสัปดาห์)'}
+                                                        </label>
+                                                        {!isMonthly ? (
+                                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.5rem' }}>
+                                                                {WEEK_DAYS.map((day) => {
+                                                                    const isSelected = jobForm.schedule_days.includes(day.value);
+                                                                    return (
+                                                                        <button
+                                                                            key={day.value}
+                                                                            type="button"
+                                                                            onClick={() => toggleFormWeekDay(day.value)}
+                                                                            className={`btn ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
+                                                                            style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}
+                                                                        >
+                                                                            {day.label}
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        ) : (
+                                                            <>
+                                                                <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '0.2rem 0 0.5rem 0' }}>
+                                                                    {monthlyOpenDay === null
+                                                                        ? '1) คลิกเลือก "วันเปิดรับ" ก่อน แล้วคลิก "วันปิดรับ (วันงวด)" — รองรับข้ามเดือน เช่น วันสุดท้าย → 1'
+                                                                        : monthlyCloseDay === null
+                                                                            ? `เลือกวันเปิดรับแล้ว (${formatMonthlyDayLabel(monthlyOpenDay)}) — คลิกเลือก "วันปิดรับ" (หรือคลิกวันเดิมหากปิดวันเดียวกัน)`
+                                                                            : 'คลิกวันที่ใดก็ได้เพื่อเริ่มเลือกช่วงวันใหม่'}
+                                                                </p>
+                                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: '0.4rem', marginTop: '0.35rem' }}>
+                                                                    {MONTHLY_DAY_ORDER.map((date) => {
+                                                                        const isStart = monthlyOpenDay === date
+                                                                        const isEnd = monthlyCloseDay === date
+                                                                        const inBetween = isMonthlyDayInBetween(date, monthlyOpenDay, monthlyCloseDay)
+                                                                        const isLast = date === 'last'
+
+                                                                        let customStyle = {
+                                                                            padding: '0.35rem 0.25rem',
+                                                                            fontSize: '0.8rem',
+                                                                            gridColumn: isLast ? 'span 2' : undefined,
+                                                                            position: 'relative'
+                                                                        }
+                                                                        let btnClass = 'btn btn-secondary'
+
+                                                                        if (isStart && isEnd) {
+                                                                            btnClass = 'btn btn-primary'
+                                                                            customStyle = { ...customStyle, boxShadow: '0 0 0 2px #10b981' }
+                                                                        } else if (isStart) {
+                                                                            btnClass = 'btn btn-primary'
+                                                                        } else if (isEnd) {
+                                                                            btnClass = 'btn'
+                                                                            customStyle = {
+                                                                                ...customStyle,
+                                                                                background: '#10b981',
+                                                                                color: '#fff',
+                                                                                borderColor: '#10b981',
+                                                                                fontWeight: 600
+                                                                            }
+                                                                        } else if (inBetween) {
+                                                                            customStyle = {
+                                                                                ...customStyle,
+                                                                                background: 'rgba(212, 175, 55, 0.22)',
+                                                                                borderColor: 'rgba(212, 175, 55, 0.45)',
+                                                                                color: 'var(--text-primary)'
+                                                                            }
+                                                                        }
+
+                                                                        return (
+                                                                            <button
+                                                                                key={String(date)}
+                                                                                type="button"
+                                                                                onClick={() => handleMonthlyRangeClick(date)}
+                                                                                className={btnClass}
+                                                                                style={customStyle}
+                                                                                title={isStart && isEnd ? 'วันเปิดและปิดรับ' : isStart ? 'วันเปิดรับ' : isEnd ? 'วันปิดรับ (วันงวด)' : undefined}
+                                                                            >
+                                                                                {isLast ? 'วันสุดท้าย' : date}
+                                                                            </button>
+                                                                        )
+                                                                    })}
+                                                                </div>
+                                                                {monthlyOpenDay !== null && (
+                                                                    <div style={{
+                                                                        marginTop: '0.65rem',
+                                                                        padding: '0.55rem 0.8rem',
+                                                                        borderRadius: '8px',
+                                                                        background: 'rgba(16, 185, 129, 0.1)',
+                                                                        border: '1px solid rgba(16, 185, 129, 0.3)',
+                                                                        fontSize: '0.82rem',
+                                                                        color: 'var(--text-primary)',
+                                                                        display: 'flex',
+                                                                        flexWrap: 'wrap',
+                                                                        alignItems: 'center',
+                                                                        gap: '0.4rem'
+                                                                    }}>
+                                                                        <span>📅</span>
+                                                                        <span>
+                                                                            เปิด <strong>{formatMonthlyDayLabel(monthlyOpenDay)}</strong> เวลา <strong>{slots[0]?.open_time || jobForm.open_time}</strong>
+                                                                            {' → '}
+                                                                            ปิด <strong>{formatMonthlyDayLabel(effectiveMonthlyClose)}{isCrossMonth ? ' เดือนถัดไป' : ''}</strong> เวลา <strong>{slots[slots.length - 1]?.close_time || jobForm.close_time}</strong>
+                                                                            {' '}
+                                                                            <span style={{ color: '#10b981', fontWeight: 600 }}>
+                                                                                (งวด{formatMonthlyDayLabel(effectiveMonthlyClose)})
+                                                                            </span>
+                                                                        </span>
+                                                                    </div>
+                                                                )}
+                                                            </>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Round Time Slots (Single or Multi-slot sequential per day) */}
+                                                    <div>
+                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                                                            <label className="form-label" style={{ margin: 0 }}>
+                                                                {isMultiDayMonthly
+                                                                    ? 'เวลาเปิด (วันแรก) และเวลาปิด (วันสุดท้าย)'
+                                                                    : isMultiSlot
+                                                                        ? `รอบเวลาเปิด-ปิดใน 1 วัน (${slots.length} รอบ ต่อคิวกัน)`
+                                                                        : 'เวลาเปิด-ปิดรับแทง'}
+                                                            </label>
+                                                            {!isMultiDayMonthly && (
+                                                                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                                                    {jobForm.lottery_type === 'stock' && slots.length < 4 && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={handleApplyStock4SlotsPreset}
+                                                                            className="btn btn-secondary"
+                                                                            style={{ padding: '0.25rem 0.6rem', fontSize: '0.76rem' }}
+                                                                            title="ตั้งค่าด่วนหวยหุ้น 4 รอบ (เช้า/เที่ยง/บ่าย/เย็น)"
+                                                                        >
+                                                                            ⚡ หุ้น 4 รอบ
+                                                                        </button>
+                                                                    )}
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={handleAddRoundSlot}
+                                                                        className="btn btn-secondary"
+                                                                        style={{ padding: '0.25rem 0.6rem', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                                                                    >
+                                                                        <FiPlus size={13} /> เพิ่มรอบในวันเดียวกัน
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </div>
+
+                                                        {!isMultiSlot ? (
+                                                            <>
+                                                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                                                    <div>
+                                                                        <label className="form-label" style={{ fontSize: '0.8rem', opacity: 0.85 }}>
+                                                                            {isMultiDayMonthly ? `เวลาเปิด (${formatMonthlyDayLabel(monthlyOpenDay)})` : 'เวลาเปิดรับแทง'}
+                                                                        </label>
+                                                                        <input
+                                                                            type="time"
+                                                                            value={slots[0]?.open_time || jobForm.open_time}
+                                                                            onChange={(e) => handleUpdateRoundSlot(0, 'open_time', e.target.value)}
+                                                                            className="form-input"
+                                                                            required
+                                                                        />
+                                                                    </div>
+                                                                    <div>
+                                                                        <label className="form-label" style={{ fontSize: '0.8rem', opacity: 0.85 }}>
+                                                                            {isMultiDayMonthly ? `เวลาปิด (${formatMonthlyDayLabel(effectiveMonthlyClose)})` : 'เวลาปิดรับแทง'}
+                                                                        </label>
+                                                                        <input
+                                                                            type="time"
+                                                                            value={slots[0]?.close_time || jobForm.close_time}
+                                                                            onChange={(e) => handleUpdateRoundSlot(0, 'close_time', e.target.value)}
+                                                                            className="form-input"
+                                                                            required
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                                {!isMonthly && (
+                                                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.55rem', fontSize: '0.8rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={jobForm.close_day_offset > 0 || (slots[0]?.close_time < slots[0]?.open_time)}
+                                                                            onChange={(e) => setJobForm({ ...jobForm, close_day_offset: e.target.checked ? 1 : 0 })}
+                                                                        />
+                                                                        <span>ปิดรับในวันถัดไป (+1 วัน) {slots[0]?.close_time < slots[0]?.open_time ? '(ตรวจพบเวลาปิดข้ามคืนอัตโนมัติ)' : ''}</span>
+                                                                    </label>
+                                                                )}
+                                                            </>
+                                                        ) : (
+                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                                                                {slots.map((slotItem, idx) => (
+                                                                    <div
+                                                                        key={idx}
+                                                                        style={{
+                                                                            display: 'grid',
+                                                                            gridTemplateColumns: 'auto minmax(90px, 1.1fr) 1fr 1fr auto',
+                                                                            gap: '0.5rem',
+                                                                            alignItems: 'center',
+                                                                            padding: '0.55rem 0.65rem',
+                                                                            borderRadius: '8px',
+                                                                            background: 'rgba(255,255,255,0.03)',
+                                                                            border: '1px solid var(--border-color)'
+                                                                        }}
+                                                                    >
+                                                                        <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>
+                                                                            รอบ {idx + 1}
+                                                                        </span>
+                                                                        <input
+                                                                            type="text"
+                                                                            value={slotItem.name || ''}
+                                                                            onChange={(e) => handleUpdateRoundSlot(idx, 'name', e.target.value)}
+                                                                            placeholder={`เช่น รอบ ${idx + 1}`}
+                                                                            className="form-input"
+                                                                            style={{ padding: '0.35rem 0.5rem', fontSize: '0.82rem' }}
+                                                                        />
+                                                                        <input
+                                                                            type="time"
+                                                                            value={slotItem.open_time || ''}
+                                                                            onChange={(e) => handleUpdateRoundSlot(idx, 'open_time', e.target.value)}
+                                                                            className="form-input"
+                                                                            style={{ padding: '0.35rem 0.45rem', fontSize: '0.82rem' }}
+                                                                            required
+                                                                        />
+                                                                        <input
+                                                                            type="time"
+                                                                            value={slotItem.close_time || ''}
+                                                                            onChange={(e) => handleUpdateRoundSlot(idx, 'close_time', e.target.value)}
+                                                                            className="form-input"
+                                                                            style={{ padding: '0.35rem 0.45rem', fontSize: '0.82rem' }}
+                                                                            required
+                                                                        />
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleRemoveRoundSlot(idx)}
+                                                                            className="btn btn-danger"
+                                                                            style={{ padding: '0.3rem 0.45rem', fontSize: '0.78rem' }}
+                                                                            title="ลบรอบนี้"
+                                                                        >
+                                                                            <FiTrash2 size={13} />
+                                                                        </button>
+                                                                    </div>
+                                                                ))}
+                                                                <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', margin: '0.15rem 0 0 0' }}>
+                                                                    ระบบจะเปิดทีละรอบต่อคิวกันตามเวลาที่กำหนด (ไม่ซ้อนทับกัน) และติดหมายเลขรอบ #1, #2, ... สำหรับดูสรุปแยกรอบใน LINE Bot
+                                                                </p>
+                                                            </div>
+                                                        )}
+                                                    </div>
                                                 </div>
-                                                <div>
-                                                    <label className="form-label">เวลาปิดรับแทง</label>
-                                                    <input
-                                                        type="time"
-                                                        value={jobForm.close_time}
-                                                        onChange={(e) => setJobForm({ ...jobForm, close_time: e.target.value })}
-                                                        className="form-input"
-                                                        required
-                                                    />
-                                                </div>
-                                            </div>
-                                        </div>
+                                            )
+                                        })()}
                                     </div>
 
                                     {/* 2.5 Open-round notification message */}
