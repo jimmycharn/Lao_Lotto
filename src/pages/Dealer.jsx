@@ -7009,8 +7009,8 @@ export default function Dealer() {
 
             {/* Create Round Modal */}
             {showCreateModal && (
-                <div className="modal-overlay" onClick={() => setShowCreateModal(false)}>
-                    <div className="modal modal-lg" onClick={e => e.stopPropagation()}>
+                <div className="modal-overlay round-form-modal-overlay" onClick={() => setShowCreateModal(false)}>
+                    <div className="modal modal-lg round-form-modal" onClick={e => e.stopPropagation()}>
                         <div className="modal-header">
                             <h3><FiPlus /> สร้างงวดหวยใหม่</h3>
                             <button className="modal-close" onClick={() => setShowCreateModal(false)}>
@@ -7390,8 +7390,8 @@ export default function Dealer() {
 
             {/* Edit Round Modal */}
             {showEditModal && editingRound && (
-                <div className="modal-overlay" onClick={() => { setShowEditModal(false); setEditingRound(null); }}>
-                    <div className="modal modal-lg" onClick={e => e.stopPropagation()}>
+                <div className="modal-overlay round-form-modal-overlay" onClick={() => { setShowEditModal(false); setEditingRound(null); }}>
+                    <div className="modal modal-lg round-form-modal" onClick={e => e.stopPropagation()}>
                         <div className="modal-header">
                             <h3><FiEdit2 /> แก้ไขงวดหวย</h3>
                             <button className="modal-close" onClick={() => { setShowEditModal(false); setEditingRound(null); }}>
