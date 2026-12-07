@@ -4355,13 +4355,7 @@ export default function Dealer() {
             }
 
             console.log('[handleDeleteRound] Delete round success:', deleteResult)
-            if (deleteResult?.hard_deleted_reason === 'test_round') {
-                toast.success('ลบงวดทดลองออกจากระบบเรียบร้อยแล้ว')
-            } else if (deleteResult?.hard_deleted_reason === 'empty_round') {
-                toast.success('ลบงวดที่ไม่มีข้อมูลออกจากระบบเรียบร้อยแล้ว')
-            } else {
-                toast.success('ลบงวดสำเร็จ')
-            }
+            toast.success('ลบงวดสำเร็จ')
             // Refresh dealer credit & round history in background
             fetchDealerCredit()
             fetchRoundHistory()
@@ -7093,7 +7087,7 @@ export default function Dealer() {
                                                 fontSize: '0.76rem',
                                                 lineHeight: 1.45
                                             }}>
-                                                🧪 <strong>โหมดทดลอง:</strong> ไม่หักเครดิต ไม่บันทึกเข้าประวัติการเงินจริง และสามารถลบถาวรได้ทันที
+                                                🧪 <strong>โหมดทดลอง:</strong> ไม่หักเครดิต และไม่บันทึกเข้าประวัติการเงินจริง
                                                 {(testRoundConfig.maxItems > 0 || testRoundConfig.maxAmount > 0) && (
                                                     <span>
                                                         {' '}(จำกัด

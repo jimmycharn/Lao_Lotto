@@ -3910,7 +3910,7 @@ export default function RoundAccordionItem({
                                     <h3 className="lottery-title">{round.lottery_name || LOTTERY_TYPES[round.lottery_type]}</h3>
                                     {round.is_test_round && (
                                         <span
-                                            title="งวดทดลอง — ไม่หักเครดิต ไม่บันทึกเข้าประวัติจริง ลบถาวรได้ทันที"
+                                            title="งวดทดลอง — ไม่หักเครดิต และไม่บันทึกเข้าประวัติจริง"
                                             style={{
                                                 padding: '0.12rem 0.48rem',
                                                 borderRadius: '999px',
@@ -4156,7 +4156,7 @@ export default function RoundAccordionItem({
                                     <span className="round-name">{round.lottery_name || LOTTERY_TYPES[round.lottery_type]}</span>
                                     {round.is_test_round && (
                                         <span
-                                            title="งวดทดลอง — ไม่หักเครดิต ไม่บันทึกเข้าประวัติจริง ลบถาวรได้ทันที"
+                                            title="งวดทดลอง — ไม่หักเครดิต และไม่บันทึกเข้าประวัติจริง"
                                             style={{
                                                 padding: '0.12rem 0.48rem',
                                                 borderRadius: '999px',
