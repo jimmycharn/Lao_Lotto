@@ -211,7 +211,7 @@ export default function SettingsTab({
                             </div>
 
                             <div className="setting-item">
-                                <label>จำนวนงวดทดลองสูงสุดต่อเจ้ามือ (0 = ไม่จำกัด)</label>
+                                <label>จำนวนงวดทดลองสูงสุด</label>
                                 <div className="setting-input">
                                     <input
                                         type="number"
@@ -228,10 +228,11 @@ export default function SettingsTab({
                                         <FiSave />
                                     </button>
                                 </div>
+                                <small style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: '0.2rem', display: 'block' }}>0 = ไม่จำกัด</small>
                             </div>
 
                             <div className="setting-item">
-                                <label>จำนวนรายการสูงสุดต่องวดทดลอง (0 = ไม่จำกัด)</label>
+                                <label>จำนวนรายการสูงสุด</label>
                                 <div className="setting-input">
                                     <input
                                         type="number"
@@ -248,10 +249,11 @@ export default function SettingsTab({
                                         <FiSave />
                                     </button>
                                 </div>
+                                <small style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: '0.2rem', display: 'block' }}>0 = ไม่จำกัด</small>
                             </div>
 
                             <div className="setting-item">
-                                <label>ยอดรวมสูงสุดต่องวดทดลอง (0 = ไม่จำกัด)</label>
+                                <label>ยอดรวมสูงสุด</label>
                                 <div className="setting-input">
                                     <input
                                         type="number"
@@ -268,6 +270,7 @@ export default function SettingsTab({
                                         <FiSave />
                                     </button>
                                 </div>
+                                <small style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: '0.2rem', display: 'block' }}>0 = ไม่จำกัด</small>
                             </div>
                         </div>
                     </div>
