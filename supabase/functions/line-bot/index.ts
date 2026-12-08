@@ -5,6 +5,7 @@ import { parseMultiLinePaste, ParsedBet, getPermutations, getUnique3DigitPermsFr
 import { buildBetItems, calculateScenarios, greedyRecommendations } from "./layoffCalculator.ts"
 import { convertAndMergeTodItems } from "./layoffTodConverter.ts"
 import { isMemberCodeParam, matchMembersByCode, parseRoundDateParam, parseMemberAndRoundDateParam, extractSessionNumber } from "./memberCode.ts"
+import { resolveActiveRoundWindow, wasJobCreatedInWindow } from "./autoCreateWindow.ts"
 import { parseWinningNumbers, getWinningNumberFormatHelp, isRoundOpenBeforeCloseTime } from "./winningNumbers.ts"
 import { isConversationMessage } from "./conversationHelper.ts"
 import { buildMemberResultFlexBubble } from "./memberResultFlex.ts"
@@ -7828,24 +7829,58 @@ serve(async (req) => {
         .maybeSingle()
 
       const expectedSecret = secretRow?.value || ''
-      if (!expectedSecret || apiPayload.secret !== expectedSecret) {
-        return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-          status: 401,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        })
+      const isCronAuthorized = Boolean(expectedSecret && apiPayload.secret === expectedSecret)
+      let isManualJobTrigger = false
+      let manualDealerId: string | null = null
+      const requestedJobId = typeof apiPayload.job_id === 'string' && apiPayload.job_id.trim() ? apiPayload.job_id.trim() : null
+
+      if (!isCronAuthorized) {
+        if (requestedJobId) {
+          const authHeader = req.headers.get('Authorization') || ''
+          const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+          if (token) {
+            const { data: userData, error: userErr } = await supabase.auth.getUser(token)
+            if (!userErr && userData?.user?.id) {
+              manualDealerId = userData.user.id
+              isManualJobTrigger = true
+            }
+          }
+        }
+        if (!isManualJobTrigger) {
+          return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+            status: 401,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          })
+        }
       }
 
-      // 1. Fetch active automation jobs
-      const { data: jobs, error: jobsError } = await supabase
-        .from('dealer_automation_jobs')
-        .select('*')
-        .eq('is_active', true)
+      // 1. Fetch automation jobs (single target job for manual trigger, or all active jobs for cron)
+      let jobs: any[] | null = null
+      let jobsError: any = null
+      if (isManualJobTrigger && requestedJobId) {
+        const res = await supabase
+          .from('dealer_automation_jobs')
+          .select('*')
+          .eq('id', requestedJobId)
+          .eq('dealer_id', manualDealerId)
+        jobs = res.data
+        jobsError = res.error
+      } else {
+        const res = await supabase
+          .from('dealer_automation_jobs')
+          .select('*')
+          .eq('is_active', true)
+        jobs = res.data
+        jobsError = res.error
+      }
 
-      // 2. Fetch legacy templates for fallback support
-      const { data: templates, error: templatesError } = await supabase
-        .from('dealer_lottery_templates')
-        .select('*')
-        .eq('is_auto_round_enabled', true)
+      // 2. Fetch legacy templates for fallback support (cron mode only)
+      const { data: templates, error: templatesError } = isManualJobTrigger
+        ? { data: [], error: null }
+        : await supabase
+            .from('dealer_lottery_templates')
+            .select('*')
+            .eq('is_auto_round_enabled', true)
 
       const results: any[] = [];
       const now = new Date(); // actual UTC timestamp — used for Date comparisons
@@ -7933,28 +7968,11 @@ serve(async (req) => {
         other: 'หวยอื่นๆ'
       };
 
-      // Process new style automation jobs
-      console.log(`[auto_create] Started. jobs=${(jobs||[]).length}, templates=${(templates||[]).length}, now=${currentHourMin}, date=${roundDateStr}, dow=${currentDayOfWeek}, dom=${currentDayOfMonth}`);
+      // Process new style automation jobs (Window-based: openTimestamp <= now < closeTimestamp)
+      console.log(`[auto_create] Started. manual=${isManualJobTrigger}, jobs=${(jobs||[]).length}, templates=${(templates||[]).length}, now=${currentHourMin}, date=${roundDateStr}, dow=${currentDayOfWeek}, dom=${currentDayOfMonth}`);
       for (const job of (jobs || [])) {
         try {
-          console.log(`[auto_create] Job ${job.id}: name=${job.name}, type=${job.lottery_type}, freq=${job.creation_frequency}, open=${job.open_time}, close=${job.close_time}, close_day=${job.close_day}, slots=${Array.isArray(job.round_slots) ? job.round_slots.length : 0}, active=${job.is_active}`);
-          let shouldCreate = false;
-          const scheduleDays = Array.isArray(job.schedule_days) ? job.schedule_days : [];
-
-          if (job.schedule_mode === 'weekly') {
-            if (scheduleDays.includes(currentDayOfWeek)) {
-              shouldCreate = true;
-            }
-          } else if (job.schedule_mode === 'monthly') {
-            if (scheduleDays.includes(currentDayOfMonth) || scheduleDays.includes(String(currentDayOfMonth)) || (scheduleDays.includes('last') && isLastDayOfMonth)) {
-              shouldCreate = true;
-            }
-          }
-
-          if (!shouldCreate) {
-            console.log(`[auto_create] Job ${job.id}: SKIP - schedule mismatch (mode=${job.schedule_mode}, days=${JSON.stringify(scheduleDays)}, dow=${currentDayOfWeek}, dom=${currentDayOfMonth})`);
-            continue;
-          }
+          console.log(`[auto_create] Job ${job.id}: name=${job.name}, type=${job.lottery_type}, mode=${job.schedule_mode}, days=${JSON.stringify(job.schedule_days)}, close_day=${job.close_day}, open=${job.open_time}, close=${job.close_time}, slots=${Array.isArray(job.round_slots) ? job.round_slots.length : 0}, active=${job.is_active}`);
 
           // Build slots list (multi-slot sequential per day OR single slot fallback)
           const rawSlots = Array.isArray(job.round_slots) && job.round_slots.length > 1
@@ -7983,67 +8001,55 @@ serve(async (req) => {
             .eq('lottery_type', job.lottery_type)
             .maybeSingle();
 
+          let matchedAnySlotWindow = false;
+
           for (const slotItem of slotsToProcess) {
             const slotOpenTime = slotItem.open_time;
             const slotCloseTime = slotItem.close_time;
             const sessionNum = isMultiSlot ? slotItem.slot : null;
 
-            // Check if slot open_time has arrived
-            if (currentHourMin < slotOpenTime) {
+            // Window-based check: is `now` inside [openTimestamp, closeTimestamp) for this job + slot?
+            const activeWindow = resolveActiveRoundWindow(job, slotOpenTime, slotCloseTime, isMultiSlot, now);
+            if (!activeWindow) {
               continue;
             }
+            matchedAnySlotWindow = true;
 
-            // For multi-slot or unlimited mode, don't create if current time has passed slot close_time
-            if ((isMultiSlot || (job.creation_frequency || 'once_per_day') === 'unlimited') && currentHourMin >= slotCloseTime) {
-              continue;
-            }
+            const closeDateStr = activeWindow.closeDateStr;
+            const openTimestamp = activeWindow.openTimestamp;
+            const closeTimestamp = activeWindow.closeTimestamp;
 
-            // Resolve close date (Domain Rule #1: round_date MUST be the close date!)
-            let closeDateStr: string;
-            if (isMultiSlot) {
-              closeDateStr = roundDateStr;
-            } else if (job.schedule_mode === 'monthly' && job.close_day !== null && job.close_day !== undefined && job.close_day !== '') {
-              closeDateStr = resolveMonthlyCloseDateStr(roundDateStr, job.close_day, job.close_day_offset || 0);
-            } else {
-              const effectiveOffset = Number(job.close_day_offset || 0) || (slotCloseTime < slotOpenTime ? 1 : 0);
-              closeDateStr = bkkDateStrWithOffset(effectiveOffset);
-            }
-
-            // Deduplication check
-            if (isMultiSlot) {
-              const { data: existingSlotRound } = await supabase
+            // Per-cycle deduplication (skipped only when dealer explicitly clicks "สร้างงวดทันที")
+            // Checks ALL rounds for this (job, closeDateStr, session_number) INCLUDING soft-deleted ones
+            // so intentionally deleted rounds do NOT respawn automatically in the same cycle.
+            if (!isManualJobTrigger) {
+              let cycleQuery = supabase
                 .from('lottery_rounds')
                 .select('id')
                 .eq('created_by_job_id', job.id)
                 .eq('round_date', closeDateStr)
-                .eq('session_number', sessionNum)
-                .is('dealer_deleted_at', null)
-                .limit(1)
-                .maybeSingle();
+                .limit(1);
 
-              if (existingSlotRound) {
+              if (sessionNum !== null) {
+                cycleQuery = cycleQuery.eq('session_number', sessionNum);
+              } else {
+                cycleQuery = cycleQuery.is('session_number', null);
+              }
+
+              const { data: existingCycleRound } = await cycleQuery.maybeSingle();
+              if (existingCycleRound) {
+                results.push({ job_id: job.id, session: sessionNum, status: 'skipped', reason: 'already_created_for_cycle' });
                 continue;
               }
-            } else if ((job.creation_frequency || 'once_per_day') !== 'unlimited') {
-              let alreadyCreatedToday = false;
-              if (job.last_created_at) {
-                const lastRunBkkDate = new Date(new Date(job.last_created_at).toLocaleString("en-US", { timeZone: "Asia/Bangkok" }));
-                const lastRunDatePart = lastRunBkkDate.getFullYear() + '-' +
-                                        String(lastRunBkkDate.getMonth() + 1).padStart(2, '0') + '-' +
-                                        String(lastRunBkkDate.getDate()).padStart(2, '0');
-                if (lastRunDatePart === roundDateStr) {
-                  alreadyCreatedToday = true;
-                }
-              }
 
-              if (alreadyCreatedToday) {
-                results.push({ job_id: job.id, status: 'skipped', reason: 'already_created_today' });
+              // Extra guard for single-slot jobs: if an empty/test round was hard-deleted after creation
+              // within this same window, last_created_at still falls inside [openTimestamp, closeTimestamp).
+              if (!isMultiSlot && (job.creation_frequency || 'once_per_day') !== 'unlimited' && wasJobCreatedInWindow(job.last_created_at, activeWindow)) {
+                results.push({ job_id: job.id, session: sessionNum, status: 'skipped', reason: 'already_created_for_cycle' });
                 continue;
               }
             }
 
-            const openTimestamp = formatLocalDateTimeStr(roundDateStr, slotOpenTime);
-            const closeTimestamp = formatLocalDateTimeStr(closeDateStr, slotCloseTime);
             const baseLotteryName = job.name || LOTTERY_TYPE_NAMES[job.lottery_type] || 'หวยอัตโนมัติ';
             const lotteryName = isMultiSlot
               ? `${baseLotteryName} (${slotItem.name || `รอบ ${sessionNum}`})`
@@ -8196,6 +8202,10 @@ serve(async (req) => {
               .eq('id', job.id);
 
             results.push({ job_id: job.id, session: sessionNum, status: 'success', round_id: round.id });
+          }
+
+          if (!matchedAnySlotWindow && isManualJobTrigger) {
+            results.push({ job_id: job.id, status: 'skipped', reason: 'outside_schedule_window' });
           }
         } catch (itemErr: any) {
           console.error(`Error processing job ${job.id}:`, itemErr);

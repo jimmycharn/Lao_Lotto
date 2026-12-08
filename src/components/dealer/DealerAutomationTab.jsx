@@ -103,6 +103,7 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
     // Modal / Form state for creating/editing job
     const [isFormOpen, setIsFormOpen] = useState(false)
     const [editingJobId, setEditingJobId] = useState(null)
+    const [runningJobId, setRunningJobId] = useState(null)
     const [jobForm, setJobForm] = useState({
         name: '',
         lottery_type: 'lao',
@@ -308,6 +309,35 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
         } catch (err) {
             console.error('Error toggling job status:', err)
             toast.error('ไม่สามารถอัปเดตสถานะการใช้งานได้')
+        }
+    }
+
+    const handleRunJobNow = async (job) => {
+        if (runningJobId) return
+        setRunningJobId(job.id)
+        try {
+            const { data, error } = await supabase.functions.invoke('line-bot', {
+                body: { action: 'auto_create', job_id: job.id }
+            })
+            if (error) throw error
+            const jobResult = Array.isArray(data?.results) ? data.results[0] : null
+            if (jobResult?.status === 'success') {
+                toast.success(`สร้างงวด "${job.name}" เรียบร้อยแล้ว!`)
+                fetchJobs()
+            } else if (jobResult?.reason === 'overlapping_active_round') {
+                toast.warning('มีงวดหวยประเภทนี้อยู่ในระบบแล้ว (ยังไม่ปิดรับ) จึงไม่ได้สร้างซ้ำ')
+            } else if (jobResult?.reason === 'outside_schedule_window') {
+                toast.info('ขณะนี้อยู่นอกช่วงวัน/เวลาเปิดรับที่ตั้งไว้ของรายการนี้')
+            } else if (jobResult?.status === 'failed' || jobResult?.status === 'error') {
+                toast.error(`สร้างงวดไม่สำเร็จ: ${jobResult.error || 'กรุณาลองใหม่'}`)
+            } else {
+                toast.info('ไม่สามารถสร้างงวดได้ในขณะนี้ (อาจอยู่นอกช่วงเวลาหรือมีงวดเปิดอยู่แล้ว)')
+            }
+        } catch (err) {
+            console.error('Error manually triggering automation job:', err)
+            toast.error('เกิดข้อผิดพลาดในการสั่งสร้างงวดทันที')
+        } finally {
+            setRunningJobId(null)
         }
     }
 
@@ -669,7 +699,16 @@ export default function DealerAutomationTab({ user, profile, allowedLotteryTypes
                                                             </p>
                                                         </div>
 
-                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                                            <button
+                                                                onClick={() => handleRunJobNow(job)}
+                                                                disabled={runningJobId === job.id}
+                                                                title="สั่งสร้างงวดสำหรับช่วงเวลาปัจจุบันทันที (ใช้เมื่อเผลอลบงวดหรืออยากเปิดรอบทันที)"
+                                                                className="btn btn-secondary"
+                                                                style={{ padding: '0.3rem 0.7rem', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
+                                                            >
+                                                                ⚡ {runningJobId === job.id ? 'กำลังสร้าง...' : 'สร้างงวดทันที'}
+                                                            </button>
                                                             <button
                                                                 onClick={() => handleToggleJobActive(job)}
                                                                 title={job.is_active ? 'กดเพื่อปิดใช้งานชั่วคราว' : 'กดเพื่อเปิดใช้งาน'}
