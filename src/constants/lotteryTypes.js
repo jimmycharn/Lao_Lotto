@@ -3,9 +3,26 @@ export const LOTTERY_TYPES = {
     'thai': 'หวยไทย',
     'lao': 'หวยลาว',
     'hanoi': 'หวยฮานอย',
+    'malay_magnum': 'หวยมาเลย์ Magnum',
+    'malay_toto': 'หวยมาเลย์ Toto',
+    'malay_damacai': 'หวยมาเลย์ Da Ma Cai',
     'stock': 'หวยหุ้น',
     'yeekee': 'หวยยี่กี',
     'other': 'อื่นๆ'
+}
+
+const MALAY_BET_TYPES_CONFIG = {
+    '4_a1': { label: '4 ตัว A1 (รางวัลที่ 1)', defaultLimit: 500 },
+    '4_b1': { label: '4 ตัว B1 (รางวัลที่ 2)', defaultLimit: 500 },
+    '4_c1': { label: '4 ตัว C1 (รางวัลที่ 3)', defaultLimit: 500 },
+    '4_small': { label: '4 ตัวเล็ก (ล)', defaultLimit: 500 },
+    '4_big': { label: '4 ตัวใหญ่ (ญ)', defaultLimit: 500 },
+    '3_top': { label: '3 ตัวบน', defaultLimit: 500 },
+    '3_tod': { label: '3 ตัวโต๊ด', defaultLimit: 1000 },
+    '2_top': { label: '2 ตัวบน', defaultLimit: 1000 },
+    '2_bottom': { label: '2 ตัวล่าง', defaultLimit: 1000 },
+    'run_top': { label: 'วิ่งบน', defaultLimit: 5000 },
+    'run_bottom': { label: 'วิ่งล่าง', defaultLimit: 5000 }
 }
 
 // Bet types by lottery type (matching user_settings structure)
@@ -101,7 +118,10 @@ export const BET_TYPES_BY_LOTTERY = {
     stock: {
         '2_top': { label: '2 ตัวบน', defaultLimit: 1000 },
         '2_bottom': { label: '2 ตัวล่าง', defaultLimit: 1000 }
-    }
+    },
+    malay_magnum: MALAY_BET_TYPES_CONFIG,
+    malay_toto: MALAY_BET_TYPES_CONFIG,
+    malay_damacai: MALAY_BET_TYPES_CONFIG
 }
 
 // Legacy bet type labels (for displaying results/submissions)
@@ -157,6 +177,11 @@ export const BET_TYPES = {
     '4_top': '4 ตัวตรง',
     '4_tod': '4 ตัวโต๊ด',
     '4_float': '4 ตัวลอย',
+    '4_a1': '4 ตัว A1',
+    '4_b1': '4 ตัว B1',
+    '4_c1': '4 ตัว C1',
+    '4_small': '4 ตัวเล็ก (ล)',
+    '4_big': '4 ตัวใหญ่ (ญ)',
     
     // 4 ตัวชุด Prize Types
     '3_straight_set': '3 ตัวตรงชุด',
@@ -209,6 +234,11 @@ export const BET_TYPES_WITH_DIGITS = {
     // 4 Digits
     '4_set': { label: '4 ตัวชุด', digits: 4 },
     '4_float': { label: '4 ตัวลอย', digits: 4 },
+    '4_a1': { label: '4 ตัว A1', digits: 4 },
+    '4_b1': { label: '4 ตัว B1', digits: 4 },
+    '4_c1': { label: '4 ตัว C1', digits: 4 },
+    '4_small': { label: '4 ตัวเล็ก (ล)', digits: 4 },
+    '4_big': { label: '4 ตัวใหญ่ (ญ)', digits: 4 },
 
     // 5 Digits
     '5_float': { label: '5 ตัวลอย', digits: 5 },
@@ -228,7 +258,7 @@ export const DEFAULT_COMMISSIONS = {
     'front_bottom_1': 15, 'back_bottom_1': 15,
     '2_top': 15, '2_front': 15, '2_center': 15, '2_spread': 15, '2_run': 15, '2_bottom': 15,
     '3_top': 30, '3_tod': 15, '3_bottom': 15, '3_front': 15, '3_back': 15,
-    '4_tod': 15, '4_set': 15, '4_float': 15, '5_float': 15, '6_top': 15
+    '4_tod': 15, '4_set': 15, '4_float': 15, '4_a1': 15, '4_b1': 15, '4_c1': 15, '4_small': 15, '4_big': 15, '5_float': 15, '6_top': 15
 }
 
 // Default payout rates per bet type
@@ -239,7 +269,7 @@ export const DEFAULT_PAYOUTS = {
     'front_bottom_1': 6, 'back_bottom_1': 6,
     '2_top': 65, '2_front': 65, '2_center': 65, '2_run': 10, '2_bottom': 65,
     '3_top': 550, '3_tod': 100, '3_bottom': 135, '3_front': 100, '3_back': 135,
-    '4_float': 20, '4_tod': 100, '5_float': 10, '6_top': 1000000
+    '4_float': 20, '4_tod': 100, '4_a1': 4500, '4_b1': 4500, '4_c1': 4500, '4_small': 3000, '4_big': 2000, '5_float': 10, '6_top': 1000000
 }
 
 // Normalize aliased bet types to their canonical base type for settings/payout lookups
@@ -368,6 +398,7 @@ export function getLotteryTypeKey(lotteryType) {
     if (lotteryType === 'thai') return 'thai'
     if (lotteryType === 'lao' || lotteryType === 'hanoi') return 'lao'
     if (lotteryType === 'stock') return 'stock'
+    if (lotteryType === 'malay_magnum' || lotteryType === 'malay_toto' || lotteryType === 'malay_damacai' || lotteryType === 'malay') return 'malay'
     return 'thai'
 }
 

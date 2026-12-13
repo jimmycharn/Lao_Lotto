@@ -106,6 +106,37 @@ export default function MemberSettings({ member, onClose, isInline = false }) {
             returnExcessOnOverflow: false,
             '2_top': { commission: 15, payout: 65, bonus: 0 },
             '2_bottom': { commission: 15, payout: 65, bonus: 0 }
+        },
+        malay: {
+            bonusEnabled: false,
+            returnExcessOnOverflow: false,
+            '4_a1': { commission: 15, payout: 4500, bonus: 0 },
+            '4_b1': { commission: 15, payout: 4500, bonus: 0 },
+            '4_c1': { commission: 15, payout: 4500, bonus: 0 },
+            '4_small': {
+                commission: 15,
+                payout: 3000,
+                payout_a: 3000,
+                payout_b: 2000,
+                payout_c: 1000,
+                bonus: 0
+            },
+            '4_big': {
+                commission: 15,
+                payout: 2000,
+                payout_a: 2000,
+                payout_b: 1000,
+                payout_c: 500,
+                payout_special: 250,
+                payout_consolation: 75,
+                bonus: 0
+            },
+            '3_top': { commission: 15, payout: 800, bonus: 0 },
+            '3_tod': { commission: 15, payout: 120, bonus: 0 },
+            '2_top': { commission: 15, payout: 90, bonus: 0 },
+            '2_bottom': { commission: 15, payout: 90, bonus: 0 },
+            'run_top': { commission: 10, payout: 3.2, bonus: 0 },
+            'run_bottom': { commission: 10, payout: 4.2, bonus: 0 }
         }
     })
 
@@ -165,6 +196,19 @@ export default function MemberSettings({ member, onClose, isInline = false }) {
         stock: {
             '2_top': '2 ตัวบน',
             '2_bottom': '2 ตัวล่าง'
+        },
+        malay: {
+            '4_a1': '4 ตัว A1 (รางวัลที่ 1)',
+            '4_b1': '4 ตัว B1 (รางวัลที่ 2)',
+            '4_c1': '4 ตัว C1 (รางวัลที่ 3)',
+            '4_small': '4 ตัวเล็ก (ล)',
+            '4_big': '4 ตัวใหญ่ (ญ)',
+            '3_top': '3 ตัวบน',
+            '3_tod': '3 ตัวโต๊ด',
+            '2_top': '2 ตัวบน',
+            '2_bottom': '2 ตัวล่าง',
+            'run_top': 'วิ่งบน',
+            'run_bottom': 'วิ่งล่าง'
         }
     }
 
@@ -374,6 +418,7 @@ export default function MemberSettings({ member, onClose, isInline = false }) {
         { key: 'thai', label: 'หวยไทย' },
         { key: 'lao', label: 'หวยลาว' },
         { key: 'hanoi', label: 'หวยฮานอย' },
+        { key: 'malay', label: 'หวยมาเลย์' },
         { key: 'stock', label: 'หวยหุ้น' }
     ]
 
@@ -597,6 +642,109 @@ export default function MemberSettings({ member, onClose, isInline = false }) {
                             </div>
                         )}
 
+                        {/* Malay 4D Multi-Tier Payout Settings (4 ตัวเล็ก ล & 4 ตัวใหญ่ ญ) */}
+                        {activeTab === 'malay' && settings.malay && (
+                            <div className="set-settings-section" style={{ marginBottom: '1rem' }}>
+                                <div className="section-header" style={{ marginBottom: '0.75rem' }}>
+                                    <FiPackage /> อัตราจ่ายหวยมาเลย์ 4 ตัว (ใช้ร่วมกันทั้ง Magnum / Toto / Da Ma Cai)
+                                </div>
+
+                                {/* 4 ตัวเล็ก (ล) — 3 tiers */}
+                                <div style={{ marginBottom: '1rem', padding: '0.75rem', borderRadius: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--color-border)' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                                        <strong style={{ color: 'var(--color-primary)' }}>4 ตัวเล็ก (ล / ชล) — ตรวจ 3 รางวัลใหญ่</strong>
+                                        <div className="input-group" style={{ width: 'auto' }}>
+                                            <span className="input-suffix" style={{ marginRight: '0.35rem' }}>ค่าคอม</span>
+                                            <input
+                                                type="number"
+                                                className="form-input small"
+                                                style={{ width: '72px' }}
+                                                value={settings.malay['4_small']?.commission ?? 15}
+                                                onChange={e => updateSetting('malay', '4_small', 'commission', e.target.value)}
+                                                onKeyDown={handleSettingsInputKeyDown}
+                                                onFocus={handleSettingsInputFocus}
+                                            />
+                                            <span className="input-suffix">%</span>
+                                        </div>
+                                    </div>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.5rem' }}>
+                                        {[
+                                            { field: 'payout_a', label: 'รางวัลที่ 1 (A)', fallback: 3000 },
+                                            { field: 'payout_b', label: 'รางวัลที่ 2 (B)', fallback: 2000 },
+                                            { field: 'payout_c', label: 'รางวัลที่ 3 (C)', fallback: 1000 }
+                                        ].map(({ field, label, fallback }) => (
+                                            <div key={field}>
+                                                <label style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', display: 'block', marginBottom: '0.2rem' }}>{label}</label>
+                                                <div className="input-group">
+                                                    <input
+                                                        type="number"
+                                                        className="form-input small"
+                                                        value={settings.malay['4_small']?.[field] ?? fallback}
+                                                        onChange={e => {
+                                                            const val = Number(e.target.value)
+                                                            updateSetting('malay', '4_small', field, val)
+                                                            if (field === 'payout_a') updateSetting('malay', '4_small', 'payout', val)
+                                                        }}
+                                                        onKeyDown={handleSettingsInputKeyDown}
+                                                        onFocus={handleSettingsInputFocus}
+                                                    />
+                                                    <span className="input-suffix">เท่า</span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* 4 ตัวใหญ่ (ญ) — 5 tiers */}
+                                <div style={{ padding: '0.75rem', borderRadius: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--color-border)' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                                        <strong style={{ color: 'var(--color-primary)' }}>4 ตัวใหญ่ (ญ / ชญ) — ตรวจครบ 23 รางวัล</strong>
+                                        <div className="input-group" style={{ width: 'auto' }}>
+                                            <span className="input-suffix" style={{ marginRight: '0.35rem' }}>ค่าคอม</span>
+                                            <input
+                                                type="number"
+                                                className="form-input small"
+                                                style={{ width: '72px' }}
+                                                value={settings.malay['4_big']?.commission ?? 15}
+                                                onChange={e => updateSetting('malay', '4_big', 'commission', e.target.value)}
+                                                onKeyDown={handleSettingsInputKeyDown}
+                                                onFocus={handleSettingsInputFocus}
+                                            />
+                                            <span className="input-suffix">%</span>
+                                        </div>
+                                    </div>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '0.5rem' }}>
+                                        {[
+                                            { field: 'payout_a', label: 'รางวัลที่ 1 (A)', fallback: 2000 },
+                                            { field: 'payout_b', label: 'รางวัลที่ 2 (B)', fallback: 1000 },
+                                            { field: 'payout_c', label: 'รางวัลที่ 3 (C)', fallback: 500 },
+                                            { field: 'payout_special', label: 'รางวัลพิเศษ (10)', fallback: 250 },
+                                            { field: 'payout_consolation', label: 'รางวัลปลอบใจ (10)', fallback: 75 }
+                                        ].map(({ field, label, fallback }) => (
+                                            <div key={field}>
+                                                <label style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', display: 'block', marginBottom: '0.2rem' }}>{label}</label>
+                                                <div className="input-group">
+                                                    <input
+                                                        type="number"
+                                                        className="form-input small"
+                                                        value={settings.malay['4_big']?.[field] ?? fallback}
+                                                        onChange={e => {
+                                                            const val = Number(e.target.value)
+                                                            updateSetting('malay', '4_big', field, val)
+                                                            if (field === 'payout_a') updateSetting('malay', '4_big', 'payout', val)
+                                                        }}
+                                                        onKeyDown={handleSettingsInputKeyDown}
+                                                        onFocus={handleSettingsInputFocus}
+                                                    />
+                                                    <span className="input-suffix">เท่า</span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         {/* Regular Bet Types Table */}
                         <div className="settings-table-wrap">
                             <table className="settings-table">
@@ -610,7 +758,7 @@ export default function MemberSettings({ member, onClose, isInline = false }) {
                                 </thead>
                                 <tbody>
                                     {Object.entries(settings[activeTab] || {})
-                                        .filter(([key]) => key !== '4_set' && key !== 'bonusEnabled' && key !== 'returnExcessOnOverflow')
+                                        .filter(([key]) => key !== '4_set' && key !== '4_small' && key !== '4_big' && key !== 'bonusEnabled' && key !== 'returnExcessOnOverflow')
                                         .map(([key, value]) => (
                                             <tr key={key}>
                                                 <td className="type-cell">

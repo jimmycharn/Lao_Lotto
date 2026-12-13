@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { useToast } from '../../contexts/ToastContext'
 import { FiCheck, FiX, FiEdit2 } from 'react-icons/fi'
 import { LOTTERY_TYPES } from '../../constants/lotteryTypes'
+import { isMalayLottery, buildMalayWinningNumbers, parseQuickPasteMalay23 } from '../../utils/malay4dHelper'
 import { deductAdditionalCreditForRound, deductProfitBasedCredit, reconcileProfitCreditOnDealerEdit } from '../../utils/creditCheck'
 
 export default function ResultsModal({ round, onClose }) {
@@ -22,7 +23,16 @@ export default function ResultsModal({ round, onClose }) {
     const [laoForm, setLaoForm] = useState({ '4_set': '' })
     const [hanoiForm, setHanoiForm] = useState({ '4_set': '', '2_bottom': '' })
     const [stockForm, setStockForm] = useState({ '2_top': '', '2_bottom': '' })
+    const [malayForm, setMalayForm] = useState({
+        prize_1: '',
+        prize_2: '',
+        prize_3: '',
+        special: Array(10).fill(''),
+        consolation: Array(10).fill('')
+    })
+    const [malayQuickPaste, setMalayQuickPaste] = useState('')
     const [loading, setLoading] = useState(false)
+    const isMalay = isMalayLottery(lotteryType)
 
     useEffect(() => {
         if (isEditing && round.winning_numbers) {
@@ -43,9 +53,17 @@ export default function ResultsModal({ round, onClose }) {
                 setHanoiForm({ '4_set': wn['4_set'] || '', '2_bottom': wn['2_bottom'] || '' })
             } else if (lotteryType === 'stock') {
                 setStockForm({ '2_top': wn['2_top'] || '', '2_bottom': wn['2_bottom'] || '' })
+            } else if (isMalay) {
+                setMalayForm({
+                    prize_1: wn.prize_1 || '',
+                    prize_2: wn.prize_2 || '',
+                    prize_3: wn.prize_3 || '',
+                    special: Array.from({ length: 10 }, (_, i) => wn.special?.[i] || ''),
+                    consolation: Array.from({ length: 10 }, (_, i) => wn.consolation?.[i] || '')
+                })
             }
         }
-    }, [round, isEditing, lotteryType])
+    }, [round, isEditing, lotteryType, isMalay])
 
     const getDerivedNumbers = () => {
         if (lotteryType === 'lao') {
@@ -68,6 +86,15 @@ export default function ResultsModal({ round, onClose }) {
             return {
                 '2_top': six.length >= 2 ? six.slice(-2) : '',
                 '3_top': six.length >= 3 ? six.slice(-3) : ''
+            }
+        }
+        if (isMalay) {
+            const p1 = malayForm.prize_1 || ''
+            const p2 = malayForm.prize_2 || ''
+            return {
+                '3_top': p1.length === 4 ? p1.slice(-3) : '',
+                '2_top': p1.length === 4 ? p1.slice(-2) : '',
+                '2_bottom': p2.length === 4 ? p2.slice(-2) : ''
             }
         }
         return {}
@@ -112,6 +139,9 @@ export default function ResultsModal({ round, onClose }) {
                 '2_bottom': stockForm['2_bottom']
             }
         }
+        if (isMalay) {
+            return buildMalayWinningNumbers(malayForm)
+        }
         return {}
     }
 
@@ -132,7 +162,8 @@ export default function ResultsModal({ round, onClose }) {
             if (roundError) throw roundError
 
             let winCount = 0
-            const { data, error: rpcError } = await supabase.rpc('calculate_round_winners', { p_round_id: round.id })
+            const winnerRpcName = isMalay ? 'calculate_malay_round_winners' : 'calculate_round_winners'
+            const { data, error: rpcError } = await supabase.rpc(winnerRpcName, { p_round_id: round.id })
             if (rpcError) {
                 console.error('Error running calculate_round_winners:', rpcError)
                 toast.warning('บันทึกผลรางวัลแล้ว แต่คำนวณผู้ถูกรางวัลไม่สำเร็จ กรุณาลองกดบันทึกผลอีกครั้ง')
@@ -301,6 +332,116 @@ export default function ResultsModal({ round, onClose }) {
                             <div className="stock-inputs-row">
                                 {renderNumberInput('2 ตัวบน', stockForm['2_top'], val => setStockForm({ ...stockForm, '2_top': val }), 2, '00')}
                                 {renderNumberInput('2 ตัวล่าง', stockForm['2_bottom'], val => setStockForm({ ...stockForm, '2_bottom': val }), 2, '00')}
+                            </div>
+                        </div>
+                    )}
+
+                    {isMalay && (
+                        <div className="results-form results-form-malay" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                            {/* Quick Paste 23 Numbers */}
+                            <div style={{ padding: '0.75rem', borderRadius: '8px', background: 'rgba(212, 175, 55, 0.08)', border: '1px solid rgba(212, 175, 55, 0.25)' }}>
+                                <label className="form-label" style={{ fontSize: '0.82rem', marginBottom: '0.35rem' }}>
+                                    ⚡ วางผลรางวัล 23 ตัวแบบด่วน (ลำดับ: A, B, C, พิเศษ 10, ปลอบใจ 10)
+                                </label>
+                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
+                                    <textarea
+                                        rows={2}
+                                        className="form-input"
+                                        style={{ flex: 1, fontSize: '0.82rem', resize: 'vertical' }}
+                                        placeholder="วางข้อความที่มีเลข 4 ตัว 23 รางวัล แล้วกดแยกเลขอัตโนมัติ..."
+                                        value={malayQuickPaste}
+                                        onChange={e => setMalayQuickPaste(e.target.value)}
+                                    />
+                                    <button
+                                        type="button"
+                                        className="btn btn-secondary"
+                                        style={{ whiteSpace: 'nowrap', padding: '0.45rem 0.75rem', fontSize: '0.8rem' }}
+                                        onClick={() => {
+                                            const parsed = parseQuickPasteMalay23(malayQuickPaste)
+                                            if (parsed.totalFound === 0) {
+                                                toast.warning('ไม่พบเลข 4 ตัวในข้อความที่วาง')
+                                                return
+                                            }
+                                            setMalayForm({
+                                                prize_1: parsed.prize_1,
+                                                prize_2: parsed.prize_2,
+                                                prize_3: parsed.prize_3,
+                                                special: parsed.special,
+                                                consolation: parsed.consolation
+                                            })
+                                            toast.success(`กระจายเลข 4 ตัวลงช่องแล้ว ${Math.min(23, parsed.totalFound)}/23 รางวัล`)
+                                        }}
+                                    >
+                                        แยกเลขลงช่อง
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Top 3 Prizes: A, B, C */}
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.6rem' }}>
+                                {renderNumberInput('🏆 รางวัลที่ 1 (A)', malayForm.prize_1, val => setMalayForm(prev => ({ ...prev, prize_1: val })), 4, '0000')}
+                                {renderNumberInput('🥈 รางวัลที่ 2 (B)', malayForm.prize_2, val => setMalayForm(prev => ({ ...prev, prize_2: val })), 4, '0000')}
+                                {renderNumberInput('🥉 รางวัลที่ 3 (C)', malayForm.prize_3, val => setMalayForm(prev => ({ ...prev, prize_3: val })), 4, '0000')}
+                            </div>
+
+                            {(derived['3_top'] || derived['2_bottom']) && renderDerivedPreview({
+                                '3 ตัวบน (จาก A)': derived['3_top'],
+                                '2 ตัวบน (จาก A)': derived['2_top'],
+                                '2 ตัวล่าง (จาก B)': derived['2_bottom']
+                            })}
+
+                            {/* 10 Special Prizes */}
+                            <div>
+                                <div className="form-section-label" style={{ marginBottom: '0.45rem' }}>⭐ รางวัลพิเศษ — Special (10 รางวัล)</div>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.45rem' }}>
+                                    {malayForm.special.map((val, idx) => (
+                                        <input
+                                            key={`sp-${idx}`}
+                                            type="text"
+                                            inputMode="numeric"
+                                            maxLength={4}
+                                            className="form-input"
+                                            style={{ textAlign: 'center', fontFamily: 'monospace', fontWeight: 600, padding: '0.45rem 0.25rem' }}
+                                            placeholder={`S${idx + 1}`}
+                                            value={val}
+                                            onChange={e => {
+                                                const digits = e.target.value.replace(/\D/g, '').slice(0, 4)
+                                                setMalayForm(prev => {
+                                                    const next = [...prev.special]
+                                                    next[idx] = digits
+                                                    return { ...prev, special: next }
+                                                })
+                                            }}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* 10 Consolation Prizes */}
+                            <div>
+                                <div className="form-section-label" style={{ marginBottom: '0.45rem' }}>🎁 รางวัลปลอบใจ — Consolation (10 รางวัล)</div>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.45rem' }}>
+                                    {malayForm.consolation.map((val, idx) => (
+                                        <input
+                                            key={`cs-${idx}`}
+                                            type="text"
+                                            inputMode="numeric"
+                                            maxLength={4}
+                                            className="form-input"
+                                            style={{ textAlign: 'center', fontFamily: 'monospace', fontWeight: 600, padding: '0.45rem 0.25rem' }}
+                                            placeholder={`C${idx + 1}`}
+                                            value={val}
+                                            onChange={e => {
+                                                const digits = e.target.value.replace(/\D/g, '').slice(0, 4)
+                                                setMalayForm(prev => {
+                                                    const next = [...prev.consolation]
+                                                    next[idx] = digits
+                                                    return { ...prev, consolation: next }
+                                                })
+                                            }}
+                                        />
+                                    ))}
+                                </div>
                             </div>
                         </div>
                     )}

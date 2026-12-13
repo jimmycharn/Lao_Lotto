@@ -8,6 +8,7 @@ import { useModalBackButton } from '../utils/useModalBackButton'
 import { useAuth } from '../contexts/AuthContext'
 import { getForcedBillNote } from '../utils/forcedBillNote'
 import { getDefaultTypeKey, getSavedDefaultType, resolveDefaultButtonIndex, shouldPersistDefaultType, canInsertAsterisk } from '../utils/writeSubmissionDefaults'
+import { isMalayLottery, isFourOfAKind, generateUnique4DPermutations } from '../utils/malay4dHelper'
 import './WriteSubmissionModal.css'
 
 // Shared AudioContext for low-latency sound playback
@@ -241,8 +242,49 @@ const parseLine = (line) => {
             }
         }
     } else if (numLen === 4) {
-        // 4 digits: 4ตัวชุด, ลอยแพ, คูณชุด
-        if (typeStr.includes('คูณชุด')) {
+        // 4 digits: Malay 4D (A1/B1/C1/ล/ญ/ชล/ชญ/ชุดA1) OR Lao/Thai (4ตัวชุด, ลอยแพ, คูณชุด)
+        const lowerType = typeStr.toLowerCase().trim()
+        if (lowerType === 'ชญ' || lowerType.includes('ชุดใหญ่')) {
+            if (isFourOfAKind(numbers)) {
+                return { error: 'เลขโฟร์ (ซ้ำ 4 ตัว) ไม่สามารถแทงแบบชุดได้ กรุณาแทงแบบ ใหญ่ (ญ) ตรงๆ ค่ะ' }
+            }
+            betType = '4_big'
+            specialType = 'malayPerm'
+        } else if (lowerType === 'ชล' || lowerType.includes('ชุดเล็ก')) {
+            if (isFourOfAKind(numbers)) {
+                return { error: 'เลขโฟร์ (ซ้ำ 4 ตัว) ไม่สามารถแทงแบบชุดได้ กรุณาแทงแบบ เล็ก (ล) ตรงๆ ค่ะ' }
+            }
+            betType = '4_small'
+            specialType = 'malayPerm'
+        } else if (lowerType === 'ชุดa1' || lowerType === 'ชุด a1') {
+            if (isFourOfAKind(numbers)) {
+                return { error: 'เลขโฟร์ (ซ้ำ 4 ตัว) ไม่สามารถแทงแบบชุดได้ กรุณาแทงแบบ A1 ตรงๆ ค่ะ' }
+            }
+            betType = '4_a1'
+            specialType = 'malayPerm'
+        } else if (lowerType === 'ชุดb1' || lowerType === 'ชุด b1') {
+            if (isFourOfAKind(numbers)) {
+                return { error: 'เลขโฟร์ (ซ้ำ 4 ตัว) ไม่สามารถแทงแบบชุดได้ กรุณาแทงแบบ B1 ตรงๆ ค่ะ' }
+            }
+            betType = '4_b1'
+            specialType = 'malayPerm'
+        } else if (lowerType === 'ชุดc1' || lowerType === 'ชุด c1') {
+            if (isFourOfAKind(numbers)) {
+                return { error: 'เลขโฟร์ (ซ้ำ 4 ตัว) ไม่สามารถแทงแบบชุดได้ กรุณาแทงแบบ C1 ตรงๆ ค่ะ' }
+            }
+            betType = '4_c1'
+            specialType = 'malayPerm'
+        } else if (lowerType === 'a1') {
+            betType = '4_a1'
+        } else if (lowerType === 'b1') {
+            betType = '4_b1'
+        } else if (lowerType === 'c1') {
+            betType = '4_c1'
+        } else if (lowerType === 'ญ' || lowerType === 'ใหญ่' || lowerType === 'big') {
+            betType = '4_big'
+        } else if (lowerType === 'ล' || lowerType === 'เล็ก' || lowerType === 'small') {
+            betType = '4_small'
+        } else if (typeStr.includes('คูณชุด')) {
             betType = '3_top'
             specialType = '3xPerm'
         } else if (typeStr.includes('4ตัวชุด') || typeStr.includes('ชุด')) {
@@ -336,7 +378,16 @@ const generateEntries = (parsed, entryId, rawLine, options = {}) => {
         return entries
     }
 
-    if (specialType === '3xPerm') {
+    if (specialType === 'malayPerm') {
+        // Malaysia 4D permutation set (ชญ / ชล / ชุด A1/B1/C1) -> expand to all unique 4D gates
+        const perms = generateUnique4DPermutations(numbers)
+        entryCount = perms.length
+        totalAmount = amount * perms.length
+
+        perms.forEach(p => {
+            entries.push({ numbers: p, amount, betType, entryId, displayText, displayAmount: totalAmount })
+        })
+    } else if (specialType === '3xPerm') {
         // 4 or 5 digit number -> generate all 3-digit combinations
         const combos = get3DigitCombinations(numbers)
         entryCount = combos.length
@@ -1042,6 +1093,21 @@ export default function WriteSubmissionModal({
                 }
             }
         } else if (numLen === 4) {
+            if (isMalayLottery(lotteryType)) {
+                const isFourSame = isFourOfAKind(numbers)
+                const gateCount = isFourSame ? 1 : generateUnique4DPermutations(numbers).length
+                buttons.push({ label: 'ใหญ่ (ญ)', value: 'ใหญ่', autoSubmit: true })
+                buttons.push({ label: 'เล็ก (ล)', value: 'เล็ก', autoSubmit: true })
+                if (!isFourSame) {
+                    buttons.push({ label: `ชญ (${gateCount})`, value: 'ชญ', autoSubmit: true })
+                    buttons.push({ label: `ชล (${gateCount})`, value: 'ชล', autoSubmit: true })
+                    buttons.push({ label: `ชุดA1 (${gateCount})`, value: 'ชุดA1', autoSubmit: true })
+                }
+                buttons.push({ label: 'A1', value: 'A1', autoSubmit: true })
+                buttons.push({ label: 'B1', value: 'B1', autoSubmit: true })
+                buttons.push({ label: 'C1', value: 'C1', autoSubmit: true })
+                return buttons
+            }
             // For 4-digit คูณชุด, use 3-digit perm count (not full permutation count)
             const perm3Count = get3DigitPermCount(numbers)
             if (endsWithAsterisk) {
@@ -2808,6 +2874,21 @@ export default function WriteSubmissionModal({
                 }
             }
         } else if (numLen === 4) {
+            if (isMalayLottery(lotteryType)) {
+                const isFourSame = isFourOfAKind(numbers)
+                const gateCount = isFourSame ? 1 : generateUnique4DPermutations(numbers).length
+                buttons.push({ label: 'ใหญ่ (ญ)', value: 'ใหญ่', autoSubmit: true })
+                buttons.push({ label: 'เล็ก (ล)', value: 'เล็ก', autoSubmit: true })
+                if (!isFourSame) {
+                    buttons.push({ label: `ชญ (${gateCount})`, value: 'ชญ', autoSubmit: true })
+                    buttons.push({ label: `ชล (${gateCount})`, value: 'ชล', autoSubmit: true })
+                    buttons.push({ label: `ชุดA1 (${gateCount})`, value: 'ชุดA1', autoSubmit: true })
+                }
+                buttons.push({ label: 'A1', value: 'A1', autoSubmit: true })
+                buttons.push({ label: 'B1', value: 'B1', autoSubmit: true })
+                buttons.push({ label: 'C1', value: 'C1', autoSubmit: true })
+                return buttons
+            }
             // 4 digits - use 3-digit perm count for คูณชุด
             const perm3Count = get3DigitPermCount(numbers)
             if (endsWithAsterisk) {

@@ -407,14 +407,20 @@ export default function RoundAccordionItem({
 
     const getCardWinningNumberItems = (wn, lotteryType) => {
         if (!wn || typeof wn !== 'object') return []
+        const isMalay = ['malay_magnum', 'malay_toto', 'malay_damacai'].includes(lotteryType)
         const isLaoHanoi = ['lao', 'hanoi'].includes(lotteryType)
         const isThai = lotteryType === 'thai'
-        const displayOrder = isLaoHanoi
-            ? ['4_set', '3_top', '2_top', '2_bottom']
-            : isThai
-                ? (wn['6_top'] ? ['6_top', '2_bottom', '3_bottom'] : ['3_top', '2_bottom', '3_bottom'])
-                : ['6_top', '3_top', '2_top', '2_bottom', '3_bottom']
+        const displayOrder = isMalay
+            ? ['prize_1', 'prize_2', 'prize_3']
+            : isLaoHanoi
+                ? ['4_set', '3_top', '2_top', '2_bottom']
+                : isThai
+                    ? (wn['6_top'] ? ['6_top', '2_bottom', '3_bottom'] : ['3_top', '2_bottom', '3_bottom'])
+                    : ['6_top', '3_top', '2_top', '2_bottom', '3_bottom']
         const labels = {
+            'prize_1': 'A (ที่ 1)',
+            'prize_2': 'B (ที่ 2)',
+            'prize_3': 'C (ที่ 3)',
             '6_top': 'รางวัลที่ 1',
             '4_set': '4 ตัว',
             '3_top': '3 บน',
@@ -432,7 +438,7 @@ export default function RoundAccordionItem({
                     key,
                     label: labels[key] || key,
                     value: text,
-                    isMain: ['6_top', '4_set'].includes(key) || (!wn['6_top'] && !wn['4_set'] && key === '3_top')
+                    isMain: ['6_top', '4_set', 'prize_1'].includes(key) || (!wn['6_top'] && !wn['4_set'] && !wn['prize_1'] && key === '3_top')
                 }
             })
             .filter(Boolean)
