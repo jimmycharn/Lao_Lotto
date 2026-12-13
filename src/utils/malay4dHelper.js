@@ -72,8 +72,8 @@ export const DEFAULT_MALAY_PAYOUT_SETTINGS = {
         commission: 15
     },
     // Lao/Thai-style 3D / 2D / 1D / Float derived from Prize 1 (A) and Prize 2 (B)
-    'run_top': { payout: 3.2, commission: 10 },
-    'run_bottom': { payout: 4.2, commission: 10 },
+    'run_top': { payout: 3, commission: 10 },
+    'run_bottom': { payout: 4, commission: 10 },
     'pak_top': { payout: 8, commission: 20 },
     'pak_bottom': { payout: 6, commission: 20 },
     '2_top': { payout: 70, commission: 20 },
@@ -353,12 +353,12 @@ export function calculateMalaySubmissionPrize(submission, winningNumbers, malayS
         }
     } else if (betType === 'run_top') {
         if (top3 && num.length === 1 && top3.includes(num)) {
-            const rate = hasExplicitRate ? explicitRate : Number(cfg('run_top').payout || 3.2)
+            const rate = hasExplicitRate ? explicitRate : Number(cfg('run_top').payout || 3)
             hits.push({ tier: 'run_top', rate, amount: amount * rate })
         }
     } else if (betType === 'run_bottom') {
         if (bottom2 && num.length === 1 && bottom2.includes(num)) {
-            const rate = hasExplicitRate ? explicitRate : Number(cfg('run_bottom').payout || 4.2)
+            const rate = hasExplicitRate ? explicitRate : Number(cfg('run_bottom').payout || 4)
             hits.push({ tier: 'run_bottom', rate, amount: amount * rate })
         }
     } else if (betType === 'front_top_1' || betType === 'middle_top_1' || betType === 'back_top_1' || betType === 'pak_top') {
