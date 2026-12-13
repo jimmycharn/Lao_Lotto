@@ -6283,11 +6283,18 @@ export default function RoundAccordionItem({
                                                                                                                         const origItems = bill.items.filter(s => item.ids.includes(s.id))
                                                                                                                         let totalPayout = 0
                                                                                                                         let totalWinAmount = 0
+                                                                                                                        const allHits = []
                                                                                                                         for (const sub of origItems) {
                                                                                                                             const wi = getWinInfo(sub)
-                                                                                                                            if (wi) { totalWinAmount += wi.amount; totalPayout += wi.payout }
+                                                                                                                            if (wi) {
+                                                                                                                                totalWinAmount += wi.amount
+                                                                                                                                totalPayout += wi.payout
+                                                                                                                                if (Array.isArray(wi.hits)) allHits.push(...wi.hits)
+                                                                                                                            }
                                                                                                                         }
-                                                                                                                        return totalPayout > 0 ? { amount: totalWinAmount, payout: totalPayout } : null
+                                                                                                                        return totalPayout > 0
+                                                                                                                            ? { amount: totalWinAmount, payout: totalPayout, ...(allHits.length > 0 ? { hits: allHits } : {}) }
+                                                                                                                            : null
                                                                                                                     }
                                                                                                                     return getWinInfo(item)
                                                                                                                 })()
@@ -6340,6 +6347,24 @@ export default function RoundAccordionItem({
                                                                                                                             }}>
                                                                                                                                 {item.bet_type === '4_set' ? (
                                                                                                                                     <>ถูก {Math.max(1, Math.floor(winInfo.amount / (round?.set_prices?.['4_top'] || 120)))} ชุด → {round.currency_symbol}{winInfo.payout.toLocaleString()}</>
+                                                                                                                                ) : Array.isArray(winInfo.hits) && winInfo.hits.length > 0 ? (
+                                                                                                                                    <>
+                                                                                                                                        <div>
+                                                                                                                                            ถูก {winInfo.hits.length} เด้ง • {round.currency_symbol}{winInfo.amount.toLocaleString()} → {round.currency_symbol}{winInfo.payout.toLocaleString()}
+                                                                                                                                        </div>
+                                                                                                                                        <div style={{ fontSize: '0.73rem', fontWeight: '500', opacity: 0.9, marginTop: '0.15rem', lineHeight: 1.45 }}>
+                                                                                                                                            {Object.entries(
+                                                                                                                                                winInfo.hits.reduce((acc, h) => {
+                                                                                                                                                    const k = h.numbers || ''
+                                                                                                                                                    if (!acc[k]) acc[k] = []
+                                                                                                                                                    acc[k].push(`${h.label} ${round.currency_symbol}${h.amount.toLocaleString()}`)
+                                                                                                                                                    return acc
+                                                                                                                                                }, {})
+                                                                                                                                            ).map(([numKey, parts]) => (
+                                                                                                                                                <div key={numKey}>• {numKey}: {parts.join(' + ')}</div>
+                                                                                                                                            ))}
+                                                                                                                                        </div>
+                                                                                                                                    </>
                                                                                                                                 ) : (
                                                                                                                                     <>ถูก {round.currency_symbol}{winInfo.amount.toLocaleString()} → {round.currency_symbol}{winInfo.payout.toLocaleString()}</>
                                                                                                                                 )}

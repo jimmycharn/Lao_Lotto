@@ -1,6 +1,22 @@
 import { checkBetWin } from './scenarioCalculator'
 import { resolveEffectivePayoutPercent } from './numberLimits'
-import { isMalayLottery, calculateMalaySubmissionPrize } from './malay4dHelper'
+import { isMalayLottery, calculateMalaySubmissionPrize, MALAY_TIER_LABELS } from './malay4dHelper'
+
+const MALAY_4D_TYPES = new Set(['4_a1', '4_b1', '4_c1', '4_small', '4_big'])
+
+function buildMalayHits(sub, round, malaySettings, numberLimits) {
+    if (!isMalayLottery(round?.lottery_type) || !MALAY_4D_TYPES.has(sub?.bet_type)) return undefined
+    const res = calculateMalaySubmissionPrize(sub, round.winning_numbers, malaySettings || {})
+    if (!res.isWinner || !res.hits?.length) return undefined
+    const hasExplicitRate = Number.isFinite(Number(sub.payout_rate)) && Number(sub.payout_rate) > 0
+    const pctFactor = hasExplicitRate ? 1 : (resolveEffectivePayoutPercent(sub, numberLimits) / 100)
+    return res.hits.map(h => ({
+        numbers: sub.numbers,
+        tier: h.tier,
+        label: MALAY_TIER_LABELS[h.tier] || h.tier,
+        amount: Math.round(h.amount * pctFactor)
+    }))
+}
 
 /**
  * Resolve win status and payout amount for a submission item.
@@ -12,7 +28,7 @@ import { isMalayLottery, calculateMalaySubmissionPrize } from './malay4dHelper'
  * 3. Dynamic `checkBetWin` fallback when `prize_amount` is missing or 0, scaled by
  *    `resolveEffectivePayoutPercent(sub, numberLimits) / 100`.
  *
- * @returns {{ amount: number, payout: number } | null}
+ * @returns {{ amount: number, payout: number, hits?: Array<{ numbers: string, tier: string, label: string, amount: number }> } | null}
  */
 export function resolveSubmissionWinInfo({
     sub,
@@ -36,10 +52,10 @@ export function resolveSubmissionWinInfo({
                 payout: Math.round(Number(sub.prize_amount) * numSets)
             }
         }
-        return {
-            amount: sub.amount,
-            payout: Math.round(Number(sub.prize_amount))
-        }
+        const hits = buildMalayHits(sub, round, malaySettings, numberLimits)
+        return hits
+            ? { amount: sub.amount, payout: Math.round(Number(sub.prize_amount)), hits }
+            : { amount: sub.amount, payout: Math.round(Number(sub.prize_amount)) }
     }
 
     // 2. Malaysia 4D cumulative 23-prize dynamic fallback (A, B, C, 10 Special, 10 Consolation + Lao/Thai types)
@@ -48,10 +64,17 @@ export function resolveSubmissionWinInfo({
         if (res.isWinner && res.prizeAmount > 0) {
             const hasExplicitRate = Number.isFinite(Number(sub.payout_rate)) && Number(sub.payout_rate) > 0
             const pctFactor = hasExplicitRate ? 1 : (resolveEffectivePayoutPercent(sub, numberLimits) / 100)
-            return {
-                amount: sub.amount,
-                payout: Math.round(res.prizeAmount * pctFactor)
-            }
+            const hits = MALAY_4D_TYPES.has(sub.bet_type)
+                ? res.hits.map(h => ({
+                    numbers: sub.numbers,
+                    tier: h.tier,
+                    label: MALAY_TIER_LABELS[h.tier] || h.tier,
+                    amount: Math.round(h.amount * pctFactor)
+                }))
+                : undefined
+            return hits
+                ? { amount: sub.amount, payout: Math.round(res.prizeAmount * pctFactor), hits }
+                : { amount: sub.amount, payout: Math.round(res.prizeAmount * pctFactor) }
         }
         return null
     }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { extractMalay4DLines, isMalayLotteryType } from './malay4dParser'
+import { extractMalay4DLines, isMalayLotteryType, formatMalayWinningBillLines } from './malay4dParser'
 
 describe('malay4dParser', () => {
   it('identifies all 3 Malay provider lottery types', () => {
@@ -64,5 +64,52 @@ describe('malay4dParser', () => {
 
     expect(res.malayBets).toEqual([{ bet_type: '4_small', numbers: '4589', amount: 20 }])
     expect(res.remainingText).toBe('589 บน = 50x50\n78 ล่าง = 20')
+  })
+
+  it('formats multi-hit (2 เด้ง) and multi-door permutation set winners with tier breakdown', () => {
+    const wn = {
+      prize_1: '1234',
+      prize_2: '1213',
+      prize_3: '8459',
+      special: ['1234', '3112'],
+      consolation: ['2131']
+    }
+    const labels = { '4_big': '4 ตัวใหญ่ (ญ)', '4_small': '4 ตัวเล็ก (ล)' }
+
+    // 2 เด้ง on 1234 (Prize 1 + Special)
+    const lines2Hit = formatMalayWinningBillLines(
+      [{
+        sub: { id: 's1', bet_type: '4_big', numbers: '1234', amount: 20, display_bet_type: 'ชญ', entry_id: 'e1' },
+        payout: 45000
+      }],
+      wn,
+      {},
+      labels,
+      '  • '
+    )
+    expect(lines2Hit).toEqual([
+      '  • 1234=20 (ชุดใหญ่ ชญ • ถูก 2 เด้ง) [฿45,000]',
+      '    ↳ รางวัลที่ 1 (A): ฿40,000',
+      '    ↳ พิเศษ (Special): ฿5,000'
+    ])
+
+    // 3 winning doors in the same ชญ permutation set (1123=10)
+    const lines3Door = formatMalayWinningBillLines(
+      [
+        { sub: { id: 'd1', bet_type: '4_big', numbers: '1213', amount: 10, display_bet_type: 'ชญ', display_numbers: '1123', entry_id: 'e2' }, payout: 10000 },
+        { sub: { id: 'd2', bet_type: '4_big', numbers: '3112', amount: 10, display_bet_type: 'ชญ', display_numbers: '1123', entry_id: 'e2' }, payout: 2500 },
+        { sub: { id: 'd3', bet_type: '4_big', numbers: '2131', amount: 10, display_bet_type: 'ชญ', display_numbers: '1123', entry_id: 'e2' }, payout: 750 }
+      ],
+      wn,
+      {},
+      labels,
+      '  • '
+    )
+    expect(lines3Door).toEqual([
+      '  • ชุดใหญ่ ชญ เลข 1123=10 (ถูก 3 ประตู / 3 เด้ง) [฿13,250]',
+      '    ↳ 1213 — รางวัลที่ 2 (B): ฿10,000',
+      '    ↳ 3112 — พิเศษ (Special): ฿2,500',
+      '    ↳ 2131 — ปลอบใจ (Consolation): ฿750'
+    ])
   })
 })

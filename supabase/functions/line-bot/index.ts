@@ -6,7 +6,7 @@ import { buildBetItems, calculateScenarios, greedyRecommendations } from "./layo
 import { convertAndMergeTodItems } from "./layoffTodConverter.ts"
 import { isMemberCodeParam, matchMembersByCode, parseRoundDateParam, parseMemberAndRoundDateParam, extractSessionNumber } from "./memberCode.ts"
 import { resolveActiveRoundWindow, wasJobCreatedInWindow } from "./autoCreateWindow.ts"
-import { isMalayLotteryType, extractMalay4DLines } from "./malay4dParser.ts"
+import { isMalayLotteryType, extractMalay4DLines, formatMalayWinningBillLines } from "./malay4dParser.ts"
 import { parseWinningNumbers, getWinningNumberFormatHelp, isRoundOpenBeforeCloseTime } from "./winningNumbers.ts"
 import { isConversationMessage } from "./conversationHelper.ts"
 import { buildMemberResultFlexBubble } from "./memberResultFlex.ts"
@@ -20758,6 +20758,20 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 'pak_bottom': 'ปักล่าง'
               };
 
+              const isMalayRound = isMalayLotteryType(activeRound.lottery_type);
+              const formatShortBillCode = (rawBillId: string) => {
+                const s = String(rawBillId || '').trim();
+                if (!s || s === '-') return '-';
+                if (s.length <= 12) return s.startsWith('#') ? s.toUpperCase() : `#${s.toUpperCase()}`;
+                return `#${s.slice(-6).toUpperCase()}`;
+              };
+              const formatWinLotteryTitle = (lt: string) => {
+                if (lt === 'malay_magnum') return 'หวยมาเลย์ Magnum';
+                if (lt === 'malay_toto') return 'หวยมาเลย์ Toto';
+                if (lt === 'malay_damacai') return 'หวยมาเลย์ Da Ma Cai';
+                return (lt || '').toUpperCase();
+              };
+
               // Branch 1: Admin querying a specific member's winning slips
               if (targetProfile) {
                 const memberWinningSubs = winningSubs;
@@ -20769,7 +20783,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 }
 
                 const billOrder: string[] = [];
-                const billMap = new Map<string, { billId: string; note: string; totalWin: number; lines: string[] }>();
+                const billMap = new Map<string, { billId: string; note: string; totalWin: number; entries: Array<{ sub: any; payout: number }>; lines: string[] }>();
                 let totalWinningItems = 0;
 
                 memberWinningSubs.forEach((s: any) => {
@@ -20782,6 +20796,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       billId: bid,
                       note: s.bill_note || '-',
                       totalWin: 0,
+                      entries: [],
                       lines: []
                     });
                     billOrder.push(bid);
@@ -20789,9 +20804,12 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   const b = billMap.get(bid)!;
                   b.totalWin += payout;
                   totalWinningItems++;
+                  b.entries.push({ sub: s, payout });
 
-                  const label = LABELS[s.bet_type] || s.bet_type;
-                  b.lines.push(`- ${s.numbers}=${s.amount} (${label}) [ถูกรางวัล: ฿${payout.toLocaleString('th-TH')}]`);
+                  if (!isMalayRound) {
+                    const label = LABELS[s.bet_type] || s.bet_type;
+                    b.lines.push(`- ${s.numbers}=${s.amount} (${label}) [ถูกรางวัล: ฿${payout.toLocaleString('th-TH')}]`);
+                  }
                 });
 
                 if (billOrder.length === 0) {
@@ -20800,7 +20818,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   continue;
                 }
 
-                const lotteryName = (activeRound.lottery_type || '').toUpperCase();
+                const lotteryName = formatWinLotteryTitle(activeRound.lottery_type);
                 const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
                 let out = `🏆 รายการถูกรางวัลของ คุณ ${targetProfile.full_name}\n`;
                 out += `ประเภท: ${lotteryName}\n`;
@@ -20809,15 +20827,19 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 out += `----------------------\n`;
 
                 let grandTotalWin = 0;
+                const memberMalayCfg = memberSettingsMap[targetProfile.id]?.lottery_settings?.malay || {};
                 billOrder.forEach((bid) => {
                   const b = billMap.get(bid)!;
                   grandTotalWin += b.totalWin;
-                  out += `📄 ใบโพยเลขที่: ${b.billId}\n`;
+                  const billLines = isMalayRound
+                    ? formatMalayWinningBillLines(b.entries, activeRound.winning_numbers, memberMalayCfg, LABELS, '- ')
+                    : b.lines;
+                  out += `📄 ใบโพยเลขที่: ${formatShortBillCode(b.billId)}\n`;
                   if (b.note && b.note !== '-') {
                     out += `โน๊ต: ${b.note}\n`;
                   }
                   out += `เลขที่ถูกรางวัล:\n`;
-                  out += b.lines.join('\n') + '\n';
+                  out += billLines.join('\n') + '\n';
                   out += `รวมถูกรางวัลในใบนี้: ฿${b.totalWin.toLocaleString('th-TH')}\n`;
                   out += `----------------------\n`;
                 });
@@ -20838,7 +20860,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               // Branch 2: Regular member querying own winning slips
               if (!isAuthorized) {
                 const billOrder: string[] = [];
-                const billMap = new Map<string, { billId: string; note: string; totalWin: number; lines: string[] }>();
+                const billMap = new Map<string, { billId: string; note: string; totalWin: number; entries: Array<{ sub: any; payout: number }>; lines: string[] }>();
                 let totalWinningItems = 0;
 
                 winningSubs.forEach((s: any) => {
@@ -20851,6 +20873,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       billId: bid,
                       note: s.bill_note || '-',
                       totalWin: 0,
+                      entries: [],
                       lines: []
                     });
                     billOrder.push(bid);
@@ -20858,9 +20881,12 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   const b = billMap.get(bid)!;
                   b.totalWin += payout;
                   totalWinningItems++;
+                  b.entries.push({ sub: s, payout });
 
-                  const label = LABELS[s.bet_type] || s.bet_type;
-                  b.lines.push(`- ${s.numbers}=${s.amount} (${label}) [ถูกรางวัล: ฿${payout.toLocaleString('th-TH')}]`);
+                  if (!isMalayRound) {
+                    const label = LABELS[s.bet_type] || s.bet_type;
+                    b.lines.push(`- ${s.numbers}=${s.amount} (${label}) [ถูกรางวัล: ฿${payout.toLocaleString('th-TH')}]`);
+                  }
                 });
 
                 if (billOrder.length === 0) {
@@ -20869,7 +20895,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   continue;
                 }
 
-                const lotteryName = (activeRound.lottery_type || '').toUpperCase();
+                const lotteryName = formatWinLotteryTitle(activeRound.lottery_type);
                 const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
                 let out = `🏆 รายการถูกรางวัลของ คุณ ${winDisplaySenderName}\n`;
                 out += `ประเภท: ${lotteryName}\n`;
@@ -20878,15 +20904,20 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 out += `----------------------\n`;
 
                 let grandTotalWin = 0;
+                const selfUid = winningSubs[0]?.user_id;
+                const selfMalayCfg = (selfUid && memberSettingsMap[selfUid]?.lottery_settings?.malay) || {};
                 billOrder.forEach((bid) => {
                   const b = billMap.get(bid)!;
                   grandTotalWin += b.totalWin;
-                  out += `📄 ใบโพยเลขที่: ${b.billId}\n`;
+                  const billLines = isMalayRound
+                    ? formatMalayWinningBillLines(b.entries, activeRound.winning_numbers, selfMalayCfg, LABELS, '- ')
+                    : b.lines;
+                  out += `📄 ใบโพยเลขที่: ${formatShortBillCode(b.billId)}\n`;
                   if (b.note && b.note !== '-') {
                     out += `โน๊ต: ${b.note}\n`;
                   }
                   out += `เลขที่ถูกรางวัล:\n`;
-                  out += b.lines.join('\n') + '\n';
+                  out += billLines.join('\n') + '\n';
                   out += `รวมถูกรางวัลในใบนี้: ฿${b.totalWin.toLocaleString('th-TH')}\n`;
                   out += `----------------------\n`;
                 });
@@ -20925,7 +20956,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   userName: string;
                   totalWin: number;
                   billOrder: string[];
-                  billMap: Map<string, { billId: string; note: string; totalWin: number; lines: string[] }>
+                  billMap: Map<string, { billId: string; note: string; totalWin: number; entries: Array<{ sub: any; payout: number }>; lines: string[] }>
                 }>();
                 let totalRoundWinningItems = 0;
 
@@ -20954,6 +20985,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       billId: bid,
                       note: s.bill_note || '-',
                       totalWin: 0,
+                      entries: [],
                       lines: []
                     });
                     u.billOrder.push(bid);
@@ -20961,43 +20993,43 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
                   const b = u.billMap.get(bid)!;
                   b.totalWin += payout;
-                  const label = LABELS[s.bet_type] || s.bet_type;
-                  b.lines.push(`  • ${s.numbers}=${s.amount} (${label}) [฿${payout.toLocaleString('th-TH')}]`);
+                  b.entries.push({ sub: s, payout });
+                  if (!isMalayRound) {
+                    const label = LABELS[s.bet_type] || s.bet_type;
+                    b.lines.push(`  • ${s.numbers}=${s.amount} (${label}) [฿${payout.toLocaleString('th-TH')}]`);
+                  }
                 });
 
                 if (userOrder.length === 0) {
                   const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
-                  await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) ยังไม่มีสมาชิกคนใดถูกรางวัลสำหรับหวยประเภท ${listLotteryType.toUpperCase()} ค่ะ`);
+                  await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) ยังไม่มีสมาชิกคนใดถูกรางวัลสำหรับ ${formatWinLotteryTitle(listLotteryType)} ค่ะ`);
                   continue;
                 }
 
-                const lotteryName = (activeRound.lottery_type || '').toUpperCase();
+                const lotteryName = formatWinLotteryTitle(activeRound.lottery_type);
                 const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
                 let out = `🏆 รายงานสมาชิกที่ถูกรางวัล (${lotteryName})\n`;
                 out += `งวดวันที่: ${roundDateStr}\n`;
                 out += `🎯 ผลรางวัล: ${winNumStr}\n`;
                 out += `----------------------\n`;
 
-                const formatShortBillCode = (rawBillId: string) => {
-                  const s = String(rawBillId || '').trim();
-                  if (!s || s === '-') return '-';
-                  if (s.length <= 12) return s.startsWith('#') ? s.toUpperCase() : `#${s.toUpperCase()}`;
-                  return `#${s.slice(-6).toUpperCase()}`;
-                };
-
                 let grandTotalWin = 0;
                 userOrder.forEach((uid) => {
                   const u = userMap.get(uid)!;
                   grandTotalWin += u.totalWin;
+                  const uMalayCfg = memberSettingsMap[uid]?.lottery_settings?.malay || {};
                   out += `👤 คุณ ${u.userName} (รวมถูก: ฿${u.totalWin.toLocaleString('th-TH')})\n`;
 
                   u.billOrder.forEach((bid) => {
                     const b = u.billMap.get(bid)!;
+                    const billLines = isMalayRound
+                      ? formatMalayWinningBillLines(b.entries, activeRound.winning_numbers, uMalayCfg, LABELS, '  • ')
+                      : b.lines;
                     out += `  📄 โพย: ${formatShortBillCode(b.billId)}\n`;
                     if (b.note && b.note !== '-') {
                       out += `  📝 โน๊ต: ${b.note}\n`;
                     }
-                    out += b.lines.join('\n') + '\n';
+                    out += billLines.join('\n') + '\n';
                   });
                   out += `----------------------\n`;
                 });

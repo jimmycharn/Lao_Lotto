@@ -10,6 +10,17 @@
 
 export const MALAY_LOTTERY_TYPES = ['malay_magnum', 'malay_toto', 'malay_damacai']
 
+export const MALAY_TIER_LABELS = {
+    prize_1: 'รางวัลที่ 1 (A)',
+    prize_2: 'รางวัลที่ 2 (B)',
+    prize_3: 'รางวัลที่ 3 (C)',
+    '4_a1': 'รางวัลที่ 1 (A)',
+    '4_b1': 'รางวัลที่ 2 (B)',
+    '4_c1': 'รางวัลที่ 3 (C)',
+    special: 'พิเศษ',
+    consolation: 'ปลอบใจ'
+}
+
 export const MALAY_PROVIDER_META = {
     malay_magnum: {
         key: 'malay_magnum',

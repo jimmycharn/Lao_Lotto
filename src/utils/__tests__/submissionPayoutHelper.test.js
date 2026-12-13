@@ -239,6 +239,13 @@ describe('submissionPayoutHelper & resolveEffectivePayoutPercent', () => {
         })
 
         // Prize 1 (20 * 2000 = 40,000) + Special #1 (20 * 250 = 5,000) = 45,000
-        expect(wi).toEqual({ amount: 20, payout: 45000 })
+        expect(wi).toEqual({
+            amount: 20,
+            payout: 45000,
+            hits: [
+                { numbers: '1234', tier: 'prize_1', label: 'รางวัลที่ 1 (A)', amount: 40000 },
+                { numbers: '1234', tier: 'special', label: 'พิเศษ', amount: 5000 }
+            ]
+        })
     })
 })
