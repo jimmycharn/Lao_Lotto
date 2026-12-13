@@ -412,7 +412,7 @@ export default function RoundAccordionItem({
         const isLaoHanoi = ['lao', 'hanoi'].includes(lotteryType)
         const isThai = lotteryType === 'thai'
         const displayOrder = isMalay
-            ? ['prize_1', 'prize_2', 'prize_3']
+            ? ['prize_1', 'prize_2', 'prize_3', '3_top', '2_top', '2_bottom']
             : isLaoHanoi
                 ? ['4_set', '3_top', '2_top', '2_bottom']
                 : isThai
@@ -424,14 +424,21 @@ export default function RoundAccordionItem({
             'prize_3': 'C (ที่ 3)',
             '6_top': 'รางวัลที่ 1',
             '4_set': '4 ตัว',
-            '3_top': '3 บน',
-            '2_top': '2 บน',
-            '2_bottom': '2 ล่าง',
+            '3_top': isMalay ? '3 ตัวตรง' : '3 บน',
+            '2_top': isMalay ? '2 ตัวบน' : '2 บน',
+            '2_bottom': isMalay ? '2 ตัวล่าง' : '2 ล่าง',
             '3_bottom': '3 ล่าง'
         }
         return displayOrder
             .map(key => {
-                const val = wn[key]
+                let val = wn[key]
+                if (!val && isMalay) {
+                    const p1 = String(wn['prize_1'] || '')
+                    const p2 = String(wn['prize_2'] || '')
+                    if (key === '3_top' && p1.length === 4) val = p1.slice(-3)
+                    else if (key === '2_top' && p1.length === 4) val = p1.slice(-2)
+                    else if (key === '2_bottom' && p2.length === 4) val = p2.slice(-2)
+                }
                 if (!val || (Array.isArray(val) && val.length === 0)) return null
                 const text = Array.isArray(val) ? val.filter(Boolean).join(', ') : String(val).trim()
                 if (!text) return null
@@ -439,6 +446,7 @@ export default function RoundAccordionItem({
                     key,
                     label: labels[key] || key,
                     value: text,
+                    row: isMalay ? (['prize_1', 'prize_2', 'prize_3'].includes(key) ? 1 : 2) : 1,
                     isMain: ['6_top', '4_set', 'prize_1'].includes(key) || (!wn['6_top'] && !wn['4_set'] && !wn['prize_1'] && key === '3_top')
                 }
             })
@@ -3963,45 +3971,54 @@ export default function RoundAccordionItem({
                             {(() => {
                                 const winItems = getCardWinningNumberItems(round.winning_numbers, round.lottery_type)
                                 if (winItems.length === 0) return null
+                                const row1Items = winItems.filter(i => (i.row || 1) === 1)
+                                const row2Items = winItems.filter(i => i.row === 2)
+                                const renderWinChip = (item) => (
+                                    <span
+                                        key={item.key}
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '0.3rem',
+                                            padding: '0.12rem 0.5rem',
+                                            borderRadius: '6px',
+                                            background: item.isMain ? 'rgba(245, 158, 11, 0.16)' : 'rgba(255, 255, 255, 0.06)',
+                                            border: item.isMain ? '1px solid rgba(245, 158, 11, 0.45)' : '1px solid var(--color-border)'
+                                        }}
+                                    >
+                                        <span style={{ color: 'var(--color-text-muted)', fontSize: '0.72rem' }}>{item.label}</span>
+                                        <strong
+                                            style={{
+                                                fontFamily: 'monospace',
+                                                letterSpacing: '0.06em',
+                                                fontSize: item.isMain ? '0.88rem' : '0.82rem',
+                                                color: item.isMain ? 'var(--color-primary)' : 'var(--color-text)'
+                                            }}
+                                        >
+                                            {item.value}
+                                        </strong>
+                                    </span>
+                                )
                                 return (
                                     <div
                                         className="closed-round-winning-numbers"
                                         style={{
                                             display: 'flex',
-                                            alignItems: 'center',
-                                            flexWrap: 'wrap',
-                                            gap: '0.4rem',
+                                            flexDirection: 'column',
+                                            gap: '0.35rem',
                                             marginTop: '0.4rem',
                                             fontSize: '0.78rem'
                                         }}
                                     >
-                                        <span style={{ color: 'var(--color-text-muted)', fontWeight: 600 }}>🏆 ผล:</span>
-                                        {winItems.map(item => (
-                                            <span
-                                                key={item.key}
-                                                style={{
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    gap: '0.3rem',
-                                                    padding: '0.12rem 0.5rem',
-                                                    borderRadius: '6px',
-                                                    background: item.isMain ? 'rgba(245, 158, 11, 0.16)' : 'rgba(255, 255, 255, 0.06)',
-                                                    border: item.isMain ? '1px solid rgba(245, 158, 11, 0.45)' : '1px solid var(--color-border)'
-                                                }}
-                                            >
-                                                <span style={{ color: 'var(--color-text-muted)', fontSize: '0.72rem' }}>{item.label}</span>
-                                                <strong
-                                                    style={{
-                                                        fontFamily: 'monospace',
-                                                        letterSpacing: '0.06em',
-                                                        fontSize: item.isMain ? '0.88rem' : '0.82rem',
-                                                        color: item.isMain ? 'var(--color-primary)' : 'var(--color-text)'
-                                                    }}
-                                                >
-                                                    {item.value}
-                                                </strong>
-                                            </span>
-                                        ))}
+                                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
+                                            <span style={{ color: 'var(--color-text-muted)', fontWeight: 600 }}>🏆 ผล:</span>
+                                            {row1Items.map(renderWinChip)}
+                                        </div>
+                                        {row2Items.length > 0 && (
+                                            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem', paddingLeft: '2.9rem' }}>
+                                                {row2Items.map(renderWinChip)}
+                                            </div>
+                                        )}
                                     </div>
                                 )
                             })()}

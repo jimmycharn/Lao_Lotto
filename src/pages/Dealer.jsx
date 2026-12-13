@@ -140,6 +140,88 @@ const renderHistoryWinningPills = (history) => {
     const isLao = lType === 'lao'
     const isHanoi = lType === 'hanoi'
     const isThai = lType === 'thai'
+    const isMalay = ['malay_magnum', 'malay_toto', 'malay_damacai'].includes(lType)
+
+    if (isMalay) {
+        const p1 = wn.prize_1 || ''
+        const p2 = wn.prize_2 || ''
+        const p3 = wn.prize_3 || ''
+        const top3 = wn['3_top'] || (p1.length === 4 ? p1.slice(-3) : '')
+        const top2 = wn['2_top'] || (p1.length === 4 ? p1.slice(-2) : '')
+        const bot2 = wn['2_bottom'] || (p2.length === 4 ? p2.slice(-2) : '')
+
+        const row1 = []
+        if (p1) row1.push({ label: 'A (ที่ 1)', value: p1, isMain: true })
+        if (p2) row1.push({ label: 'B (ที่ 2)', value: p2 })
+        if (p3) row1.push({ label: 'C (ที่ 3)', value: p3 })
+
+        const row2 = []
+        if (top3) row2.push({ label: '3 ตัวตรง', value: top3 })
+        if (top2) row2.push({ label: '2 ตัวบน', value: top2 })
+        if (bot2) row2.push({ label: '2 ตัวล่าง', value: bot2 })
+
+        if (row1.length === 0 && row2.length === 0) return null
+
+        return (
+            <div
+                className="history-winning-table"
+                style={{
+                    display: 'inline-flex',
+                    flexDirection: 'column',
+                    gap: '0.3rem',
+                    background: 'rgba(0, 0, 0, 0.35)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    padding: '0.3rem 0.6rem',
+                    borderRadius: '6px',
+                    marginTop: '0.3rem',
+                    width: 'fit-content',
+                    maxWidth: '100%',
+                    overflowX: 'auto'
+                }}
+            >
+                {row1.length > 0 && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        {row1.map((p, idx) => (
+                            <div
+                                key={`m1-${idx}`}
+                                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', minWidth: '46px' }}
+                            >
+                                <span style={{ fontSize: '0.66rem', color: 'var(--color-text-muted)', lineHeight: 1.1, whiteSpace: 'nowrap' }}>
+                                    {p.label}
+                                </span>
+                                <strong style={{ color: p.isMain ? '#facc15' : '#e5e7eb', fontWeight: 700, fontSize: '0.86rem', letterSpacing: '0.5px', marginTop: '0.12rem', lineHeight: 1.1, whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
+                                    {p.value}
+                                </strong>
+                            </div>
+                        ))}
+                    </div>
+                )}
+                {row2.length > 0 && (
+                    <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.75rem',
+                        borderTop: row1.length > 0 ? '1px solid rgba(255, 255, 255, 0.08)' : 'none',
+                        paddingTop: row1.length > 0 ? '0.28rem' : 0
+                    }}>
+                        {row2.map((p, idx) => (
+                            <div
+                                key={`m2-${idx}`}
+                                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', minWidth: '46px' }}
+                            >
+                                <span style={{ fontSize: '0.66rem', color: 'var(--color-text-muted)', lineHeight: 1.1, whiteSpace: 'nowrap' }}>
+                                    {p.label}
+                                </span>
+                                <strong style={{ color: '#facc15', fontWeight: 700, fontSize: '0.82rem', letterSpacing: '0.5px', marginTop: '0.12rem', lineHeight: 1.1, whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
+                                    {p.value}
+                                </strong>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        )
+    }
 
     const set4 = wn['4_set'] || ''
     const top6 = wn['6_top'] || ''
