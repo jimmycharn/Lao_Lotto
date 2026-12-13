@@ -20978,6 +20978,13 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 out += `🎯 ผลรางวัล: ${winNumStr}\n`;
                 out += `----------------------\n`;
 
+                const formatShortBillCode = (rawBillId: string) => {
+                  const s = String(rawBillId || '').trim();
+                  if (!s || s === '-') return '-';
+                  if (s.length <= 12) return s.startsWith('#') ? s.toUpperCase() : `#${s.toUpperCase()}`;
+                  return `#${s.slice(-6).toUpperCase()}`;
+                };
+
                 let grandTotalWin = 0;
                 userOrder.forEach((uid) => {
                   const u = userMap.get(uid)!;
@@ -20986,7 +20993,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
                   u.billOrder.forEach((bid) => {
                     const b = u.billMap.get(bid)!;
-                    out += `  📄 โพย: ${b.billId}\n`;
+                    out += `  📄 โพย: ${formatShortBillCode(b.billId)}\n`;
                     if (b.note && b.note !== '-') {
                       out += `  📝 โน๊ต: ${b.note}\n`;
                     }
@@ -21195,9 +21202,22 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
               // 6. Build output
               const TYPE_NAMES: Record<string, string> = {
-                lao: 'หวยลาว', thai: 'หวยไทย', hanoi: 'หวยฮานอย', stock: 'หวยหุ้น', yeekee: 'หวยยี่กี'
+                lao: 'หวยลาว',
+                thai: 'หวยไทย',
+                hanoi: 'หวยฮานอย',
+                stock: 'หวยหุ้น',
+                malay_magnum: 'หวยมาเลย์ Magnum',
+                malay_toto: 'หวยมาเลย์ Toto',
+                malay_damacai: 'หวยมาเลย์ Da Ma Cai',
+                yeekee: 'หวยยี่กี'
               };
               const typeName = TYPE_NAMES[listLotteryType] || listLotteryType;
+              const formatShortBillCode = (rawBillId: string) => {
+                const s = String(rawBillId || '').trim();
+                if (!s || s === '-') return '-';
+                if (s.length <= 12) return s.startsWith('#') ? s.toUpperCase() : `#${s.toUpperCase()}`;
+                return `#${s.slice(-6).toUpperCase()}`;
+              };
 
               let grandTotal = 0;
               let grandCommission = 0;
@@ -21210,7 +21230,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 const b = billMap.get(bid)!;
                 grandTotal += b.total;
                 grandCommission += b.commission;
-                out += `${idx + 1}. ใบโพยเลขที่: ${b.billId}\n`;
+                out += `${idx + 1}. ใบโพยเลขที่: ${formatShortBillCode(b.billId)}\n`;
                 out += `บันทึกโน๊ต: ${b.note}\n`;
                 out += `รายการซื้อ: ${b.lineKeys.size} รายการ\n`;
                 out += `รวมเงิน: ฿${b.total.toLocaleString('th-TH')}\n`;
@@ -21230,12 +21250,30 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             }
 
             // 1. Find the submissions with this bill_id (including cancelled ones)
-            const { data: subs, error: fetchErr } = await supabase
+            const cleanBillCode = billCode.replace(/^#/, '').trim();
+            let { data: subs, error: fetchErr } = await supabase
               .from('submissions')
-              .select('id, amount, bet_type, numbers, user_id, round_id, entry_id, display_numbers, display_amount, display_bet_type, is_deleted')
-              .eq('bill_id', billCode)
+              .select('id, bill_id, amount, bet_type, numbers, user_id, round_id, entry_id, display_numbers, display_amount, display_bet_type, is_deleted')
+              .eq('bill_id', cleanBillCode)
               .order('created_at', { ascending: true })
               .order('id', { ascending: true });
+
+            // Fallback: match short 6-char web/LINE display code (suffix of UUID bill_id)
+            if ((!subs || subs.length === 0) && /^[0-9a-f]{6}$/i.test(cleanBillCode)) {
+              const { data: suffixMatches, error: suffixErr } = await supabase
+                .from('submissions')
+                .select('id, bill_id, amount, bet_type, numbers, user_id, round_id, entry_id, display_numbers, display_amount, display_bet_type, is_deleted, created_at')
+                .ilike('bill_id', `%${cleanBillCode}`)
+                .order('created_at', { ascending: false })
+                .limit(200);
+              if (!suffixErr && suffixMatches && suffixMatches.length > 0) {
+                const latestBillId = suffixMatches[0].bill_id;
+                subs = suffixMatches
+                  .filter((r: any) => r.bill_id === latestBillId)
+                  .reverse();
+                fetchErr = null;
+              }
+            }
 
             if (fetchErr || !subs || subs.length === 0) {
               await sendLineReply(replyToken, `❌ ไม่พบใบโพยหมายเลข "${billCode}"`);
