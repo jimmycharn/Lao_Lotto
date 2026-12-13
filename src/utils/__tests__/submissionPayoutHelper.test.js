@@ -203,4 +203,42 @@ describe('submissionPayoutHelper & resolveEffectivePayoutPercent', () => {
 
         expect(wi).toEqual({ amount: 240, payout: 200000 })
     })
+
+    it('calculates Malaysia 4D cumulative 23-prize payout dynamically when DB is_winner is not yet populated (1234 in Prize 1 + Special)', () => {
+        const malayRound = {
+            id: 'round-malay-1',
+            lottery_type: 'malay_magnum',
+            is_result_announced: true,
+            winning_numbers: {
+                prize_1: '1234',
+                prize_2: '6354',
+                prize_3: '8459',
+                special: ['1234', '6358', '9658', '7548', '9317', '2548', '3297', '2547', '9874', '5214'],
+                consolation: ['3258', '2587', '3698', '1478', '3215', '9587', '8547', '3254', '6587', '2974'],
+                '3_top': '234',
+                '2_top': '34',
+                '2_bottom': '54'
+            }
+        }
+        const subBig = {
+            id: 'sub-malay-1234',
+            bet_type: '4_big',
+            numbers: '1234',
+            amount: 20,
+            is_winner: false,
+            prize_amount: 0
+        }
+
+        const wi = resolveSubmissionWinInfo({
+            sub: subBig,
+            round: malayRound,
+            winNums: null,
+            payoutRate: 2000,
+            numberLimits: [],
+            malaySettings: {}
+        })
+
+        // Prize 1 (20 * 2000 = 40,000) + Special #1 (20 * 250 = 5,000) = 45,000
+        expect(wi).toEqual({ amount: 20, payout: 45000 })
+    })
 })

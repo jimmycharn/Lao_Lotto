@@ -9084,7 +9084,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('id', dr.id);
 
                 // Run calculate winners RPC
-                await supabase.rpc('calculate_round_winners', { p_round_id: dr.id });
+                const winnerRpcName = isMalayLotteryType(lottery_type) ? 'calculate_malay_round_winners' : 'calculate_round_winners';
+                await supabase.rpc(winnerRpcName, { p_round_id: dr.id });
 
                 // Deduct billing based on subscription package
                 try {

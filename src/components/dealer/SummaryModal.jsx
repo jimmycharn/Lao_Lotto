@@ -139,7 +139,8 @@ export default function SummaryModal({ round, onClose }) {
             winNums,
             payoutRate,
             setPrizes,
-            numberLimits
+            numberLimits,
+            malaySettings: userSettings?.[sub.user_id]?.lottery_settings?.malay
         })
     }
 

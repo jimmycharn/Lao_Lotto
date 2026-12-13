@@ -1,5 +1,6 @@
 import { checkBetWin } from './scenarioCalculator'
 import { resolveEffectivePayoutPercent } from './numberLimits'
+import { isMalayLottery, calculateMalaySubmissionPrize } from './malay4dHelper'
 
 /**
  * Resolve win status and payout amount for a submission item.
@@ -7,7 +8,8 @@ import { resolveEffectivePayoutPercent } from './numberLimits'
  * Priority:
  * 1. Official DB `prize_amount` when `sub.is_winner` is true and `prize_amount > 0`
  *    (scaling `4_set` single-set DB prize by `numSets`).
- * 2. Dynamic `checkBetWin` fallback when `prize_amount` is missing or 0, scaled by
+ * 2. For Malaysia 4D rounds: cumulative 23-prize evaluation via `calculateMalaySubmissionPrize`.
+ * 3. Dynamic `checkBetWin` fallback when `prize_amount` is missing or 0, scaled by
  *    `resolveEffectivePayoutPercent(sub, numberLimits) / 100`.
  *
  * @returns {{ amount: number, payout: number } | null}
@@ -18,7 +20,8 @@ export function resolveSubmissionWinInfo({
     winNums,
     payoutRate,
     setPrizes,
-    numberLimits = []
+    numberLimits = [],
+    malaySettings = {}
 }) {
     if (!sub || !round?.is_result_announced || !round?.winning_numbers) return null
 
@@ -39,7 +42,21 @@ export function resolveSubmissionWinInfo({
         }
     }
 
-    // 2. Fallback: evaluate dynamically against derived winning numbers & scale by effective payout %
+    // 2. Malaysia 4D cumulative 23-prize dynamic fallback (A, B, C, 10 Special, 10 Consolation + Lao/Thai types)
+    if (isMalayLottery(round.lottery_type)) {
+        const res = calculateMalaySubmissionPrize(sub, round.winning_numbers, malaySettings || {})
+        if (res.isWinner && res.prizeAmount > 0) {
+            const hasExplicitRate = Number.isFinite(Number(sub.payout_rate)) && Number(sub.payout_rate) > 0
+            const pctFactor = hasExplicitRate ? 1 : (resolveEffectivePayoutPercent(sub, numberLimits) / 100)
+            return {
+                amount: sub.amount,
+                payout: Math.round(res.prizeAmount * pctFactor)
+            }
+        }
+        return null
+    }
+
+    // 3. Fallback: evaluate dynamically against derived winning numbers & scale by effective payout %
     if (!winNums) return null
     const result = checkBetWin(sub.bet_type, sub.numbers, winNums, payoutRate, sub.amount, currentSetPrice, setPrizes)
     if (result.wins) {

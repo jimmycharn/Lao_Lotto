@@ -50,6 +50,7 @@ import { findMatchingLimit, getEffectivePayoutPercent, isRateLimitDefault, resol
 import { shouldUseFullSummary } from '../../utils/roundHeaderSummaryHelper'
 import { checkBetWin, deriveWinningNumbers } from '../../utils/scenarioCalculator'
 import { resolveSubmissionWinInfo } from '../../utils/submissionPayoutHelper'
+import { isMalayLottery, calculateMalaySubmissionPrize } from '../../utils/malay4dHelper'
 import { hasCustomInactiveMessage, resolveRoundInactiveMessage } from '../../utils/roundInactiveNotice'
 import {
     mergeTodToTopExcessItems,
@@ -3714,7 +3715,8 @@ export default function RoundAccordionItem({
             winNums,
             payoutRate,
             setPrizes,
-            numberLimits: inlineNumberLimits
+            numberLimits: inlineNumberLimits,
+            malaySettings: summaryData.userSettings?.[sub.user_id]?.lottery_settings?.malay
         })
     }
 
@@ -3754,6 +3756,24 @@ export default function RoundAccordionItem({
         if (!round.is_result_announced || !round.winning_numbers) return null
         const wn = round.winning_numbers
         const lt = round.lottery_type
+        if (isMalayLottery(lt)) {
+            const itemDealerName = (item.target_dealer_name || item.dealerName || '').trim().toLowerCase()
+            const targetUpstreamId = item.upstream_dealer_id || item.dealerId
+            const targetConn = (upstreamDealers || []).find(d => {
+                if (targetUpstreamId && (d.upstream_dealer_id === targetUpstreamId || d.id === targetUpstreamId)) {
+                    return true
+                }
+                const dName = (d.upstream_name || '').trim().toLowerCase()
+                return itemDealerName && dName && itemDealerName === dName
+            })
+            const malayCfg = targetConn?.lottery_settings?.malay || {}
+            const malayRes = calculateMalaySubmissionPrize(item, wn, malayCfg)
+            if (malayRes.isWinner && malayRes.prizeAmount > 0) {
+                return { amount: item.amount, payout: Math.round(malayRes.prizeAmount) }
+            }
+            return null
+        }
+
         let primaryNumber = ''
         let bottomNumber = ''
         if (lt === 'thai') {
