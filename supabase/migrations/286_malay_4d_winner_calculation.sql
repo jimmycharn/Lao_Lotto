@@ -171,21 +171,46 @@ BEGIN
         END IF;
       END LOOP;
 
-    -- 4. Thai-style 3D / 2D / Run
-    ELSIF v_sub.bet_type = '3_top' AND v_3_top IS NOT NULL AND v_num = v_3_top THEN
-      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 800);
-    ELSIF v_sub.bet_type = '3_tod' AND v_3_top_sorted IS NOT NULL AND length(v_num) = 3 THEN
+    -- 4. Lao/Thai-style 3D / 2D / 1D / Float (no 3_bottom)
+    ELSIF v_sub.bet_type IN ('3_top', '3_straight') AND v_3_top IS NOT NULL AND v_num = v_3_top THEN
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 550);
+    ELSIF v_sub.bet_type IN ('3_tod', '3_tod_single') AND v_3_top_sorted IS NOT NULL AND length(v_num) = 3 THEN
       IF (SELECT string_agg(ch, '' ORDER BY ch) FROM unnest(string_to_array(v_num, NULL)) AS ch) = v_3_top_sorted THEN
-        v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 120);
+        v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 100);
       END IF;
-    ELSIF v_sub.bet_type = '2_top' AND v_2_top IS NOT NULL AND v_num = v_2_top THEN
-      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 90);
+    ELSIF v_sub.bet_type IN ('2_top', '2_back') AND v_2_top IS NOT NULL AND v_num = v_2_top THEN
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 70);
+    ELSIF v_sub.bet_type IN ('2_front', '2_front_single') AND v_3_top IS NOT NULL AND length(v_3_top) = 3 AND v_num = substring(v_3_top from 1 for 2) THEN
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((COALESCE(v_malay_cfg->'2_front', '{}'::jsonb)->>'payout')::NUMERIC, 0), 70);
+    ELSIF v_sub.bet_type IN ('2_center', '2_spread', '2_tang') AND v_3_top IS NOT NULL AND length(v_3_top) = 3 AND v_num = (substring(v_3_top from 1 for 1) || substring(v_3_top from 3 for 1)) THEN
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((COALESCE(v_malay_cfg->'2_center', '{}'::jsonb)->>'payout')::NUMERIC, 0), 70);
+    ELSIF v_sub.bet_type IN ('2_run', '2_teng', '2_have') AND v_3_top IS NOT NULL AND length(v_3_top) = 3 AND length(v_num) = 2 THEN
+      IF (
+        (substring(v_num from 1 for 1) = substring(v_num from 2 for 1) AND (length(v_3_top) - length(replace(v_3_top, substring(v_num from 1 for 1), ''))) >= 2)
+        OR (substring(v_num from 1 for 1) <> substring(v_num from 2 for 1) AND position(substring(v_num from 1 for 1) IN v_3_top) > 0 AND position(substring(v_num from 2 for 1) IN v_3_top) > 0)
+      ) THEN
+        v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((COALESCE(v_malay_cfg->'2_run', '{}'::jsonb)->>'payout')::NUMERIC, 0), 10);
+      END IF;
     ELSIF v_sub.bet_type = '2_bottom' AND v_2_bottom IS NOT NULL AND v_num = v_2_bottom THEN
-      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 90);
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 70);
     ELSIF v_sub.bet_type = 'run_top' AND v_3_top IS NOT NULL AND length(v_num) = 1 AND position(v_num IN v_3_top) > 0 THEN
       v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 3.2);
     ELSIF v_sub.bet_type = 'run_bottom' AND v_2_bottom IS NOT NULL AND length(v_num) = 1 AND position(v_num IN v_2_bottom) > 0 THEN
       v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 4.2);
+    ELSIF v_sub.bet_type = 'front_top_1' AND v_3_top IS NOT NULL AND length(v_3_top) = 3 AND v_num = substring(v_3_top from 1 for 1) THEN
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((COALESCE(v_malay_cfg->'pak_top', '{}'::jsonb)->>'payout')::NUMERIC, 0), 8);
+    ELSIF v_sub.bet_type = 'middle_top_1' AND v_3_top IS NOT NULL AND length(v_3_top) = 3 AND v_num = substring(v_3_top from 2 for 1) THEN
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((COALESCE(v_malay_cfg->'pak_top', '{}'::jsonb)->>'payout')::NUMERIC, 0), 8);
+    ELSIF v_sub.bet_type IN ('back_top_1', 'pak_top') AND v_3_top IS NOT NULL AND length(v_3_top) = 3 AND v_num = substring(v_3_top from 3 for 1) THEN
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((COALESCE(v_malay_cfg->'pak_top', '{}'::jsonb)->>'payout')::NUMERIC, 0), 8);
+    ELSIF v_sub.bet_type = 'front_bottom_1' AND v_2_bottom IS NOT NULL AND length(v_2_bottom) = 2 AND v_num = substring(v_2_bottom from 1 for 1) THEN
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((COALESCE(v_malay_cfg->'pak_bottom', '{}'::jsonb)->>'payout')::NUMERIC, 0), 6);
+    ELSIF v_sub.bet_type IN ('back_bottom_1', 'pak_bottom') AND v_2_bottom IS NOT NULL AND length(v_2_bottom) = 2 AND v_num = substring(v_2_bottom from 2 for 1) THEN
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((COALESCE(v_malay_cfg->'pak_bottom', '{}'::jsonb)->>'payout')::NUMERIC, 0), 6);
+    ELSIF v_sub.bet_type = '4_float' AND v_3_top IS NOT NULL AND length(v_3_top) = 3 AND length(v_num) = 4 AND public.check_float_digits(v_3_top, v_num) THEN
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 20);
+    ELSIF v_sub.bet_type = '5_float' AND v_3_top IS NOT NULL AND length(v_3_top) = 3 AND length(v_num) = 5 AND public.check_float_digits(v_3_top, v_num) THEN
+      v_prize := v_amt * COALESCE(v_explicit_rate, NULLIF((v_bt_cfg->>'payout')::NUMERIC, 0), 10);
     END IF;
 
     IF v_prize > 0 THEN

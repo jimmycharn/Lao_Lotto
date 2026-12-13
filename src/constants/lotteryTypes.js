@@ -17,12 +17,19 @@ const MALAY_BET_TYPES_CONFIG = {
     '4_c1': { label: '4 ตัว C1 (รางวัลที่ 3)', defaultLimit: 500 },
     '4_small': { label: '4 ตัวเล็ก (ล)', defaultLimit: 500 },
     '4_big': { label: '4 ตัวใหญ่ (ญ)', defaultLimit: 500 },
-    '3_top': { label: '3 ตัวบน', defaultLimit: 500 },
-    '3_tod': { label: '3 ตัวโต๊ด', defaultLimit: 1000 },
+    'run_top': { label: 'ลอยบน', defaultLimit: 5000 },
+    'run_bottom': { label: 'ลอยล่าง', defaultLimit: 5000 },
+    'pak_top': { label: 'ปักบน', defaultLimit: 3000 },
+    'pak_bottom': { label: 'ปักล่าง', defaultLimit: 3000 },
     '2_top': { label: '2 ตัวบน', defaultLimit: 1000 },
+    '2_front': { label: '2 ตัวหน้า', defaultLimit: 1000 },
     '2_bottom': { label: '2 ตัวล่าง', defaultLimit: 1000 },
-    'run_top': { label: 'วิ่งบน', defaultLimit: 5000 },
-    'run_bottom': { label: 'วิ่งล่าง', defaultLimit: 5000 }
+    '2_center': { label: '2 ตัวถ่าง', defaultLimit: 1000 },
+    '2_run': { label: '2 ตัวลอย', defaultLimit: 1000 },
+    '3_top': { label: '3 ตัวตรง', defaultLimit: 500 },
+    '3_tod': { label: '3 ตัวโต๊ด', defaultLimit: 1000 },
+    '4_float': { label: '4 ตัวลอย', defaultLimit: 1000 },
+    '5_float': { label: '5 ตัวลอย', defaultLimit: 1000 }
 }
 
 // Bet types by lottery type (matching user_settings structure)

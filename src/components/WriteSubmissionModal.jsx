@@ -1047,7 +1047,7 @@ export default function WriteSubmissionModal({
                         buttons.push({ label: 'บน', value: 'บน', autoSubmit: true })
                     }
                 } else {
-                    if (!isLaoOrHanoi) {
+                    if (!isLaoOrHanoi && !isMalayLottery(lotteryType)) {
                         buttons.push({ label: 'ล่าง', value: 'ล่าง', autoSubmit: true })
                     }
                 }
@@ -1087,7 +1087,7 @@ export default function WriteSubmissionModal({
                         buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true })
                     }
                 } else {
-                    if (!isLaoOrHanoi) {
+                    if (!isLaoOrHanoi && !isMalayLottery(lotteryType)) {
                         buttons.push({ label: 'ล่าง', value: 'ล่าง', autoSubmit: true })
                     }
                 }
@@ -2621,7 +2621,7 @@ export default function WriteSubmissionModal({
                         buttons.push({ label: 'บน', value: 'บน', autoSubmit: true })
                     }
                 } else {
-                    if (!isLaoOrHanoi) {
+                    if (!isLaoOrHanoi && !isMalayLottery(lotteryType)) {
                         buttons.push({ label: 'ล่าง', value: 'ล่าง', autoSubmit: true })
                     }
                 }
@@ -2647,7 +2647,7 @@ export default function WriteSubmissionModal({
                         buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true })
                     }
                 } else {
-                    if (!isLaoOrHanoi) {
+                    if (!isLaoOrHanoi && !isMalayLottery(lotteryType)) {
                         buttons.push({ label: 'ล่าง', value: 'ล่าง', autoSubmit: true })
                     }
                 }
@@ -2825,7 +2825,7 @@ export default function WriteSubmissionModal({
                         buttons.push({ label: 'บน', value: 'บน', autoSubmit: true })
                     }
                 } else {
-                    if (!isLaoOrHanoi) {
+                    if (!isLaoOrHanoi && !isMalayLottery(lotteryType)) {
                         buttons.push({ label: 'ล่าง', value: 'ล่าง', autoSubmit: true })
                     }
                 }
@@ -2866,11 +2866,11 @@ export default function WriteSubmissionModal({
                         buttons.push({ label: 'คูณชุด', value: 'คูณชุด', autoSubmit: true })
                     }
                 } else {
-                    if (!isLaoOrHanoi) {
+                    if (!isLaoOrHanoi && !isMalayLottery(lotteryType)) {
                         // หวยไทยมี 3ตัวล่าง
                         buttons.push({ label: 'ล่าง', value: 'ล่าง', autoSubmit: true })
                     }
-                    // ลาว/ฮานอย ไม่มี 3ตัวล่าง - ไม่แสดงปุ่ม
+                    // ลาว/ฮานอย/มาเลย์ ไม่มี 3ตัวล่าง - ไม่แสดงปุ่ม
                 }
             }
         } else if (numLen === 4) {

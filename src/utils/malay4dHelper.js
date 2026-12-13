@@ -60,13 +60,20 @@ export const DEFAULT_MALAY_PAYOUT_SETTINGS = {
         payout_consolation: 75,
         commission: 15
     },
-    // Thai-style 3D / 2D / Run derived from Prize 1 (A) and Prize 2 (B)
-    '3_top': { payout: 800, commission: 15 },
-    '3_tod': { payout: 120, commission: 15 },
-    '2_top': { payout: 90, commission: 15 },
-    '2_bottom': { payout: 90, commission: 15 },
+    // Lao/Thai-style 3D / 2D / 1D / Float derived from Prize 1 (A) and Prize 2 (B)
     'run_top': { payout: 3.2, commission: 10 },
-    'run_bottom': { payout: 4.2, commission: 10 }
+    'run_bottom': { payout: 4.2, commission: 10 },
+    'pak_top': { payout: 8, commission: 20 },
+    'pak_bottom': { payout: 6, commission: 20 },
+    '2_top': { payout: 70, commission: 20 },
+    '2_front': { payout: 70, commission: 20 },
+    '2_center': { payout: 70, commission: 20 },
+    '2_run': { payout: 10, commission: 20 },
+    '2_bottom': { payout: 70, commission: 20 },
+    '3_top': { payout: 550, commission: 20 },
+    '3_tod': { payout: 100, commission: 20 },
+    '4_float': { payout: 20, commission: 20 },
+    '5_float': { payout: 10, commission: 20 }
 }
 
 /**
@@ -292,25 +299,45 @@ export function calculateMalaySubmissionPrize(submission, winningNumbers, malayS
             }
         }
     }
-    // 4. Thai-style 3D / 2D / Run
-    else if (betType === '3_top') {
+    // 4. Lao/Thai-style 3D / 2D / 1D / Float
+    else if (betType === '3_top' || betType === '3_straight') {
         if (top3 && num === top3) {
-            const rate = hasExplicitRate ? explicitRate : Number(cfg('3_top').payout || 800)
+            const rate = hasExplicitRate ? explicitRate : Number(cfg('3_top').payout || 550)
             hits.push({ tier: '3_top', rate, amount: amount * rate })
         }
-    } else if (betType === '3_tod') {
+    } else if (betType === '3_tod' || betType === '3_tod_single') {
         if (top3 && num.length === 3 && num.split('').sort().join('') === top3.split('').sort().join('')) {
-            const rate = hasExplicitRate ? explicitRate : Number(cfg('3_tod').payout || 120)
+            const rate = hasExplicitRate ? explicitRate : Number(cfg('3_tod').payout || 100)
             hits.push({ tier: '3_tod', rate, amount: amount * rate })
         }
-    } else if (betType === '2_top') {
+    } else if (betType === '2_top' || betType === '2_back') {
         if (top2 && num === top2) {
-            const rate = hasExplicitRate ? explicitRate : Number(cfg('2_top').payout || 90)
+            const rate = hasExplicitRate ? explicitRate : Number(cfg('2_top').payout || 70)
             hits.push({ tier: '2_top', rate, amount: amount * rate })
+        }
+    } else if (betType === '2_front' || betType === '2_front_single') {
+        if (top3 && top3.length === 3 && num === top3.slice(0, 2)) {
+            const rate = hasExplicitRate ? explicitRate : Number(cfg('2_front').payout || 70)
+            hits.push({ tier: '2_front', rate, amount: amount * rate })
+        }
+    } else if (betType === '2_center' || betType === '2_spread' || betType === '2_tang') {
+        if (top3 && top3.length === 3 && num === (top3[0] + top3[2])) {
+            const rate = hasExplicitRate ? explicitRate : Number(cfg('2_center').payout || 70)
+            hits.push({ tier: '2_center', rate, amount: amount * rate })
+        }
+    } else if (betType === '2_run' || betType === '2_teng' || betType === '2_have') {
+        if (top3 && top3.length === 3 && num.length === 2) {
+            const isMatch = num[0] === num[1]
+                ? (top3.split(num[0]).length - 1) >= 2
+                : (top3.includes(num[0]) && top3.includes(num[1]))
+            if (isMatch) {
+                const rate = hasExplicitRate ? explicitRate : Number(cfg('2_run').payout || 10)
+                hits.push({ tier: '2_run', rate, amount: amount * rate })
+            }
         }
     } else if (betType === '2_bottom') {
         if (bottom2 && num === bottom2) {
-            const rate = hasExplicitRate ? explicitRate : Number(cfg('2_bottom').payout || 90)
+            const rate = hasExplicitRate ? explicitRate : Number(cfg('2_bottom').payout || 70)
             hits.push({ tier: '2_bottom', rate, amount: amount * rate })
         }
     } else if (betType === 'run_top') {
@@ -322,6 +349,40 @@ export function calculateMalaySubmissionPrize(submission, winningNumbers, malayS
         if (bottom2 && num.length === 1 && bottom2.includes(num)) {
             const rate = hasExplicitRate ? explicitRate : Number(cfg('run_bottom').payout || 4.2)
             hits.push({ tier: 'run_bottom', rate, amount: amount * rate })
+        }
+    } else if (betType === 'front_top_1' || betType === 'middle_top_1' || betType === 'back_top_1' || betType === 'pak_top') {
+        if (top3 && top3.length === 3 && num.length === 1) {
+            const idx = betType === 'front_top_1' ? 0 : betType === 'middle_top_1' ? 1 : 2
+            if (num === top3[idx]) {
+                const rate = hasExplicitRate ? explicitRate : Number(cfg('pak_top').payout || 8)
+                hits.push({ tier: betType, rate, amount: amount * rate })
+            }
+        }
+    } else if (betType === 'front_bottom_1' || betType === 'back_bottom_1' || betType === 'pak_bottom') {
+        if (bottom2 && bottom2.length === 2 && num.length === 1) {
+            const idx = betType === 'front_bottom_1' ? 0 : 1
+            if (num === bottom2[idx]) {
+                const rate = hasExplicitRate ? explicitRate : Number(cfg('pak_bottom').payout || 6)
+                hits.push({ tier: betType, rate, amount: amount * rate })
+            }
+        }
+    } else if (betType === '4_float' || betType === '5_float') {
+        const expectedLen = betType === '4_float' ? 4 : 5
+        if (top3 && top3.length === 3 && num.length === expectedLen) {
+            const pool = num.split('')
+            let allFound = true
+            for (const ch of top3) {
+                const pos = pool.indexOf(ch)
+                if (pos === -1) {
+                    allFound = false
+                    break
+                }
+                pool.splice(pos, 1)
+            }
+            if (allFound) {
+                const rate = hasExplicitRate ? explicitRate : Number(cfg(betType).payout || (betType === '4_float' ? 20 : 10))
+                hits.push({ tier: betType, rate, amount: amount * rate })
+            }
         }
     }
 
