@@ -6,6 +6,7 @@ import { buildBetItems, calculateScenarios, greedyRecommendations } from "./layo
 import { convertAndMergeTodItems } from "./layoffTodConverter.ts"
 import { isMemberCodeParam, matchMembersByCode, parseRoundDateParam, parseMemberAndRoundDateParam, extractSessionNumber } from "./memberCode.ts"
 import { resolveActiveRoundWindow, wasJobCreatedInWindow } from "./autoCreateWindow.ts"
+import { isMalayLotteryType, extractMalay4DLines } from "./malay4dParser.ts"
 import { parseWinningNumbers, getWinningNumberFormatHelp, isRoundOpenBeforeCloseTime } from "./winningNumbers.ts"
 import { isConversationMessage } from "./conversationHelper.ts"
 import { buildMemberResultFlexBubble } from "./memberResultFlex.ts"
@@ -109,6 +110,9 @@ const LOTTERY_TYPE_NAMES: Record<string, string> = {
   thai: 'หวยไทย',
   lao: 'หวยลาว',
   hanoi: 'หวยฮานอย',
+  malay_magnum: 'หวยมาเลย์ Magnum',
+  malay_toto: 'หวยมาเลย์ Toto',
+  malay_damacai: 'หวยมาเลย์ Da Ma Cai',
   stock: 'หวยหุ้น',
   yeekee: 'หวยยี่กี',
   other: 'หวยอื่นๆ',
@@ -154,11 +158,20 @@ function normalizeNumber(numbers: string, betType: string): string {
 }
 
 // Default per-number limits per lottery type (mirrors web app getDefaultLimitsForType)
+const DEFAULT_MALAY_LIMITS: Record<string, number> = {
+  '4_a1': 500, '4_b1': 500, '4_c1': 500, '4_small': 500, '4_big': 500,
+  run_top: 5000, run_bottom: 5000, pak_top: 3000, pak_bottom: 3000,
+  '2_top': 1000, '2_front': 1000, '2_center': 1000, '2_run': 1000, '2_bottom': 1000,
+  '3_top': 500, '3_tod': 1000, '4_float': 1000, '5_float': 1000
+};
 const DEFAULT_TYPE_LIMITS: Record<string, Record<string, number>> = {
   thai: { run_top: 5000, run_bottom: 5000, pak_top: 3000, pak_bottom: 3000, '2_top': 1000, '2_front': 1000, '2_center': 1000, '2_run': 1000, '2_bottom': 1000, '3_top': 500, '3_tod': 1000, '3_bottom': 1000, '4_float': 1000, '5_float': 1000 },
   lao: { '4_set': 1, '3_set': 1, run_top: 5000, run_bottom: 5000, pak_top: 3000, pak_bottom: 3000, '2_top': 1000, '2_front': 1000, '2_center': 1000, '2_run': 1000, '2_bottom': 1000, '3_top': 120, '3_tod': 1000, '4_float': 1000, '5_float': 1000 },
   hanoi: { '4_set': 1, '3_set': 2, run_top: 5000, run_bottom: 5000, pak_top: 5000, pak_bottom: 5000, '2_top': 1000, '2_front': 1000, '2_center': 1000, '2_run': 1000, '2_bottom': 1000, '3_top': 500, '3_tod': 500, '4_float': 200, '5_float': 100 },
-  stock: { '2_top': 1000, '2_bottom': 1000 }
+  stock: { '2_top': 1000, '2_bottom': 1000 },
+  malay_magnum: DEFAULT_MALAY_LIMITS,
+  malay_toto: DEFAULT_MALAY_LIMITS,
+  malay_damacai: DEFAULT_MALAY_LIMITS
 };
 
 function isRateLimitDefault(limit: any): boolean {
@@ -420,10 +433,13 @@ function formatToThaiBudDate(dateStr: string | null | undefined): string {
 
 // Helper: Parse lottery type in Thai or English
 function parseLotteryType(input: string): string | null {
-  const clean = input.trim().toLowerCase();
+  const clean = input.trim().toLowerCase().replace(/\s+/g, '');
   if (clean === 'ไทย' || clean === 'หวยไทย' || clean === 'thai' || clean === 'th') return 'thai';
   if (clean === 'ลาว' || clean === 'หวยลาว' || clean === 'lao' || clean === 'la') return 'lao';
   if (clean === 'ฮานอย' || clean === 'หวยฮานอย' || clean === 'hanoi' || clean === 'vn') return 'hanoi';
+  if (clean === 'มาเลย์' || clean === 'หวยมาเลย์' || clean === 'แม็กนั่ม' || clean === 'magnum' || clean === 'magnum4d' || clean === 'malay_magnum' || clean === 'malay') return 'malay_magnum';
+  if (clean === 'โตโต้' || clean === 'มาเลย์โตโต้' || clean === 'toto' || clean === 'sportstoto' || clean === 'malay_toto') return 'malay_toto';
+  if (clean === 'ดามาชัย' || clean === 'มาเลย์ดามาชัย' || clean === 'damacai' || clean === 'malay_damacai') return 'malay_damacai';
   if (clean === 'หุ้น' || clean === 'หวยหุ้น' || clean === 'stock') return 'stock';
   if (clean === 'ยี่กี' || clean === 'ยี่กี่' || clean === 'หวยยี่กี' || clean === 'หวยยี่กี่' || clean === 'yeekee' || clean === 'yk') return 'yeekee';
   return null;
@@ -595,7 +611,12 @@ function subtractMinutesToHHMM(dateStr: string, timeStr: string, minutesToSubtra
 function formatWinningNumbersForDisplay(winningNumbers: any, lotteryType: string): string {
   if (!winningNumbers) return 'ยังไม่มีผลรางวัล';
   const typeLower = lotteryType.toLowerCase();
-  if (typeLower === 'lao' || typeLower === 'hanoi') {
+  if (isMalayLotteryType(typeLower)) {
+    const p1 = winningNumbers['prize_1'] || '-';
+    const p2 = winningNumbers['prize_2'] || '-';
+    const p3 = winningNumbers['prize_3'] || '-';
+    return `A:${p1} | B:${p2} | C:${p3}`;
+  } else if (typeLower === 'lao' || typeLower === 'hanoi') {
     return winningNumbers['4_set'] || '-';
   } else if (typeLower === 'thai') {
     const top6 = winningNumbers['6_top'] || '-';
@@ -613,7 +634,8 @@ const AUTOMATION_TYPE_RANKS: Record<string, number> = {
   'run_top': 10, 'run_bottom': 11, 'pak_top': 12, 'pak_bottom': 13,
   '2_top': 100, '2_bottom': 101, '2_front': 102, '2_center': 103, '2_run': 104,
   '3_top': 200, '3_tod': 201, '3_bottom': 202, '3_front': 203, '3_back': 204,
-  '4_set': 400, '4_tod': 401, '4_float': 402, '5_float': 403, '6_top': 404
+  '4_set': 400, '4_tod': 401, '4_float': 402, '4_a1': 410, '4_b1': 411, '4_c1': 412, '4_small': 413, '4_big': 414,
+  '5_float': 450, '6_top': 500
 };
 
 async function generateIndividualSubmissionsSummaryFlex(roundId: string, lotteryType: string): Promise<{ summaryText: string; flexMessage: any }> {
@@ -3917,7 +3939,7 @@ function getThaiBetTypeLabel(betType: string, lotteryType: string): string {
     return labels[betType] || betType;
   } else if (typeLower === 'lao' || typeLower === 'hanoi') {
     const labels: Record<string, string> = {
-      '4_set': '4 ตัวชุด',
+      '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
       'run_top': 'ลอยบน', 'run_bottom': 'ลอยล่าง',
       'pak_top': 'ปักบน', 'pak_bottom': 'ปักล่าง',
       '2_top': '2 ตัวบน', '2_front': '2 ตัวหน้า', '2_center': '2 ตัวถ่าง', '2_spread': '2 ตัวถ่าง', '2_tang': '2 ตัวถ่าง', '2_run': '2 ตัวลอย', '2_bottom': '2 ตัวล่าง',
@@ -13519,7 +13541,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 '3_back': '3 ตัวหลัง',
                 '4_float': '4 ตัวลอย',
                 '5_float': '5 ตัวลอย',
-                '4_set': '4 ตัวชุด',
+                '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
                 '4_top': '4 ตัวบน',
                 '4_tod': '4 ตัวโต๊ด'
               };
@@ -14445,7 +14467,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 '3_back': '3 ตัวหลัง',
                 '4_float': '4 ตัวลอย',
                 '5_float': '5 ตัวลอย',
-                '4_set': '4 ตัวชุด',
+                '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
                 '4_top': '4 ตัวบน',
                 '4_tod': '4 ตัวโต๊ด'
               };
@@ -14986,7 +15008,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 '3_back': '3 ตัวหลัง',
                 '4_float': '4 ตัวลอย',
                 '5_float': '5 ตัวลอย',
-                '4_set': '4 ตัวชุด',
+                '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
                 '4_top': '4 ตัวบน',
                 '4_tod': '4 ตัวโต๊ด'
               };
@@ -15219,7 +15241,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 '3_front': '3 ตัวหน้า',
                 '3_back': '3 ตัวหลัง',
                 '4_tod': '4 ตัวโต๊ด',
-                '4_set': '4 ตัวชุด',
+                '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
                 '6_top': '6 ตัวบน',
                 '4_float': '4 ตัวลอยแพ',
                 '5_float': '5 ตัวลอยแพ',
@@ -16194,7 +16216,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   '3_front': '3 ตัวหน้า',
                   '3_back': '3 ตัวหลัง',
                   '3_bottom': '3 ตัวล่าง',
-                  '4_set': '4 ตัวชุด',
+                  '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
                   '4_tod': '4 ตัวโต๊ด',
                   '4_float': '4 ตัวลอยแพ',
                   '5_float': '5 ตัวลอยแพ',
@@ -16632,7 +16654,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   '3_front': '3 ตัวหน้า',
                   '3_back': '3 ตัวหลัง',
                   '4_tod': '4 ตัวโต๊ด',
-                  '4_set': '4 ตัวชุด',
+                  '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
                   '6_top': '6 ตัวบน',
                   '4_float': '4 ตัวลอยแพ',
                   '5_float': '5 ตัวลอยแพ',
@@ -16941,7 +16963,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   '3_front': '3 ตัวหน้า',
                   '3_back': '3 ตัวหลัง',
                   '4_tod': '4 ตัวโต๊ด',
-                  '4_set': '4 ตัวชุด',
+                  '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
                   '6_top': '6 ตัวบน',
                   '4_float': '4 ตัวลอยแพ',
                   '5_float': '5 ตัวลอยแพ',
@@ -17196,7 +17218,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 '3_front': '3 ตัวหน้า',
                 '3_back': '3 ตัวหลัง',
                 '4_tod': '4 ตัวโต๊ด',
-                '4_set': '4 ตัวชุด',
+                '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
                 '6_top': '6 ตัวบน',
                 '4_float': '4 ตัวลอยแพ',
                 '5_float': '5 ตัวลอยแพ',
@@ -19353,7 +19375,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             // Display set limits first in the top section
             const setKeys = ['4_set', '3_set'];
             const setLabels: Record<string, string> = {
-              '4_set': '4 ตัวชุด',
+              '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
               '3_set': '3 ตัวตรงชุด'
             };
             setKeys.forEach(k => {
@@ -20676,7 +20698,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 '3_front': '3 ตัวหน้า',
                 '3_back': '3 ตัวหลัง',
                 '4_tod': '4 ตัวโต๊ด',
-                '4_set': '4 ตัวชุด',
+                '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
                 '6_top': '6 ตัวบน',
                 '4_float': '4 ตัวลอยแพ',
                 '5_float': '5 ตัวลอยแพ',
@@ -21201,6 +21223,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               if (lotteryType === 'thai') return 'thai';
               if (lotteryType === 'lao' || lotteryType === 'hanoi') return 'lao';
               if (lotteryType === 'stock') return 'stock';
+              if (isMalayLotteryType(lotteryType)) return 'malay';
               return 'thai';
             };
             const ownerLk = getLotteryTypeKeyForOwner(roundData.lottery_type);
@@ -21285,7 +21308,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               '3_front': '3 ตัวหน้า',
               '3_back': '3 ตัวหลัง',
               '4_tod': '4 ตัวโต๊ด',
-              '4_set': '4 ตัวชุด',
+              '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
               '6_top': '6 ตัวบน',
               '4_float': '4 ตัวลอยแพ',
               '5_float': '5 ตัวลอยแพ',
@@ -21790,12 +21813,33 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           continue;
         }
 
-        const parsedBets = parseMultiLinePaste(text, lotteryType, { 
-          x_separator_behavior: xSeparatorBehavior,
-          hyphen_separator_behavior: hyphenSeparatorBehavior,
-          three_digit_perm_mode: threeDigitPermMode,
-          asterisk_separator_behavior: asteriskSeparatorBehavior
-        });
+        let parsedBets: ParsedBet[] = [];
+        if (isMalayLotteryType(lotteryType)) {
+          const { malayBets, remainingText, errors: malayErrors } = extractMalay4DLines(text);
+          const regularBets = remainingText
+            ? parseMultiLinePaste(remainingText, 'lao', {
+                x_separator_behavior: xSeparatorBehavior,
+                hyphen_separator_behavior: hyphenSeparatorBehavior,
+                three_digit_perm_mode: threeDigitPermMode,
+                asterisk_separator_behavior: asteriskSeparatorBehavior
+              })
+            : [];
+          parsedBets = [
+            ...malayBets.map(mb => ({ betType: mb.bet_type, numbers: mb.numbers, amount: mb.amount } as unknown as ParsedBet)),
+            ...regularBets
+          ];
+          if (malayErrors.length > 0 && parsedBets.length === 0) {
+            await sendLineReply(replyToken, `❌ ${malayErrors.join('\n')}`);
+            continue;
+          }
+        } else {
+          parsedBets = parseMultiLinePaste(text, lotteryType, {
+            x_separator_behavior: xSeparatorBehavior,
+            hyphen_separator_behavior: hyphenSeparatorBehavior,
+            three_digit_perm_mode: threeDigitPermMode,
+            asterisk_separator_behavior: asteriskSeparatorBehavior
+          });
+        }
         const isStaffSender = isDealer || isAdmin || isManager;
         let originalSenderId = profile?.id || null;
 
@@ -21980,6 +22024,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           if (lotteryType === 'thai') return 'thai';
           if (lotteryType === 'lao' || lotteryType === 'hanoi') return 'lao';
           if (lotteryType === 'stock') return 'stock';
+          if (isMalayLotteryType(lotteryType)) return 'malay';
           return 'thai';
         };
         const lk = getLotteryTypeKey(lotteryType);
