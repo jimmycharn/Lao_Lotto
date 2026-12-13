@@ -1476,7 +1476,9 @@
 .type-buttons-row[data-count="4"] .type-btn:not(.row-1):not(.row-2),
 .type-buttons-row[data-count="5"] .type-btn:not(.row-1):not(.row-2),
 .type-buttons-row[data-count="7"] .type-btn:not(.row-1):not(.row-2),
-.type-buttons-row[data-count="8"] .type-btn:not(.row-1):not(.row-2) {
+.type-buttons-row[data-count="8"] .type-btn:not(.row-1):not(.row-2),
+.type-buttons-row[data-count="9"] .type-btn:not(.row-1):not(.row-2),
+.type-buttons-row[data-count="10"] .type-btn:not(.row-1):not(.row-2) {
     flex: 1 1 calc(25% - 0.35rem);
     max-width: calc(25% - 0.25rem);
     font-size: clamp(0.74rem, calc(0.8rem * var(--form-font-scale, 1)), 1.02rem);

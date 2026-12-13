@@ -1106,7 +1106,6 @@ export default function WriteSubmissionModal({
                 buttons.push({ label: 'A1', value: 'A1', autoSubmit: true })
                 buttons.push({ label: 'B1', value: 'B1', autoSubmit: true })
                 buttons.push({ label: 'C1', value: 'C1', autoSubmit: true })
-                return buttons
             }
             // For 4-digit คูณชุด, use 3-digit perm count (not full permutation count)
             const perm3Count = get3DigitPermCount(numbers)
