@@ -8583,6 +8583,9 @@ serve(async (req) => {
               } else if (lottery_type === 'stock') {
                 primaryNumber = winNumbers['2_top'] || null;
                 secondaryNumber = winNumbers['2_bottom'] || null;
+              } else if (isMalayLotteryType(lottery_type)) {
+                primaryNumber = winNumbers['prize_1'] || null;
+                secondaryNumber = winNumbers['prize_2'] || null;
               } else {
                 primaryNumber = winNumbers['4_set'] || winNumbers['6_top'] || null;
                 secondaryNumber = winNumbers['2_bottom'] || null;
@@ -8773,6 +8776,7 @@ You MUST respond with a JSON object in this format (no markdown, no explanations
 For Lao/Hanoi: {"success":true,"found":true,"source_url":"https://...","numbers":{"primary_4_digit":"1234"}}
 For Thai: {"success":true,"found":true,"source_url":"https://...","numbers":{"official_6_digit":"123456","bottom_2_digit":"78","three_digit_front":["123","456"],"three_digit_back":["789","012"]}}
 For Stock: {"success":true,"found":true,"source_url":"https://...","numbers":{"index_2_digit":"56","change_2_digit":"78"}}
+For Malaysia 4D (Magnum 4D / Sports Toto / Da Ma Cai): {"success":true,"found":true,"source_url":"https://...","numbers":{"prize_1":"1234","prize_2":"5678","prize_3":"9012","special":["1111","2222","3333","4444","5555","6666","7777","8888","9999","0000"],"consolation":["1010","2020","3030","4040","5050","6060","7070","8080","9090","0101"]}}
 If not found, return: {"success":true,"found":false}
 
 CRITICAL: You must verify that the draw date of the lottery results in the search page matches the requested date EXACTLY. If the latest results available on the web are for a different date (e.g. an older draw date), you MUST return {"success":true,"found":false}. Do NOT return results for a different date.`;
@@ -8785,6 +8789,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               userPrompt = `Find the official ${lotteryLabel} winning numbers for draw date ${queryRoundDate} (${dateBE}). Identify the 4-digit winning number.`;
             } else if (lottery_type === 'stock') {
               userPrompt = `Find the official stock index closing and change/delta values for Thai stock lottery (หวยหุ้น) for date ${queryRoundDate} (${dateBE}).`;
+            } else if (isMalayLotteryType(lottery_type)) {
+              const providerLabel =
+                lottery_type === 'malay_magnum'
+                  ? 'Magnum 4D (หวยมาเลย์ แม็กนั่ม 4D)'
+                  : lottery_type === 'malay_toto'
+                    ? 'Sports Toto 4D (หวยมาเลย์ สปอร์ตโตโต้ 4D)'
+                    : 'Da Ma Cai 1+3D (หวยมาเลย์ ดามาชัย 1+3D)';
+              userPrompt = `Find the official Malaysia ${providerLabel} winning numbers for draw date ${queryRoundDate} (${dateBE}). Return all 23 official 4-digit numbers: 1st Prize (prize_1), 2nd Prize (prize_2), 3rd Prize (prize_3), 10 Special prizes (special array of 10 4-digit strings), and 10 Consolation prizes (consolation array of 10 4-digit strings).`;
             } else {
               // Fallback generic prompt for unsupported/legacy lottery types
               userPrompt = `Find the winning numbers of ${lottery_type} lottery for date ${queryRoundDate} (${dateBE}).`;
@@ -8808,7 +8820,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   { role: 'user', content: userPrompt }
                 ],
                 temperature: 0.1,
-                max_tokens: 1000
+                max_tokens: isMalayLotteryType(lottery_type) ? 1500 : 1000
               })
             });
 
@@ -8874,6 +8886,37 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   derivedAll = {
                     '2_top': primaryNumber,
                     '2_bottom': secondaryNumber
+                  };
+                }
+              } else if (isMalayLotteryType(lottery_type)) {
+                const clean4D = (v: unknown) => {
+                  const d = String(v ?? '').replace(/\D/g, '');
+                  return d.length === 4 ? d : '';
+                };
+                const p1 = clean4D(raw.prize_1 || raw['1st'] || raw.first);
+                const p2 = clean4D(raw.prize_2 || raw['2nd'] || raw.second);
+                const p3 = clean4D(raw.prize_3 || raw['3rd'] || raw.third);
+                const specialList = (Array.isArray(raw.special) ? raw.special : [])
+                  .map(clean4D)
+                  .filter(Boolean)
+                  .slice(0, 10);
+                const consolationList = (Array.isArray(raw.consolation) ? raw.consolation : [])
+                  .map(clean4D)
+                  .filter(Boolean)
+                  .slice(0, 10);
+
+                if (p1 && p2 && p3) {
+                  primaryNumber = p1;
+                  secondaryNumber = p2;
+                  derivedAll = {
+                    prize_1: p1,
+                    prize_2: p2,
+                    prize_3: p3,
+                    special: specialList,
+                    consolation: consolationList,
+                    '3_top': p1.slice(-3),
+                    '2_top': p1.slice(-2),
+                    '2_bottom': p2.slice(-2)
                   };
                 }
               } else {

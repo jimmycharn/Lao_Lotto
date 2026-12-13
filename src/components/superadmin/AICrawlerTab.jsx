@@ -11,6 +11,12 @@ import {
     FiDatabase,
     FiList
 } from 'react-icons/fi'
+import { isMalayLottery, MALAY_PROVIDER_META, parseQuickPasteMalay23 } from '../../utils/malay4dHelper'
+
+function formatLotteryTypeLabel(lotteryType) {
+    if (MALAY_PROVIDER_META[lotteryType]) return MALAY_PROVIDER_META[lotteryType].label
+    return lotteryType || '-'
+}
 
 function formatThaiDateSlash(dateStr) {
     if (!dateStr) return '-'
@@ -49,6 +55,30 @@ export default function AICrawlerTab({
     manualSaving
 }) {
     const [subTab, setSubTab] = useState('results') // 'results' | 'jobs'
+    const [malayPasteText, setMalayPasteText] = useState('')
+
+    const handleMalayQuickPaste = () => {
+        const parsed = parseQuickPasteMalay23(malayPasteText)
+        setManualInputs(prev => ({
+            ...prev,
+            prize_1: parsed.prize_1,
+            prize_2: parsed.prize_2,
+            prize_3: parsed.prize_3,
+            special: parsed.special,
+            consolation: parsed.consolation
+        }))
+        setMalayPasteText('')
+    }
+
+    const handleMalayArrayChange = (field, idx, value) => {
+        const cleaned = String(value || '').replace(/\D/g, '').slice(0, 4)
+        setManualInputs(prev => {
+            const arr = Array.isArray(prev[field]) ? [...prev[field]] : Array(10).fill('')
+            while (arr.length < 10) arr.push('')
+            arr[idx] = cleaned
+            return { ...prev, [field]: arr }
+        })
+    }
 
     const successJobs = aiCrawlerJobs.filter(j => j.status === 'success')
     const failedJobs = aiCrawlerJobs.filter(j => j.status === 'failed')
@@ -158,16 +188,32 @@ export default function AICrawlerTab({
                                     onContextMenu={(e) => { e.preventDefault(); onDeleteResult(r) }}
                                     title="คลิกขวาเพื่อลบรายการนี้"
                                 >
-                                    <td data-label="หวย"><strong>{r.lottery_type}</strong></td>
+                                    <td data-label="หวย"><strong>{formatLotteryTypeLabel(r.lottery_type)}</strong></td>
                                     <td data-label="งวดวันที่" style={{ whiteSpace: 'nowrap' }}>{formatThaiDateSlash(r.round_date)}</td>
                                     <td data-label="เลขหลัก / รอง">
-                                        {r.primary_number || '-'}
-                                        {r.secondary_number ? ` / ${r.secondary_number}` : ''}
+                                        {isMalayLottery(r.lottery_type) ? (
+                                            <span style={{ fontFamily: 'monospace' }}>
+                                                A:{r.win_number_all?.prize_1 || r.primary_number || '-'}
+                                                {' / '}B:{r.win_number_all?.prize_2 || r.secondary_number || '-'}
+                                                {' / '}C:{r.win_number_all?.prize_3 || '-'}
+                                            </span>
+                                        ) : (
+                                            <>
+                                                {r.primary_number || '-'}
+                                                {r.secondary_number ? ` / ${r.secondary_number}` : ''}
+                                            </>
+                                        )}
                                     </td>
                                     <td data-label="3 ตัว 4 ชุด">
-                                        {Array.isArray(r.three_digit_sets) && r.three_digit_sets.length > 0
-                                            ? r.three_digit_sets.join(', ')
-                                            : '-'}
+                                        {isMalayLottery(r.lottery_type) ? (
+                                            <span style={{ fontSize: '0.85em', color: 'var(--color-text-muted)' }}>
+                                                พิเศษ {Array.isArray(r.win_number_all?.special) ? r.win_number_all.special.length : 0} / ปลอบใจ {Array.isArray(r.win_number_all?.consolation) ? r.win_number_all.consolation.length : 0}
+                                            </span>
+                                        ) : (
+                                            Array.isArray(r.three_digit_sets) && r.three_digit_sets.length > 0
+                                                ? r.three_digit_sets.join(', ')
+                                                : '-'
+                                        )}
                                     </td>
                                     <td data-label="3 ตัวบน / 2 ตัวล่าง">
                                         {r.win_number_3_top || '-'} / {r.win_number_2_bottom || '-'}
@@ -228,7 +274,7 @@ export default function AICrawlerTab({
                                     onContextMenu={(e) => { e.preventDefault(); onDeleteJob(job) }}
                                     title="คลิกขวาเพื่อลบรายการนี้"
                                 >
-                                    <td data-label="หวย"><strong>{job.lottery_type}</strong></td>
+                                    <td data-label="หวย"><strong>{formatLotteryTypeLabel(job.lottery_type)}</strong></td>
                                     <td data-label="งวดวันที่" style={{ whiteSpace: 'nowrap' }}>{formatThaiDateSlash(job.round_date)}</td>
                                     <td data-label="สถานะ">
                                         <span className={`status-badge ${
@@ -289,6 +335,9 @@ export default function AICrawlerTab({
                                     <option value="thai">หวยไทย (Thai Government Lottery)</option>
                                     <option value="hanoi">หวยฮานอย (Hanoi Lottery)</option>
                                     <option value="stock">หวยหุ้น (Stock Lottery)</option>
+                                    <option value="malay_magnum">หวยมาเลย์ Magnum 4D</option>
+                                    <option value="malay_toto">หวยมาเลย์ Sports Toto 4D</option>
+                                    <option value="malay_damacai">หวยมาเลย์ Da Ma Cai 1+3D</option>
                                 </select>
                             </div>
                             <div className="form-group">
@@ -320,14 +369,14 @@ export default function AICrawlerTab({
             {/* Manual Result Entry Modal */}
             {manualResultOpen && (
                 <div className="modal-overlay" onClick={closeManualResultForm}>
-                    <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '500px' }}>
+                    <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: isMalayLottery(manualLotteryType) ? '640px' : '500px' }}>
                         <div className="modal-header">
                             <h3>{editingResult ? 'แก้ไขผลรางวัล' : 'ป้อนผลรางวัลเอง'}</h3>
                             <button type="button" className="btn btn-icon" onClick={closeManualResultForm}>
                                 <FiX />
                             </button>
                         </div>
-                        <div className="modal-body">
+                        <div className="modal-body" style={{ maxHeight: '75vh', overflowY: 'auto' }}>
                             <div className="form-group">
                                 <label>ประเภทหวย</label>
                                 <select
@@ -338,6 +387,9 @@ export default function AICrawlerTab({
                                     <option value="lao">หวยลาว (Lao Lottery)</option>
                                     <option value="hanoi">หวยฮานอย (Hanoi Lottery)</option>
                                     <option value="stock">หวยหุ้น (Stock Lottery)</option>
+                                    <option value="malay_magnum">หวยมาเลย์ Magnum 4D</option>
+                                    <option value="malay_toto">หวยมาเลย์ Sports Toto 4D</option>
+                                    <option value="malay_damacai">หวยมาเลย์ Da Ma Cai 1+3D</option>
                                 </select>
                             </div>
 
@@ -463,6 +515,110 @@ export default function AICrawlerTab({
                                             onChange={e => handleManualInputChange('change_2_digit', e.target.value)}
                                             style={{ fontFamily: 'monospace', fontSize: '1.1rem' }}
                                         />
+                                    </div>
+                                </div>
+                            )}
+
+                            {isMalayLottery(manualLotteryType) && (
+                                <div className="sa-section-stack" style={{ gap: '0.85rem' }}>
+                                    <div className="form-group" style={{ marginBottom: 0 }}>
+                                        <label style={{ fontSize: '0.85rem' }}>วางผล 23 รางวัลด่วน (Quick Paste)</label>
+                                        <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                            <textarea
+                                                rows={2}
+                                                placeholder="วางข้อความที่มีเลข 4 หลักเรียงจาก รางวัลที่ 1, 2, 3, พิเศษ 10 ตัว, ปลอบใจ 10 ตัว..."
+                                                value={malayPasteText}
+                                                onChange={e => setMalayPasteText(e.target.value)}
+                                                style={{ flex: 1, fontSize: '0.82rem', fontFamily: 'monospace' }}
+                                            />
+                                            <button
+                                                type="button"
+                                                className="btn btn-secondary btn-sm"
+                                                onClick={handleMalayQuickPaste}
+                                                disabled={!malayPasteText.trim()}
+                                                style={{ alignSelf: 'stretch', whiteSpace: 'nowrap' }}
+                                            >
+                                                แยกเลขอัตโนมัติ
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
+                                        <div className="form-group" style={{ marginBottom: 0 }}>
+                                            <label>รางวัลที่ 1 (A) *</label>
+                                            <input
+                                                type="text"
+                                                maxLength={4}
+                                                placeholder="1234"
+                                                value={manualInputs.prize_1 || ''}
+                                                onChange={e => handleManualInputChange('prize_1', e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                                style={{ fontFamily: 'monospace', fontSize: '1.1rem', textAlign: 'center', fontWeight: 700 }}
+                                            />
+                                        </div>
+                                        <div className="form-group" style={{ marginBottom: 0 }}>
+                                            <label>รางวัลที่ 2 (B) *</label>
+                                            <input
+                                                type="text"
+                                                maxLength={4}
+                                                placeholder="5678"
+                                                value={manualInputs.prize_2 || ''}
+                                                onChange={e => handleManualInputChange('prize_2', e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                                style={{ fontFamily: 'monospace', fontSize: '1.1rem', textAlign: 'center', fontWeight: 700 }}
+                                            />
+                                        </div>
+                                        <div className="form-group" style={{ marginBottom: 0 }}>
+                                            <label>รางวัลที่ 3 (C) *</label>
+                                            <input
+                                                type="text"
+                                                maxLength={4}
+                                                placeholder="9012"
+                                                value={manualInputs.prize_3 || ''}
+                                                onChange={e => handleManualInputChange('prize_3', e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                                style={{ fontFamily: 'monospace', fontSize: '1.1rem', textAlign: 'center', fontWeight: 700 }}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {(manualInputs.prize_1?.length === 4 || manualInputs.prize_2?.length === 4) && (
+                                        <div style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', background: 'rgba(255,255,255,0.04)', padding: '0.4rem 0.65rem', borderRadius: '6px' }}>
+                                            ผลแบบไทย (คำนวณอัตโนมัติ): 3 ตัวบน <strong>{manualInputs.prize_1?.length === 4 ? manualInputs.prize_1.slice(-3) : '-'}</strong>
+                                            {' • '}2 ตัวบน <strong>{manualInputs.prize_1?.length === 4 ? manualInputs.prize_1.slice(-2) : '-'}</strong>
+                                            {' • '}2 ตัวล่าง <strong>{manualInputs.prize_2?.length === 4 ? manualInputs.prize_2.slice(-2) : '-'}</strong>
+                                        </div>
+                                    )}
+
+                                    <div className="form-group" style={{ marginBottom: 0 }}>
+                                        <label>รางวัลพิเศษ (Special - 10 รางวัล)</label>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.4rem' }}>
+                                            {Array.from({ length: 10 }, (_, i) => (
+                                                <input
+                                                    key={`sp-${i}`}
+                                                    type="text"
+                                                    maxLength={4}
+                                                    placeholder={`S${i + 1}`}
+                                                    value={(manualInputs.special || [])[i] || ''}
+                                                    onChange={e => handleMalayArrayChange('special', i, e.target.value)}
+                                                    style={{ fontFamily: 'monospace', textAlign: 'center', padding: '0.35rem' }}
+                                                />
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div className="form-group" style={{ marginBottom: 0 }}>
+                                        <label>รางวัลปลอบใจ (Consolation - 10 รางวัล)</label>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.4rem' }}>
+                                            {Array.from({ length: 10 }, (_, i) => (
+                                                <input
+                                                    key={`con-${i}`}
+                                                    type="text"
+                                                    maxLength={4}
+                                                    placeholder={`C${i + 1}`}
+                                                    value={(manualInputs.consolation || [])[i] || ''}
+                                                    onChange={e => handleMalayArrayChange('consolation', i, e.target.value)}
+                                                    style={{ fontFamily: 'monospace', textAlign: 'center', padding: '0.35rem' }}
+                                                />
+                                            ))}
+                                        </div>
                                     </div>
                                 </div>
                             )}

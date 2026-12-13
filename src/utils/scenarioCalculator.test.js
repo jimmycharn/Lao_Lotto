@@ -113,3 +113,55 @@ describe('scenarioCalculator - layoff budget and row filtering', () => {
         expect(actualRes.recommendations.length).toBeLessThanOrEqual(fullRes.recommendations.length)
     })
 })
+
+describe('scenarioCalculator - Malaysia 4D risk & layoff', () => {
+    it('evaluates cumulative 4_small and 4_big wins across Prize A, B, C', () => {
+        const winNums = {
+            w4a: '1234',
+            w4b: '1234',
+            w4c: '5678',
+            w3top: '234',
+            w3topSorted: '234',
+            w2top: '34',
+            w2bottom: '34'
+        }
+        // 1234 hits both A (3000) and B (2000) on 4_small => 5000 * 10 = 50,000
+        const resSmall = checkBetWin('4_small', '1234', winNums, 3000, 10, 120, { payout_a: 3000, payout_b: 2000, payout_c: 1000 })
+        expect(resSmall).toEqual({ wins: true, payout: 50000 })
+
+        // 5678 hits C (500) on 4_big => 500 * 20 = 10,000
+        const resBig = checkBetWin('4_big', '5678', winNums, 2000, 20, 120, { payout_a: 2000, payout_b: 1000, payout_c: 500 })
+        expect(resBig).toEqual({ wins: true, payout: 10000 })
+
+        // 1234 hits A1 (4500) => 4500 * 10 = 45,000
+        const resA1 = checkBetWin('4_a1', '1234', winNums, 4500, 10)
+        expect(resA1).toEqual({ wins: true, payout: 45000 })
+    })
+
+    it('calculates Malaysia 4D combined A+B+C scenarios and brings worst_case_net within budget', () => {
+        const submissions = [
+            { user_id: 'u1', bet_type: '4_a1', numbers: '4589', amount: 100 },     // 450,000 if A=4589
+            { user_id: 'u1', bet_type: '4_small', numbers: '4589', amount: 50 },   // +150,000 if A=4589
+            { user_id: 'u2', bet_type: '3_top', numbers: '589', amount: 200 },     // +110,000 if A=4589
+            { user_id: 'u2', bet_type: '4_b1', numbers: '1122', amount: 50 },      // 225,000 if B=1122
+            { user_id: 'u3', bet_type: '2_bottom', numbers: '22', amount: 1000 },  // +70,000 if B=1122
+            { user_id: 'u3', bet_type: '4_c1', numbers: '7788', amount: 20 }       // 90,000 if C=7788
+        ]
+
+        const budget = 100000
+        const res = runScenarioAnalysis({
+            submissions,
+            transfers: [],
+            userSettingsMap: {},
+            lotteryType: 'malay_magnum',
+            budget,
+            setPrice: 120
+        })
+
+        // Pre-transfer worst case combines A:4589 (450k+150k+110k=710k) + B:1122 (225k+70k=295k) + C:7788 (90k) = 1,095,000
+        expect(res.pre_transfer.worst_case_payout).toBe(1095000)
+        expect(res.recommendations.length).toBeGreaterThan(0)
+        expect(res.post_transfer.scenarios_over_budget).toBe(0)
+        expect(res.post_transfer.worst_case_net).toBeGreaterThanOrEqual(-budget)
+    })
+})

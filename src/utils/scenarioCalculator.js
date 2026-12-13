@@ -21,6 +21,7 @@ import {
     getLotteryTypeKey,
     normalizeNumber
 } from '../constants/lotteryTypes'
+import { isMalayLottery, DEFAULT_MALAY_PAYOUT_SETTINGS } from './malay4dHelper'
 
 // ============================================================
 // WINNING LOGIC: Given a hypothetical winning number, determine
@@ -47,6 +48,9 @@ export function deriveWinningNumbers(primaryNumber, lotteryType, bottomNumber = 
     const result = {
         w6top: '',      // 6-digit (Thai first prize)
         w4set: '',      // 4-digit
+        w4a: '',        // Malay 4D Prize 1 (A)
+        w4b: '',        // Malay 4D Prize 2 (B)
+        w4c: '',        // Malay 4D Prize 3 (C)
         w3top: '',      // 3-digit top
         w3topSorted: '',
         w2top: '',      // 2-digit top (last 2 of w3top)
@@ -90,6 +94,24 @@ export function deriveWinningNumbers(primaryNumber, lotteryType, bottomNumber = 
         if (primaryNumber.length === 2) {
             result.w2top = primaryNumber
         }
+    } else if (isMalayLottery(lt)) {
+        // Malaysia 4D: primary = Prize 1 (A), bottomNumber = Prize 2 (B) (4 digits or 2 digits)
+        if (primaryNumber.length === 4) {
+            result.w4a = primaryNumber
+            result.w3top = primaryNumber.slice(-3)
+            result.w2top = primaryNumber.slice(-2)
+            result.w2front = result.w3top.slice(0, 2)
+            result.w2center = result.w3top[0] + result.w3top[2]
+        }
+        if (bottomNumber) {
+            if (bottomNumber.length === 4) {
+                result.w4b = bottomNumber
+                result.w2bottom = bottomNumber.slice(-2)
+            } else if (bottomNumber.length === 2) {
+                result.w2bottom = bottomNumber
+            }
+        }
+        result.w3topSorted = result.w3top.split('').sort().join('')
     }
 
     return result
@@ -102,7 +124,7 @@ export function deriveWinningNumbers(primaryNumber, lotteryType, bottomNumber = 
 export function checkBetWin(betType, betNumbers, winNums, payoutRate, amount, setPrice, setPrizes) {
     const bt = betType
     const num = betNumbers
-    const { w6top, w4set, w3top, w3topSorted, w2top, w2front, w2center, w2bottom } = winNums
+    const { w6top, w4set, w4a, w4b, w4c, w3top, w3topSorted, w2top, w2front, w2center, w2bottom } = winNums
 
     // Helper: check if all digits of src exist in target (removing each once found)
     const floatCheck = (src, target) => {
@@ -118,6 +140,43 @@ export function checkBetWin(betType, betNumbers, winNums, payoutRate, amount, se
     // 6-digit
     if (bt === '6_top' && num.length === 6 && w6top) {
         if (num === w6top) return { wins: true, payout: amount * payoutRate }
+    }
+
+    // Malaysia 4D single-prize bets (A1 / B1 / C1)
+    if (bt === '4_a1' && num.length === 4 && w4a) {
+        if (num === w4a) return { wins: true, payout: amount * payoutRate }
+    }
+    if (bt === '4_b1' && num.length === 4 && w4b) {
+        if (num === w4b) return { wins: true, payout: amount * payoutRate }
+    }
+    if (bt === '4_c1' && num.length === 4 && w4c) {
+        if (num === w4c) return { wins: true, payout: amount * payoutRate }
+    }
+
+    // Malaysia 4D Small (ล) — cumulative across A, B, C
+    if (bt === '4_small' && num.length === 4) {
+        const rateA = Number(setPrizes?.payout_a ?? payoutRate ?? DEFAULT_MALAY_PAYOUT_SETTINGS['4_small'].payout_a)
+        const rateB = Number(setPrizes?.payout_b ?? (rateA * (2000 / 3000)))
+        const rateC = Number(setPrizes?.payout_c ?? (rateA * (1000 / 3000)))
+        let total = 0
+        if (w4a && num === w4a) total += amount * rateA
+        if (w4b && num === w4b) total += amount * rateB
+        if (w4c && num === w4c) total += amount * rateC
+        if (total > 0) return { wins: true, payout: total }
+        return { wins: false, payout: 0 }
+    }
+
+    // Malaysia 4D Big (ญ) — cumulative across A, B, C (worst-case major tiers)
+    if (bt === '4_big' && num.length === 4) {
+        const rateA = Number(setPrizes?.payout_a ?? payoutRate ?? DEFAULT_MALAY_PAYOUT_SETTINGS['4_big'].payout_a)
+        const rateB = Number(setPrizes?.payout_b ?? (rateA * (1000 / 2000)))
+        const rateC = Number(setPrizes?.payout_c ?? (rateA * (500 / 2000)))
+        let total = 0
+        if (w4a && num === w4a) total += amount * rateA
+        if (w4b && num === w4b) total += amount * rateB
+        if (w4c && num === w4c) total += amount * rateC
+        if (total > 0) return { wins: true, payout: total }
+        return { wins: false, payout: 0 }
     }
 
     // 4_set (special: fixed prize per set, highest prize only)
@@ -250,6 +309,10 @@ function getCommissionRate(betType, userId, lotteryType, userSettingsMap) {
         }
         return LAO_DEFAULTS[betType] !== undefined ? LAO_DEFAULTS[betType] : 20
     }
+    if (lotteryKey === 'malay') {
+        const def = DEFAULT_MALAY_PAYOUT_SETTINGS[betType]
+        return def?.commission !== undefined ? def.commission : 15
+    }
     return DEFAULT_COMMISSIONS[betType] || 15
 }
 
@@ -258,12 +321,27 @@ function getPayoutRate(betType, userId, lotteryType, userSettingsMap) {
     const settingsKey = getSettingsKey(betType, lotteryKey)
     const settings = userSettingsMap?.[userId]?.lottery_settings?.[lotteryKey]?.[settingsKey]
     if (settings?.payout !== undefined) return settings.payout
+    if (lotteryKey === 'malay') {
+        const def = DEFAULT_MALAY_PAYOUT_SETTINGS[betType]
+        if (def) return Number(def.payout_a ?? def.payout ?? 1)
+    }
     if (lotteryKey === 'lao' || lotteryKey === 'hanoi') {
         if (['2_top', '2_front', '2_center', '2_spread', '2_bottom'].includes(betType)) {
             return 70
         }
     }
     return DEFAULT_PAYOUTS[betType] || 1
+}
+
+function getMalayTierRates(betType, userId, lotteryType, userSettingsMap) {
+    const lotteryKey = getLotteryTypeKey(lotteryType)
+    const def = DEFAULT_MALAY_PAYOUT_SETTINGS[betType] || {}
+    const settings = userSettingsMap?.[userId]?.lottery_settings?.[lotteryKey]?.[betType] || {}
+    return {
+        payout_a: Number(settings.payout_a ?? settings.payout ?? def.payout_a ?? def.payout ?? 0),
+        payout_b: Number(settings.payout_b ?? def.payout_b ?? 0),
+        payout_c: Number(settings.payout_c ?? def.payout_c ?? 0)
+    }
 }
 
 function getSetPrizes(userId, lotteryType, userSettingsMap) {
@@ -380,6 +458,29 @@ export function buildBetItems(submissions, transfers, userSettingsMap, lotteryTy
                 setPrizes = scaled
             }
             payoutRate = 0 // 4_set uses fixed prizes, not multiplier
+        } else if (g.bet_type === '4_small' || g.bet_type === '4_big') {
+            // Multi-tier Malay 4D rates (A / B / C), weighted by effective payout % in actual mode
+            let wA = 0, wB = 0, wC = 0, totalAmt = 0
+            let maxA = 0, maxB = 0, maxC = 0
+            g.details.forEach(d => {
+                const tiers = getMalayTierRates(g.bet_type, d.user_id, lotteryType, userSettingsMap)
+                const factor = resolveDetailPct(d) / 100
+                const amt = d.amount || 0
+                wA += tiers.payout_a * factor * amt
+                wB += tiers.payout_b * factor * amt
+                wC += tiers.payout_c * factor * amt
+                totalAmt += amt
+                if (tiers.payout_a > maxA) maxA = tiers.payout_a
+                if (tiers.payout_b > maxB) maxB = tiers.payout_b
+                if (tiers.payout_c > maxC) maxC = tiers.payout_c
+            })
+            if (payoutMode === 'actual' && totalAmt > 0) {
+                setPrizes = { payout_a: wA / totalAmt, payout_b: wB / totalAmt, payout_c: wC / totalAmt }
+                payoutRate = setPrizes.payout_a
+            } else {
+                setPrizes = { payout_a: maxA, payout_b: maxB, payout_c: maxC }
+                payoutRate = maxA
+            }
         } else if (payoutMode === 'actual') {
             let weightedPayoutSum = 0
             let totalAmtForWeight = 0
@@ -438,6 +539,76 @@ export function generateCandidateNumbers(betItems, lotteryType) {
             candidates.add(i.toString().padStart(2, '0'))
         }
         return [...candidates]
+    }
+
+    if (isMalayLottery(lotteryType)) {
+        const prizeA = new Set()
+        const prizeB = new Set()
+        const prizeC = new Set()
+
+        // 1. Collect direct 4D candidates
+        betItems.forEach(b => {
+            if (b.numbers.length !== 4) return
+            if (b.bet_type === '4_a1' || b.bet_type === '4_small' || b.bet_type === '4_big') {
+                prizeA.add(b.numbers)
+            }
+            if (b.bet_type === '4_b1' || b.bet_type === '4_small' || b.bet_type === '4_big') {
+                prizeB.add(b.numbers)
+            }
+            if (b.bet_type === '4_c1' || b.bet_type === '4_small' || b.bet_type === '4_big') {
+                prizeC.add(b.numbers)
+            }
+        })
+
+        // 2. Collect top Lao/Thai-style candidates mapped onto 4D Prize A (w4a)
+        betItems.forEach(b => {
+            if ((b.bet_type === '3_top' || b.bet_type === '3_straight') && b.numbers.length === 3) {
+                prizeA.add('0' + b.numbers)
+            } else if ((b.bet_type === '3_tod' || b.bet_type === '3_tod_single') && b.numbers.length === 3) {
+                getPermutations(b.numbers).forEach(p => prizeA.add('0' + p))
+            } else if (b.bet_type === '2_top' && b.numbers.length === 2) {
+                prizeA.add('00' + b.numbers)
+            } else if (b.bet_type === '2_front' && b.numbers.length === 2) {
+                prizeA.add('0' + b.numbers + '0')
+            } else if ((b.bet_type === '2_center' || b.bet_type === '2_spread') && b.numbers.length === 2) {
+                prizeA.add('0' + b.numbers[0] + '0' + b.numbers[1])
+            } else if ((b.bet_type === '2_run' || b.bet_type === '2_teng' || b.bet_type === '2_have') && b.numbers.length === 2) {
+                prizeA.add('0' + b.numbers + '0')
+            } else if ((b.bet_type === 'run_top' || b.bet_type === 'pak_top') && b.numbers.length === 1) {
+                prizeA.add('000' + b.numbers)
+            } else if (b.bet_type === '4_float' && b.numbers.length === 4) {
+                for (let i = 0; i < 4; i++) {
+                    const combo = b.numbers.slice(0, i) + b.numbers.slice(i + 1)
+                    prizeA.add('0' + combo)
+                }
+            } else if (b.bet_type === '5_float' && b.numbers.length === 5) {
+                const chars = b.numbers.split('')
+                for (let i = 0; i < 5; i++) {
+                    for (let j = i + 1; j < 5; j++) {
+                        for (let k = j + 1; k < 5; k++) {
+                            prizeA.add('0' + chars[i] + chars[j] + chars[k])
+                        }
+                    }
+                }
+            }
+        })
+
+        // 3. Collect bottom Lao/Thai-style candidates mapped onto 4D Prize B (w4b)
+        betItems.forEach(b => {
+            if (b.bet_type === '2_bottom' && b.numbers.length === 2) {
+                prizeB.add('00' + b.numbers)
+            } else if ((b.bet_type === 'run_bottom' || b.bet_type === 'pak_bottom') && b.numbers.length === 1) {
+                prizeB.add('000' + b.numbers)
+                prizeB.add('00' + b.numbers + '0')
+            }
+        })
+
+        return {
+            type: 'malay',
+            prizeA: [...prizeA].slice(0, 3000),
+            prizeB: [...prizeB].slice(0, 2000),
+            prizeC: [...prizeC].slice(0, 2000)
+        }
     }
 
     if (lotteryType === 'thai') {
@@ -728,6 +899,184 @@ export function calculateScenarios(betItems, lotteryType, setPrice = 120) {
                 total_payout: bs.total_payout,
                 net: baseProfit - bs.total_payout,
                 affected_bets: bs.affected_bets
+            })
+        }
+    } else if (isMalayLottery(lotteryType) && candidateData?.type === 'malay') {
+        // Malaysia 4D: evaluate Prize 1 (A + Top Thai/Lao), Prize 2 (B + Bottom Thai/Lao), and Prize 3 (C),
+        // then combine realistic worst-case A + B + C draw while also retaining individual tier scenarios.
+        const TOP_ONLY_TYPES = new Set([
+            '4_a1', '4_small', '4_big',
+            '3_top', '3_straight', '3_tod', '3_tod_single',
+            '2_top', '2_back', '2_front', '2_front_single', '2_center', '2_spread', '2_tang',
+            '2_run', '2_teng', '2_have', 'run_top', 'pak_top', '4_float', '5_float'
+        ])
+        const BOTTOM_B_TYPES = new Set(['4_b1', '4_small', '4_big', '2_bottom', 'run_bottom', 'pak_bottom'])
+        const PRIZE_C_TYPES = new Set(['4_c1', '4_small', '4_big'])
+
+        const scenariosA = []
+        for (const w4a of candidateData.prizeA) {
+            const winNums = deriveWinningNumbers(w4a, lotteryType)
+            let totalPayout = 0
+            const affected = []
+            for (const bet of betItems) {
+                if (bet.net_amount <= 0 || !TOP_ONLY_TYPES.has(bet.bet_type)) continue
+                const res = checkBetWin(
+                    bet.bet_type, bet.numbers, winNums,
+                    bet.payout_rate, bet.net_amount, setPrice, bet.set_prizes
+                )
+                if (res.wins && res.payout > 0) {
+                    totalPayout += res.payout
+                    affected.push({
+                        bet_type: bet.bet_type,
+                        numbers: bet.numbers,
+                        net_amount: bet.net_amount,
+                        payout: res.payout
+                    })
+                }
+            }
+            if (affected.length > 0) {
+                scenariosA.push({
+                    winning_number: w4a,
+                    label: `รางวัลที่ 1 (A): ${w4a}`,
+                    total_payout: totalPayout,
+                    affected_bets: affected
+                })
+            }
+        }
+
+        const scenariosB = []
+        for (const w4b of candidateData.prizeB) {
+            const winNums = {
+                w6top: '', w4set: '', w4a: '', w4b, w4c: '',
+                w3top: '', w3topSorted: '', w2top: '', w2front: '', w2center: '',
+                w2bottom: w4b.slice(-2)
+            }
+            let totalPayout = 0
+            const affected = []
+            for (const bet of betItems) {
+                if (bet.net_amount <= 0 || !BOTTOM_B_TYPES.has(bet.bet_type)) continue
+                const res = checkBetWin(
+                    bet.bet_type, bet.numbers, winNums,
+                    bet.payout_rate, bet.net_amount, setPrice, bet.set_prizes
+                )
+                if (res.wins && res.payout > 0) {
+                    totalPayout += res.payout
+                    affected.push({
+                        bet_type: bet.bet_type,
+                        numbers: bet.numbers,
+                        net_amount: bet.net_amount,
+                        payout: res.payout
+                    })
+                }
+            }
+            if (affected.length > 0) {
+                scenariosB.push({
+                    winning_number: w4b,
+                    label: `รางวัลที่ 2 (B): ${w4b}`,
+                    total_payout: totalPayout,
+                    affected_bets: affected
+                })
+            }
+        }
+
+        const scenariosC = []
+        for (const w4c of candidateData.prizeC) {
+            const winNums = {
+                w6top: '', w4set: '', w4a: '', w4b: '', w4c,
+                w3top: '', w3topSorted: '', w2top: '', w2front: '', w2center: '', w2bottom: ''
+            }
+            let totalPayout = 0
+            const affected = []
+            for (const bet of betItems) {
+                if (bet.net_amount <= 0 || !PRIZE_C_TYPES.has(bet.bet_type)) continue
+                const res = checkBetWin(
+                    bet.bet_type, bet.numbers, winNums,
+                    bet.payout_rate, bet.net_amount, setPrice, bet.set_prizes
+                )
+                if (res.wins && res.payout > 0) {
+                    totalPayout += res.payout
+                    affected.push({
+                        bet_type: bet.bet_type,
+                        numbers: bet.numbers,
+                        net_amount: bet.net_amount,
+                        payout: res.payout
+                    })
+                }
+            }
+            if (affected.length > 0) {
+                scenariosC.push({
+                    winning_number: w4c,
+                    label: `รางวัลที่ 3 (C): ${w4c}`,
+                    total_payout: totalPayout,
+                    affected_bets: affected
+                })
+            }
+        }
+
+        scenariosA.sort((a, b) => b.total_payout - a.total_payout)
+        scenariosB.sort((a, b) => b.total_payout - a.total_payout)
+        scenariosC.sort((a, b) => b.total_payout - a.total_payout)
+
+        // Helper to merge affected bets by (bet_type, numbers) so payoutIndex stays 1-entry-per-bet per scenario
+        const mergeAffected = (...lists) => {
+            const map = new Map()
+            for (const list of lists) {
+                if (!list) continue
+                for (const ab of list) {
+                    const k = `${ab.bet_type}|${ab.numbers}`
+                    const prev = map.get(k)
+                    if (prev) {
+                        prev.payout += ab.payout
+                    } else {
+                        map.set(k, { ...ab })
+                    }
+                }
+            }
+            return Array.from(map.values())
+        }
+
+        // Combined A + worst distinct B + worst distinct C scenarios
+        for (const sa of scenariosA) {
+            const bestB = scenariosB.find(sb => sb.winning_number !== sa.winning_number) || scenariosB[0] || null
+            const bestC = scenariosC.find(sc => sc.winning_number !== sa.winning_number && sc.winning_number !== bestB?.winning_number) || scenariosC[0] || null
+
+            const parts = [`A:${sa.winning_number}`]
+            let combinedPayout = sa.total_payout
+            if (bestB && bestB.total_payout > 0) {
+                parts.push(`B:${bestB.winning_number}`)
+                combinedPayout += bestB.total_payout
+            }
+            if (bestC && bestC.total_payout > 0) {
+                parts.push(`C:${bestC.winning_number}`)
+                combinedPayout += bestC.total_payout
+            }
+
+            scenarios.push({
+                winning_number: parts.join(' '),
+                label: parts.join(' + '),
+                total_payout: combinedPayout,
+                net: baseProfit - combinedPayout,
+                affected_bets: mergeAffected(sa.affected_bets, bestB?.affected_bets, bestC?.affected_bets)
+            })
+        }
+
+        // Also include standalone B and C scenarios so heavy B1 / C1 / 2_bottom exposures are always covered
+        for (const sb of scenariosB) {
+            scenarios.push({
+                winning_number: `B:${sb.winning_number}`,
+                label: sb.label,
+                total_payout: sb.total_payout,
+                net: baseProfit - sb.total_payout,
+                affected_bets: sb.affected_bets
+            })
+        }
+        for (const sc of scenariosC) {
+            scenarios.push({
+                winning_number: `C:${sc.winning_number}`,
+                label: sc.label,
+                total_payout: sc.total_payout,
+                net: baseProfit - sc.total_payout,
+                affected_bets: sc.affected_bets
             })
         }
     } else {

@@ -18,6 +18,7 @@ import {
     FiActivity
 } from 'react-icons/fi'
 import { LOTTERY_TYPES } from '../constants/lotteryTypes'
+import { isMalayLottery, buildMalayWinningNumbers } from '../utils/malay4dHelper'
 import { confirmDialog } from '../utils/confirmDialog'
 import { parseSupabaseLimits, evaluateSystemHealthAlerts, evaluatePlatformUsageAlerts } from '../utils/systemHealthHelper'
 import OverviewTab from '../components/superadmin/OverviewTab'
@@ -823,6 +824,25 @@ export default function SuperAdmin() {
                 primary_number = index2
                 secondary_number = change2 || null
                 derivedAll = { '2_top': index2, '2_bottom': change2 || null }
+            } else if (isMalayLottery(manualLotteryType)) {
+                const p1 = (manualInputs.prize_1 || '').trim()
+                const p2 = (manualInputs.prize_2 || '').trim()
+                const p3 = (manualInputs.prize_3 || '').trim()
+                if (!/^\d{4}$/.test(p1) || !/^\d{4}$/.test(p2) || !/^\d{4}$/.test(p3)) {
+                    toast.error('กรุณากรอกรางวัลที่ 1 (A), รางวัลที่ 2 (B) และรางวัลที่ 3 (C) ให้ครบ 4 หลัก')
+                    setManualSaving(false)
+                    return
+                }
+                derivedAll = buildMalayWinningNumbers({
+                    prize_1: p1,
+                    prize_2: p2,
+                    prize_3: p3,
+                    special: Array.isArray(manualInputs.special) ? manualInputs.special : [],
+                    consolation: Array.isArray(manualInputs.consolation) ? manualInputs.consolation : []
+                })
+                primary_number = derivedAll.prize_1
+                secondary_number = derivedAll.prize_2
+                three_digit_sets = null
             }
 
             const insertObj = {
@@ -896,6 +916,13 @@ export default function SuperAdmin() {
         } else if (result.lottery_type === 'stock') {
             inputs.index_2_digit = result.primary_number || ''
             inputs.change_2_digit = result.secondary_number || ''
+        } else if (isMalayLottery(result.lottery_type)) {
+            const all = result.win_number_all || {}
+            inputs.prize_1 = all.prize_1 || result.primary_number || ''
+            inputs.prize_2 = all.prize_2 || result.secondary_number || ''
+            inputs.prize_3 = all.prize_3 || ''
+            inputs.special = Array.from({ length: 10 }, (_, i) => (all.special || [])[i] || '')
+            inputs.consolation = Array.from({ length: 10 }, (_, i) => (all.consolation || [])[i] || '')
         }
         setManualInputs(inputs)
         setManualResultOpen(true)
