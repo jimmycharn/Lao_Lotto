@@ -10156,6 +10156,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               lao: 'หวยลาว',
               hanoi: 'หวยฮานอย',
               stock: 'หวยหุ้น',
+              malay_magnum: 'หวยมาเลย์ Magnum',
+              malay_toto: 'หวยมาเลย์ Toto',
+              malay_damacai: 'หวยมาเลย์ Da Ma Cai',
               yeekee: 'หวยยี่กี',
               other: 'อื่นๆ'
             };
@@ -10172,13 +10175,16 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               'ลาว': 'lao', 'หวยลาว': 'lao', 'lao': 'lao',
               'ฮานอย': 'hanoi', 'หวยฮานอย': 'hanoi', 'hanoi': 'hanoi',
               'หุ้น': 'stock', 'หวยหุ้น': 'stock', 'stock': 'stock',
+              'มาเลย์': 'malay_magnum', 'หวยมาเลย์': 'malay_magnum', 'มาเลย์แม็กนั่ม': 'malay_magnum', 'แม็กนั่ม': 'malay_magnum', 'มาเลย์ magnum': 'malay_magnum', 'magnum': 'malay_magnum', 'magnum4d': 'malay_magnum', 'malay': 'malay_magnum', 'malay_magnum': 'malay_magnum',
+              'มาเลย์โตโต้': 'malay_toto', 'โตโต้': 'malay_toto', 'มาเลย์ toto': 'malay_toto', 'toto': 'malay_toto', 'sportstoto': 'malay_toto', 'sports toto': 'malay_toto', 'malay_toto': 'malay_toto',
+              'มาเลย์ดามาชัย': 'malay_damacai', 'ดามาชัย': 'malay_damacai', 'มาเลย์ damacai': 'malay_damacai', 'damacai': 'malay_damacai', 'da ma cai': 'malay_damacai', 'malay_damacai': 'malay_damacai',
               'ยี่กี': 'yeekee', 'หวยยี่กี': 'yeekee', 'ยี่กี่': 'yeekee', 'หวยยี่กี่': 'yeekee', 'yeekee': 'yeekee',
               'อื่นๆ': 'other', 'หวยอื่นๆ': 'other', 'other': 'other'
             };
 
             const targetType = textToTypeMap[targetTypeText];
             if (!targetType) {
-              await sendLineReply(replyToken, `❌ ไม่พบประเภทหวยที่ระบุ กรุณาระบุ เช่น /หวยไทย, /หวยลาว, /หวยฮานอย, หรือ /หวยหุ้น`);
+              await sendLineReply(replyToken, `❌ ไม่พบประเภทหวยที่ระบุ กรุณาระบุ เช่น /หวยไทย, /หวยลาว, /หวยฮานอย, /หวยหุ้น, /หวยมาเลย์ (หรือ /หวยมาเลย์ magnum, /หวยมาเลย์ toto, /หวยมาเลย์ damacai)`);
               continue;
             }
 
