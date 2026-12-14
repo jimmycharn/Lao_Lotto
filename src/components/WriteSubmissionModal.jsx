@@ -1102,6 +1102,8 @@ export default function WriteSubmissionModal({
                     buttons.push({ label: `ชญ (${gateCount})`, value: 'ชญ', autoSubmit: true })
                     buttons.push({ label: `ชล (${gateCount})`, value: 'ชล', autoSubmit: true })
                     buttons.push({ label: `ชุดA1 (${gateCount})`, value: 'ชุดA1', autoSubmit: true })
+                    buttons.push({ label: `ชุดB1 (${gateCount})`, value: 'ชุดB1', autoSubmit: true })
+                    buttons.push({ label: `ชุดC1 (${gateCount})`, value: 'ชุดC1', autoSubmit: true })
                 }
                 buttons.push({ label: 'A1', value: 'A1', autoSubmit: true })
                 buttons.push({ label: 'B1', value: 'B1', autoSubmit: true })
@@ -2882,6 +2884,8 @@ export default function WriteSubmissionModal({
                     buttons.push({ label: `ชญ (${gateCount})`, value: 'ชญ', autoSubmit: true })
                     buttons.push({ label: `ชล (${gateCount})`, value: 'ชล', autoSubmit: true })
                     buttons.push({ label: `ชุดA1 (${gateCount})`, value: 'ชุดA1', autoSubmit: true })
+                    buttons.push({ label: `ชุดB1 (${gateCount})`, value: 'ชุดB1', autoSubmit: true })
+                    buttons.push({ label: `ชุดC1 (${gateCount})`, value: 'ชุดC1', autoSubmit: true })
                 }
                 buttons.push({ label: 'A1', value: 'A1', autoSubmit: true })
                 buttons.push({ label: 'B1', value: 'B1', autoSubmit: true })
