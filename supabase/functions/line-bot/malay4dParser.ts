@@ -109,8 +109,10 @@ export function extractMalay4DLines(text: string): MalayExtractResult {
   const TYPE_PATTERN = '(?:ชุด\\s*(?:ใหญ่|เล็ก|[aAbBcC]1?)|ชญ|ชล|ใหญ่|เล็ก|ญ|ล|[aAbBcC]1|big|small)';
   // Pattern A: `1234 <type> [=x* ] <amount>`
   const reNumTypeAmt = new RegExp(`^(\\d{4})\\s*(${TYPE_PATTERN})\\s*(?:[=xX*:\\-]|\\s+)\\s*(\\d+(?:\\.\\d+)?)$`, 'i');
-  // Pattern B: `1234 = <amount> <type>`
-  const reNumAmtType = new RegExp(`^(\\d{4})\\s*[=xX*:\\-]\\s*(\\d+(?:\\.\\d+)?)\\s*(${TYPE_PATTERN})$`, 'i');
+  // Pattern B: `1234 [=x* ] <amount> <type>` (supports both `8547=20 ชญ` and `8547 20 ชญ`)
+  const reNumAmtType = new RegExp(`^(\\d{4})\\s*(?:[=xX*:\\-]|\\s+)\\s*(\\d+(?:\\.\\d+)?)\\s*(${TYPE_PATTERN})$`, 'i');
+  // Pattern C: `<type> 1234 [=x* ] <amount>` (e.g. `ชญ 8547 20` or `ชญ 8547=20`)
+  const reTypeNumAmt = new RegExp(`^(${TYPE_PATTERN})\\s+(\\d{4})\\s*(?:[=xX*:\\-]|\\s+)\\s*(\\d+(?:\\.\\d+)?)$`, 'i');
 
   const lines = String(text || '').split(/\r?\n/);
 
@@ -148,6 +150,7 @@ export function extractMalay4DLines(text: string): MalayExtractResult {
 
     const mA = stripped.match(reNumTypeAmt);
     const mB = !mA ? stripped.match(reNumAmtType) : null;
+    const mC = !mA && !mB ? stripped.match(reTypeNumAmt) : null;
 
     if (mA) {
       num = mA[1];
@@ -157,6 +160,10 @@ export function extractMalay4DLines(text: string): MalayExtractResult {
       num = mB[1];
       amount = Number(mB[2]);
       typeToken = mB[3];
+    } else if (mC) {
+      typeToken = mC[1];
+      num = mC[2];
+      amount = Number(mC[3]);
     }
 
     if (num && typeToken && Number.isFinite(amount) && amount > 0) {

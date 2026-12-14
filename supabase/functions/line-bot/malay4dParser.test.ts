@@ -46,6 +46,18 @@ describe('malay4dParser', () => {
 
     const res4 = extractMalay4DLines('8889=20 ชญ')
     expect(res4.malayBets).toHaveLength(4)
+
+    // Space-separated `<num> <amount> <type>` (no `=`) and type-first `<type> <num> <amount>`
+    const resSpace = extractMalay4DLines('8547 20 ชญ')
+    expect(resSpace.malayBets).toHaveLength(24)
+    expect(resSpace.malayBets[0].bet_type).toBe('4_big')
+    expect(resSpace.malayBets[0].formattedLine).toBe('8547=20 ชญ')
+    expect(resSpace.remainingText).toBe('')
+
+    const resTypeFirst = extractMalay4DLines('ชล 1122 15')
+    expect(resTypeFirst.malayBets).toHaveLength(6)
+    expect(resTypeFirst.malayBets[0].bet_type).toBe('4_small')
+    expect(resTypeFirst.malayBets[0].formattedLine).toBe('1122=15 ชล')
   })
 
   it('rejects four-of-a-kind permutation sets (e.g. 9999 ชญ) with a clear error', () => {
