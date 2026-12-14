@@ -45,6 +45,9 @@ export interface MalayParsedBet {
   numbers: string;
   amount: number;
   display_label?: string;
+  formattedLine?: string;
+  typeLabel?: string;
+  groupKey?: string;
 }
 
 export interface MalayExtractResult {
@@ -111,7 +114,23 @@ export function extractMalay4DLines(text: string): MalayExtractResult {
 
   const lines = String(text || '').split(/\r?\n/);
 
-  for (const rawLine of lines) {
+  const DIRECT_TYPE_LABELS: Record<MalayParsedBet['bet_type'], string> = {
+    '4_big': 'ใหญ่ (ญ)',
+    '4_small': 'เล็ก (ล)',
+    '4_a1': 'A1',
+    '4_b1': 'B1',
+    '4_c1': 'C1'
+  };
+  const SET_TYPE_LABELS: Record<MalayParsedBet['bet_type'], string> = {
+    '4_big': 'ชญ',
+    '4_small': 'ชล',
+    '4_a1': 'ชุดA1',
+    '4_b1': 'ชุดB1',
+    '4_c1': 'ชุดC1'
+  };
+
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+    const rawLine = lines[lineIdx];
     // Strip optional leading provider label (Magnum / Toto / Da Ma Cai / แม็กนั่ม / โตโต้ / ดามาชัย)
     const stripped = rawLine
       .trim()
@@ -149,11 +168,28 @@ export function extractMalay4DLines(text: string): MalayExtractResult {
             continue;
           }
           const gates = generateUnique4DPermutations(num);
+          const typeLabel = SET_TYPE_LABELS[resolved.betType];
+          const formattedLine = `${num}=${amount} ${typeLabel}`;
+          const groupKey = `malay_set_${lineIdx}_${num}_${resolved.betType}`;
           for (const g of gates) {
-            malayBets.push({ bet_type: resolved.betType, numbers: g, amount });
+            malayBets.push({
+              bet_type: resolved.betType,
+              numbers: g,
+              amount,
+              typeLabel,
+              formattedLine,
+              groupKey
+            });
           }
         } else {
-          malayBets.push({ bet_type: resolved.betType, numbers: num, amount });
+          const typeLabel = DIRECT_TYPE_LABELS[resolved.betType];
+          malayBets.push({
+            bet_type: resolved.betType,
+            numbers: num,
+            amount,
+            typeLabel,
+            formattedLine: `${num}=${amount} ${typeLabel}`
+          });
         }
         continue;
       }

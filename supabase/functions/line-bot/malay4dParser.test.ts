@@ -22,11 +22,11 @@ describe('malay4dParser', () => {
     expect(res.errors).toEqual([])
     expect(res.remainingText).toBe('')
     expect(res.malayBets).toEqual([
-      { bet_type: '4_small', numbers: '4589', amount: 20 },
-      { bet_type: '4_big', numbers: '1234', amount: 10 },
-      { bet_type: '4_a1', numbers: '5678', amount: 15 },
-      { bet_type: '4_b1', numbers: '2345', amount: 10 },
-      { bet_type: '4_c1', numbers: '3456', amount: 25 }
+      { bet_type: '4_small', numbers: '4589', amount: 20, typeLabel: 'เล็ก (ล)', formattedLine: '4589=20 เล็ก (ล)' },
+      { bet_type: '4_big', numbers: '1234', amount: 10, typeLabel: 'ใหญ่ (ญ)', formattedLine: '1234=10 ใหญ่ (ญ)' },
+      { bet_type: '4_a1', numbers: '5678', amount: 15, typeLabel: 'A1', formattedLine: '5678=15 A1' },
+      { bet_type: '4_b1', numbers: '2345', amount: 10, typeLabel: 'B1', formattedLine: '2345=10 B1' },
+      { bet_type: '4_c1', numbers: '3456', amount: 25, typeLabel: 'C1', formattedLine: '3456=25 C1' }
     ])
   })
 
@@ -62,7 +62,9 @@ describe('malay4dParser', () => {
       '78 ล่าง = 20'
     ].join('\n'))
 
-    expect(res.malayBets).toEqual([{ bet_type: '4_small', numbers: '4589', amount: 20 }])
+    expect(res.malayBets).toEqual([
+      { bet_type: '4_small', numbers: '4589', amount: 20, typeLabel: 'เล็ก (ล)', formattedLine: '4589=20 เล็ก (ล)' }
+    ])
     expect(res.remainingText).toBe('589 บน = 50x50\n78 ล่าง = 20')
   })
 

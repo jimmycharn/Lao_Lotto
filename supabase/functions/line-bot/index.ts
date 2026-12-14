@@ -21945,7 +21945,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               })
             : [];
           parsedBets = [
-            ...malayBets.map(mb => ({ betType: mb.bet_type, numbers: mb.numbers, amount: mb.amount } as unknown as ParsedBet)),
+            ...malayBets.map(mb => ({
+              betType: mb.bet_type,
+              numbers: mb.numbers,
+              amount: mb.amount,
+              formattedLine: mb.formattedLine,
+              typeLabel: mb.typeLabel,
+              malayGroupKey: mb.groupKey
+            } as unknown as ParsedBet)),
             ...regularBets
           ];
           if (malayErrors.length > 0 && parsedBets.length === 0) {
@@ -22242,8 +22249,18 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
         }
 
         // Group bets to fetch commissions
+        const malayEntryIdByGroup = new Map<string, string>();
         for (const bet of parsedBets) {
-          const entryId = crypto.randomUUID(); // Group ID for all sub-bets of this single input line
+          const malayGroupKey = (bet as any).malayGroupKey as string | undefined;
+          let entryId: string;
+          if (malayGroupKey) {
+            if (!malayEntryIdByGroup.has(malayGroupKey)) {
+              malayEntryIdByGroup.set(malayGroupKey, crypto.randomUUID());
+            }
+            entryId = malayEntryIdByGroup.get(malayGroupKey)!;
+          } else {
+            entryId = crypto.randomUUID(); // Group ID for all sub-bets of this single input line
+          }
           let straightAmt = bet.amount;
           let betType = bet.betType;
 
