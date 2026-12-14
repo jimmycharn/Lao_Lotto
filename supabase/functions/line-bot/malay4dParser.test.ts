@@ -16,7 +16,10 @@ describe('malay4dParser', () => {
       '1234 ญ = 10',
       '5678 A1 = 15',
       '2345 B1 10',
-      '3456=25 C1'
+      '3456=25 C1',
+      '7958 20 A',
+      '7958 20 b',
+      '7958 c = 10'
     ].join('\n'))
 
     expect(res.errors).toEqual([])
@@ -26,7 +29,10 @@ describe('malay4dParser', () => {
       { bet_type: '4_big', numbers: '1234', amount: 10, typeLabel: 'ใหญ่ (ญ)', formattedLine: '1234=10 ใหญ่ (ญ)' },
       { bet_type: '4_a1', numbers: '5678', amount: 15, typeLabel: 'A1', formattedLine: '5678=15 A1' },
       { bet_type: '4_b1', numbers: '2345', amount: 10, typeLabel: 'B1', formattedLine: '2345=10 B1' },
-      { bet_type: '4_c1', numbers: '3456', amount: 25, typeLabel: 'C1', formattedLine: '3456=25 C1' }
+      { bet_type: '4_c1', numbers: '3456', amount: 25, typeLabel: 'C1', formattedLine: '3456=25 C1' },
+      { bet_type: '4_a1', numbers: '7958', amount: 20, typeLabel: 'A1', formattedLine: '7958=20 A1' },
+      { bet_type: '4_b1', numbers: '7958', amount: 20, typeLabel: 'B1', formattedLine: '7958=20 B1' },
+      { bet_type: '4_c1', numbers: '7958', amount: 10, typeLabel: 'C1', formattedLine: '7958=10 C1' }
     ])
   })
 

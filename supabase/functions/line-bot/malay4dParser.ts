@@ -106,7 +106,7 @@ export function extractMalay4DLines(text: string): MalayExtractResult {
   const remainingLines: string[] = [];
   const errors: string[] = [];
 
-  const TYPE_PATTERN = '(?:ชุด\\s*(?:ใหญ่|เล็ก|[aAbBcC]1?)|ชญ|ชล|ใหญ่|เล็ก|ญ|ล|[aAbBcC]1|big|small)';
+  const TYPE_PATTERN = '(?:ชุด\\s*(?:ใหญ่|เล็ก|[aAbBcC]1?)|ชญ|ชล|ใหญ่|เล็ก|ญ|ล|[aAbBcC]1?|big|small)';
   // Pattern A: `1234 <type> [=x* ] <amount>`
   const reNumTypeAmt = new RegExp(`^(\\d{4})\\s*(${TYPE_PATTERN})\\s*(?:[=xX*:\\-]|\\s+)\\s*(\\d+(?:\\.\\d+)?)$`, 'i');
   // Pattern B: `1234 [=x* ] <amount> <type>` (supports both `8547=20 ชญ` and `8547 20 ชญ`)
