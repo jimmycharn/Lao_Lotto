@@ -11409,28 +11409,36 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 continue;
               }
 
+              if (!groupLink || !groupLink.dealer_id || !groupLink.lottery_type) {
+                await sendLineReply(replyToken, `❌ คำสั่ง /ปิด ใช้ได้เฉพาะในกลุ่มที่ผูกกับเจ้ามือและระบุประเภทหวยแล้วเท่านั้นค่ะ`);
+                continue;
+              }
+
+              const targetDealerId = groupLink.dealer_id;
+              const targetLotteryType = groupLink.lottery_type;
+
               // Find open round, or a closed/announced round with temp_open_member_id set
               const { data: openRound } = await supabase
                 .from('lottery_rounds')
                 .select('*')
-                .eq('dealer_id', dealerId)
-                .eq('lottery_type', groupLink.lottery_type)
+                .eq('dealer_id', targetDealerId)
+                .eq('lottery_type', targetLotteryType)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
 
               if (!openRound) {
-                await sendLineReply(replyToken, `❌ ไม่มีงวดหวย ${groupLink.lottery_type.toUpperCase()} ที่เปิดรับอยู่ในขณะนี้`);
+                await sendLineReply(replyToken, `❌ ไม่มีงวดหวย ${targetLotteryType.toUpperCase()} ที่เปิดรับอยู่ในขณะนี้`);
                 continue;
               }
 
               // If round is closed/announced and has no temp_open_member_id or temp_open_members, nothing to close
               const hasTempOpenMembers = openRound.temp_open_members && Object.keys(openRound.temp_open_members).length > 0;
               if (openRound.status !== 'open' && !openRound.temp_open_member_id && !hasTempOpenMembers) {
-                await sendLineReply(replyToken, `❌ ไม่มีงวดหวย ${groupLink.lottery_type.toUpperCase()} ที่เปิดรับอยู่ในขณะนี้`);
+                await sendLineReply(replyToken, `❌ ไม่มีงวดหวย ${targetLotteryType.toUpperCase()} ที่เปิดรับอยู่ในขณะนี้`);
                 continue;
               }
 
@@ -11439,7 +11447,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const { error: closeErr } = await supabase
                 .from('lottery_rounds')
                 .update({ status: 'closed', temp_open_member_id: null, temp_open_expires_at: null, temp_open_members: {}, updated_at: new Date().toISOString() })
-                .eq('id', openRound.id);
+                .eq('id', openRound.id)
+                .eq('dealer_id', targetDealerId);
 
               if (closeErr) {
                 await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาด: ${closeErr.message}`);
@@ -11455,9 +11464,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('round_id', openRound.id)
                   .eq('is_deleted', false);
 
-                // Recalculate winners
+                // Recalculate winners (use Malay cumulative RPC for Malaysia 4D rounds)
+                const closeWinnerRpc = isMalayLotteryType(targetLotteryType) ? 'calculate_malay_round_winners' : 'calculate_round_winners';
                 const { error: rpcErr } = await supabase
-                  .rpc('calculate_round_winners', { p_round_id: openRound.id });
+                  .rpc(closeWinnerRpc, { p_round_id: openRound.id });
 
                 if (rpcErr) {
                   console.error('Error recalculating winners after /ปิด:', JSON.stringify(rpcErr));
@@ -11489,77 +11499,28 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               }
 
               // Build Flex Message for closing announcement
-              const closeFlexMessage = {
-                "type": "flex",
-                "altText": `🔴 ปิดรับแทง ${groupLink.lottery_type.toUpperCase()} งวดวันที่ ${getRoundDisplayDate(openRound, false)}`,
-                "contents": {
-                  "type": "bubble",
-                  "size": "mega",
-                  "body": {
-                    "type": "box",
-                    "layout": "vertical",
-                    "backgroundColor": "#dc2626",
-                    "paddingAll": "xxl",
-                    "justifyContent": "center",
-                    "alignItems": "center",
-                    "contents": [
-                      {
-                        "type": "box",
-                        "layout": "vertical",
-                        "backgroundColor": "#ffffff",
-                        "cornerRadius": "100px",
-                        "width": "140px",
-                        "height": "140px",
-                        "justifyContent": "center",
-                        "alignItems": "center",
-                        "contents": [
-                          {
-                            "type": "text",
-                            "text": "ปิด",
-                            "weight": "bold",
-                            "size": "3xl",
-                            "color": "#dc2626",
-                            "align": "center"
-                          }
-                        ]
-                      },
-                      {
-                        "type": "text",
-                        "text": "ปิดรับแทงแล้ว",
-                        "weight": "bold",
-                        "size": "xl",
-                        "color": "#ffffff",
-                        "align": "center",
-                        "margin": "xl"
-                      },
-                      {
-                        "type": "text",
-                        "text": `${openRound.lottery_name || groupLink.lottery_type.toUpperCase()} - งวดวันที่ ${getRoundDisplayDate(openRound, false)}`,
-                        "size": "sm",
-                        "color": "#fecaca",
-                        "align": "center",
-                        "margin": "md",
-                        "wrap": true
-                      }
-                    ]
-                  }
-                }
-              };
+              const closeFlexMessage = buildCloseFlexMessage(openRound);
 
-              // Send to ALL groups linked to this dealer with same lottery type
+              // Strictly send ONLY to active groups bound to THIS dealer AND THIS lottery_type
               const { data: allGroups } = await supabase
                 .from('line_groups')
-                .select('line_group_id')
-                .eq('dealer_id', dealerId)
-                .eq('lottery_type', groupLink.lottery_type)
+                .select('line_group_id, dealer_id, lottery_type')
+                .eq('dealer_id', targetDealerId)
+                .eq('lottery_type', targetLotteryType)
                 .eq('is_active', true);
 
+              const pushedGroupIds = new Set<string>([groupId]);
               if (allGroups && allGroups.length > 0) {
                 for (const g of allGroups) {
-                  if (g.line_group_id === groupId) {
-                    // For the current group, use reply (more reliable)
+                  if (
+                    !g.line_group_id ||
+                    pushedGroupIds.has(g.line_group_id) ||
+                    g.dealer_id !== targetDealerId ||
+                    g.lottery_type !== targetLotteryType
+                  ) {
                     continue;
                   }
+                  pushedGroupIds.add(g.line_group_id);
                   try {
                     await sendLinePush(g.line_group_id, closeFlexMessage);
                   } catch (e) {
