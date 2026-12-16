@@ -209,6 +209,9 @@ export default function Profile() {
     const handleDeleteBank = async (bankId) => {
         if (!(await confirmDialog({ title: 'ยืนยันการลบ', message: 'ต้องการลบบัญชีนี้?', confirmText: 'ลบเลย' }))) return
         try {
+            const targetBank = bankAccounts.find(b => b.id === bankId)
+            const remaining = bankAccounts.filter(b => b.id !== bankId)
+
             const { error } = await supabase
                 .from('user_bank_accounts')
                 .delete()
@@ -216,6 +219,15 @@ export default function Profile() {
                 .eq('user_id', user.id)
 
             if (error) throw error
+
+            if (targetBank?.is_default && remaining.length > 0 && !remaining.some(b => b.is_default)) {
+                await supabase
+                    .from('user_bank_accounts')
+                    .update({ is_default: true })
+                    .eq('id', remaining[0].id)
+                    .eq('user_id', user.id)
+            }
+
             setToast({ type: 'success', message: 'ลบบัญชีสำเร็จ!' })
             fetchBankAccounts()
         } catch (error) {
@@ -226,6 +238,14 @@ export default function Profile() {
 
     const handleSetDefault = async (bankId) => {
         try {
+            const { error: resetError } = await supabase
+                .from('user_bank_accounts')
+                .update({ is_default: false })
+                .eq('user_id', user.id)
+                .neq('id', bankId)
+
+            if (resetError) throw resetError
+
             const { error } = await supabase
                 .from('user_bank_accounts')
                 .update({ is_default: true })
@@ -485,7 +505,7 @@ export default function Profile() {
                                                 </div>
                                             </div>
                                             <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0 }}>
-                                                {!bank.is_default && (
+                                                {(!bank.is_default || bankAccounts.filter(b => b.is_default).length > 1) && (
                                                     <button
                                                         className="btn btn-outline btn-sm"
                                                         onClick={() => handleSetDefault(bank.id)}

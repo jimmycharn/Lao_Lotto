@@ -1051,30 +1051,58 @@ export default function MemberAccordionItem({ member, formatDate, isExpanded, on
                                         }}>
                                             เลือกว่าต้องการให้สมาชิกรายนี้เห็นบัญชีใดของร้านในหน้า "ข้อมูลเจ้ามือ" เพื่อโอนชำระยอด
                                         </p>
-                                        <select
-                                            className="form-input"
-                                            value={member.assigned_bank_account_id || ''}
-                                            onChange={(e) => onUpdateBank(e.target.value || null)}
-                                            onClick={(e) => e.stopPropagation()}
-                                            style={{
-                                                background: 'var(--color-surface)',
-                                                border: '1px solid var(--color-border)',
-                                                borderRadius: 'var(--radius-md)',
-                                                padding: '0.75rem 1rem',
-                                                color: 'var(--color-text)',
-                                                width: '100%',
-                                                cursor: 'pointer',
-                                                fontSize: '0.92rem'
-                                            }}
-                                        >
-                                            <option value="">ใช้บัญชีหลักของร้าน (Default)</option>
-                                            {dealerBankAccounts.map(bank => (
-                                                <option key={bank.id} value={bank.id}>
-                                                    {bank.bank_name} - {bank.bank_account}
-                                                    {bank.is_default ? ' (หลัก)' : ''}
-                                                </option>
-                                            ))}
-                                        </select>
+                                        {(() => {
+                                            const defaultDealerBank = dealerBankAccounts.find(b => b.is_default) || dealerBankAccounts[0] || null
+                                            return (
+                                                <>
+                                                    <select
+                                                        className="form-input"
+                                                        value={member.assigned_bank_account_id || ''}
+                                                        onChange={(e) => onUpdateBank(e.target.value || null)}
+                                                        onClick={(e) => e.stopPropagation()}
+                                                        style={{
+                                                            background: 'var(--color-surface)',
+                                                            border: '1px solid var(--color-border)',
+                                                            borderRadius: 'var(--radius-md)',
+                                                            padding: '0.75rem 1rem',
+                                                            color: 'var(--color-text)',
+                                                            width: '100%',
+                                                            cursor: 'pointer',
+                                                            fontSize: '0.92rem'
+                                                        }}
+                                                    >
+                                                        <option value="">
+                                                            {defaultDealerBank
+                                                                ? `ใช้บัญชีหลักของร้าน (${defaultDealerBank.bank_name} - ${defaultDealerBank.bank_account})`
+                                                                : 'ใช้บัญชีหลักของร้าน (Default)'}
+                                                        </option>
+                                                        {dealerBankAccounts.map(bank => (
+                                                            <option key={bank.id} value={bank.id}>
+                                                                {bank.bank_name} - {bank.bank_account}
+                                                                {bank.is_default ? ' (หลัก)' : ''}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    {!member.assigned_bank_account_id && defaultDealerBank && (
+                                                        <div style={{
+                                                            marginTop: '0.5rem',
+                                                            fontSize: '0.8rem',
+                                                            color: 'var(--color-primary, #facc15)',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            gap: '0.35rem',
+                                                            opacity: 0.9
+                                                        }}>
+                                                            <FiStar size={12} />
+                                                            <span>
+                                                                ผูกอัตโนมัติกับบัญชีหลัก: <strong>{defaultDealerBank.bank_name}</strong> {defaultDealerBank.bank_account}
+                                                                {defaultDealerBank.account_name ? ` (${defaultDealerBank.account_name})` : ''}
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                </>
+                                            )
+                                        })()}
                                     </div>
                                 )}
                             </div>

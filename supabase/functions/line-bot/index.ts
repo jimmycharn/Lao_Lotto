@@ -10,6 +10,7 @@ import { isMalayLotteryType, extractMalay4DLines, formatMalayWinningBillLines } 
 import { parseWinningNumbers, getWinningNumberFormatHelp, isRoundOpenBeforeCloseTime } from "./winningNumbers.ts"
 import { isConversationMessage } from "./conversationHelper.ts"
 import { buildMemberResultFlexBubble } from "./memberResultFlex.ts"
+import { fetchTransferBankAccount, formatTransferBankText, buildTransferBankFlexContents } from "./transferBankHelper.ts"
 import { calculateFallbackSubmissionWin } from "./payoutLimitHelper.ts"
 import {
   ADMIN_GROUP_ONLY_MESSAGE,
@@ -4588,6 +4589,15 @@ async function generateRoundSummaryFlex(
       : u.userName;
     const memberCodeStr = !hideCommission && u.memberCode ? ` (${u.memberCode})` : '';
 
+    const transferBankInfo = (isAnnounced && !hideCommission && roundedNet !== 0)
+      ? await fetchTransferBankAccount(supabase, {
+          dealerId: activeRound.dealer_id || dealerId,
+          memberUserId: u.userId,
+          memberNet: roundedNet
+        })
+      : null;
+    const transferBankText = formatTransferBankText(transferBankInfo);
+
     summaryText = hideCommission
       ? `📊 สรุปยอดคีย์ของคุณ ${displayOwnName}\n`
       : (showOwnOnly && targetUserId !== profile?.id
@@ -4602,6 +4612,9 @@ async function generateRoundSummaryFlex(
     }
     summaryText += `- ยอดถูกรางวัล: ${isAnnounced ? `ถูก ${u.winCount} ครั้ง / ฿${roundedWin.toLocaleString('th-TH')}` : '-'}\n`;
     summaryText += `- สรุปยอดสุทธิ: ${netLabel}\n`;
+    if (transferBankText) {
+      summaryText += `${transferBankText}\n`;
+    }
     summaryText += `--------------------------`;
 
     flexMessage = {
@@ -4809,7 +4822,8 @@ async function generateRoundSummaryFlex(
                       "wrap": true
                     }
                   ]
-                }
+                },
+                ...buildTransferBankFlexContents(transferBankInfo)
               ]
             }
           ]
@@ -13878,6 +13892,16 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               let footerBoxContents: any[] = [];
 
               if (isAnnounced) {
+                const memberNetForBank = roundedTotalWin - roundedLeftAmount;
+                const totalTransferBankInfo = (isSingleMember && !hideCommissionForSender && targetIdForSubmissions && memberNetForBank !== 0)
+                  ? await fetchTransferBankAccount(supabase, {
+                      dealerId: activeRound.dealer_id || dealerId,
+                      memberUserId: targetIdForSubmissions,
+                      memberNet: memberNetForBank
+                    })
+                  : null;
+                const totalTransferBankText = formatTransferBankText(totalTransferBankInfo);
+
                 summaryText += `--------------------------\n`;
                 summaryText += `💰 ยอดรวมทั้งหมด: ฿${roundedGrandTotal.toLocaleString('th-TH')}\n`;
                 if (!hideCommissionForSender) {
@@ -13889,6 +13913,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   summaryText += `📤 ยอดตีออกสุทธิ: ${outgoingFormatted}\n`;
                 }
                 summaryText += `⚖️ กำไรสุทธิ: ${netFormatted}`;
+                if (totalTransferBankText) {
+                  summaryText += `\n${totalTransferBankText}`;
+                }
 
                 footerBoxContents = [
                   {
@@ -14026,7 +14053,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                         "color": netColor
                       }
                     ]
-                  }
+                  },
+                  ...buildTransferBankFlexContents(totalTransferBankInfo)
                 ];
               } else {
                 summaryText += `--------------------------\n`;

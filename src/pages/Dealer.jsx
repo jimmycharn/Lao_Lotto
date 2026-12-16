@@ -7131,7 +7131,21 @@ export default function Dealer() {
                     )}
 
                     {activeTab === 'profile' && (
-                        <DealerProfileTab user={user} profile={profile} subscription={subscription} formatDate={formatDate} />
+                        <DealerProfileTab
+                        user={user}
+                        profile={profile}
+                        subscription={subscription}
+                        formatDate={formatDate}
+                        onBankAccountsChange={async () => {
+                            const { data } = await supabase
+                                .from('dealer_bank_accounts')
+                                .select('*')
+                                .eq('dealer_id', user.id)
+                                .order('is_default', { ascending: false })
+                                .order('created_at', { ascending: true })
+                            setDealerBankAccounts(data || [])
+                        }}
+                    />
                     )}
 
                     {activeTab === 'referral' && (

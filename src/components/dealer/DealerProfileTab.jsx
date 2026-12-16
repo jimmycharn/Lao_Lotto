@@ -24,7 +24,7 @@ import CopyButton from '../CopyButton'
 import { THAI_BANKS } from '../../constants/bankConstants'
 
 // Dealer Profile Tab Component
-export default function DealerProfileTab({ user, profile, subscription, formatDate }) {
+export default function DealerProfileTab({ user, profile, subscription, formatDate, onBankAccountsChange }) {
     const [isEditingInfo, setIsEditingInfo] = useState(false)
     const [isEditingInterpretation, setIsEditingInterpretation] = useState(false)
     const [saving, setSaving] = useState(false)
@@ -191,6 +191,16 @@ export default function DealerProfileTab({ user, profile, subscription, formatDa
         setSaving(true)
         try {
             if (editingBank) {
+                const shouldBeDefault = bankFormData.is_default
+                if (shouldBeDefault) {
+                    const { error: resetError } = await supabase
+                        .from('dealer_bank_accounts')
+                        .update({ is_default: false })
+                        .eq('dealer_id', user.id)
+                        .neq('id', editingBank.id)
+                    if (resetError) throw resetError
+                }
+
                 // Update existing
                 const { error } = await supabase
                     .from('dealer_bank_accounts')
@@ -198,15 +208,26 @@ export default function DealerProfileTab({ user, profile, subscription, formatDa
                         bank_name: bankFormData.bank_name,
                         bank_account: bankFormData.bank_account,
                         account_name: bankFormData.account_name,
-                        is_default: bankFormData.is_default
+                        is_default: shouldBeDefault
                     })
                     .eq('id', editingBank.id)
+                    .eq('dealer_id', user.id)
 
                 if (error) throw error
                 setToast({ type: 'success', message: 'แก้ไขบัญชีสำเร็จ!' })
             } else {
                 // Insert new - set as default if first account
                 const isFirst = bankAccounts.length === 0
+                const shouldBeDefault = isFirst ? true : bankFormData.is_default
+
+                if (shouldBeDefault && !isFirst) {
+                    const { error: resetError } = await supabase
+                        .from('dealer_bank_accounts')
+                        .update({ is_default: false })
+                        .eq('dealer_id', user.id)
+                    if (resetError) throw resetError
+                }
+
                 const { error } = await supabase
                     .from('dealer_bank_accounts')
                     .insert({
@@ -214,7 +235,7 @@ export default function DealerProfileTab({ user, profile, subscription, formatDa
                         bank_name: bankFormData.bank_name,
                         bank_account: bankFormData.bank_account,
                         account_name: bankFormData.account_name,
-                        is_default: isFirst ? true : bankFormData.is_default
+                        is_default: shouldBeDefault
                     })
 
                 if (error) throw error
@@ -224,7 +245,8 @@ export default function DealerProfileTab({ user, profile, subscription, formatDa
             setShowAddBankModal(false)
             setEditingBank(null)
             setBankFormData({ bank_name: '', bank_account: '', account_name: '', is_default: false })
-            fetchBankAccounts()
+            await fetchBankAccounts()
+            onBankAccountsChange?.()
         } catch (error) {
             console.error('Error saving bank:', error)
             setToast({ type: 'error', message: 'เกิดข้อผิดพลาด: ' + error.message })
@@ -238,31 +260,56 @@ export default function DealerProfileTab({ user, profile, subscription, formatDa
         if (!(await confirmDialog({ title: 'ยืนยันการลบ', message: 'ต้องการลบบัญชีนี้?', confirmText: 'ลบเลย' }))) return
 
         try {
+            const targetBank = bankAccounts.find(b => b.id === bankId)
+            const remaining = bankAccounts.filter(b => b.id !== bankId)
+
             const { error } = await supabase
                 .from('dealer_bank_accounts')
                 .delete()
                 .eq('id', bankId)
+                .eq('dealer_id', user.id)
 
             if (error) throw error
+
+            // If we deleted the only default account and others remain, promote the first remaining account
+            if (targetBank?.is_default && remaining.length > 0 && !remaining.some(b => b.is_default)) {
+                await supabase
+                    .from('dealer_bank_accounts')
+                    .update({ is_default: true })
+                    .eq('id', remaining[0].id)
+                    .eq('dealer_id', user.id)
+            }
+
             setToast({ type: 'success', message: 'ลบบัญชีสำเร็จ!' })
-            fetchBankAccounts()
+            await fetchBankAccounts()
+            onBankAccountsChange?.()
         } catch (error) {
             console.error('Error deleting bank:', error)
             setToast({ type: 'error', message: 'เกิดข้อผิดพลาด: ' + error.message })
         }
     }
 
-    // Set as default
+    // Set as default (strictly single default per dealer)
     async function handleSetDefault(bankId) {
         try {
+            const { error: resetError } = await supabase
+                .from('dealer_bank_accounts')
+                .update({ is_default: false })
+                .eq('dealer_id', user.id)
+                .neq('id', bankId)
+
+            if (resetError) throw resetError
+
             const { error } = await supabase
                 .from('dealer_bank_accounts')
                 .update({ is_default: true })
                 .eq('id', bankId)
+                .eq('dealer_id', user.id)
 
             if (error) throw error
-            setToast({ type: 'success', message: 'ตั้งเป็นค่าเริ่มต้นสำเร็จ!' })
-            fetchBankAccounts()
+            setToast({ type: 'success', message: 'ตั้งเป็นบัญชีหลัก (ค่าเริ่มต้น) สำเร็จ!' })
+            await fetchBankAccounts()
+            onBankAccountsChange?.()
         } catch (error) {
             console.error('Error setting default:', error)
             setToast({ type: 'error', message: 'เกิดข้อผิดพลาด: ' + error.message })
@@ -602,11 +649,11 @@ export default function DealerProfileTab({ user, profile, subscription, formatDa
                                             </div>
                                         </div>
                                         <div className="bank-actions">
-                                            {!bank.is_default && (
+                                            {(!bank.is_default || bankAccounts.filter(b => b.is_default).length > 1) && (
                                                 <button
                                                     className="btn btn-outline btn-sm"
                                                     onClick={() => handleSetDefault(bank.id)}
-                                                    title="ตั้งเป็นค่าเริ่มต้น"
+                                                    title="ตั้งเป็นบัญชีหลัก (ค่าเริ่มต้น)"
                                                 >
                                                     <FiStar />
                                                 </button>
@@ -820,7 +867,7 @@ export default function DealerProfileTab({ user, profile, subscription, formatDa
                                     placeholder="ชื่อเจ้าของบัญชี"
                                 />
                             </div>
-                            {bankAccounts.length > 0 && !editingBank && (
+                            {(bankAccounts.length > 0 && (!editingBank || !editingBank.is_default || bankAccounts.filter(b => b.is_default).length > 1)) && (
                                 <div className="form-group">
                                     <label className="checkbox-label">
                                         <input
@@ -828,7 +875,7 @@ export default function DealerProfileTab({ user, profile, subscription, formatDa
                                             checked={bankFormData.is_default}
                                             onChange={e => setBankFormData({ ...bankFormData, is_default: e.target.checked })}
                                         />
-                                        <span>ตั้งเป็นบัญชีค่าเริ่มต้น</span>
+                                        <span>ตั้งเป็นบัญชีหลัก (ค่าเริ่มต้นเดียวของร้าน)</span>
                                     </label>
                                 </div>
                             )}
