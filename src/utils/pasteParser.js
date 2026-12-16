@@ -9,8 +9,9 @@ function normalizeThreeGroupShorthand(line) {
     if (!match) return line;
 
     const { prefix, g1, g2, g3, suffix } = match.groups;
-    
+
     if (/\d/.test(prefix) || /\d/.test(suffix)) return line;
+    if (prefix.includes('=')) return line;
 
     const numLen = g1.length;
     const amt1 = parseInt(g2, 10);
@@ -317,19 +318,38 @@ function findAmountIndex(tokens) {
     }
     return -1;
 }
+function isStandaloneThreePartReverseAmount(line) {
+    const clean = normalizeUnicode(line.trim())
+        .replace(/^(?:บนล่าง|ล่างบน|บล|ลบ|บ[+\-]?ล|ล[+\-]?บ|บน|บ|ล่าง|ล)\.?\s*/i, '')
+        .replace(/\s*(?:บนล่าง|ล่างบน|บล|ลบ|บ[+\-]?ล|ล[+\-]?บ|บน|บ|ล่าง|ล|กลับ|กลับตัว|กลับด้วย)\.?$/i, '')
+        .trim();
+    const m = clean.match(/^(\d+)\s*[*×xX\-+/]\s*(\d+)\s*[*×xX\-+/]\s*(\d+)$/);
+    if (!m) return false;
+    const a1 = parseInt(m[1], 10);
+    const a2 = parseInt(m[2], 10);
+    const a3 = parseInt(m[3], 10);
+    if (a1 <= 0 || a2 <= 0 || a3 <= 0) return false;
+    const permCounts = new Set([2, 3, 5, 6]);
+    return (permCounts.has(a2) || permCounts.has(a3)) && isCommonAmount(a1);
+}
 function expandLines(rawLines, lotteryType = 'lao', settings) {
     const behavior = settings?.x_separator_behavior || 'auto';
     const asteriskBehavior = settings?.asterisk_separator_behavior || 'revert';
     const shouldRevert = behavior === 'revert' || (behavior === 'auto' && lotteryType === 'stock');
-    rawLines = rawLines.map(line => {
+    const preprocessedLines = rawLines.map(line => {
         let s = preprocessShorthands(line);
         s = normalizeFourGroupShorthand(s);
-        s = normalizeThreeGroupShorthand(s);
         return s;
+    });
+    rawLines = preprocessedLines.map((s, idx) => {
+        if (isStandaloneThreePartReverseAmount(s) && hasPendingBareNumbersBefore(preprocessedLines, idx)) {
+            return s;
+        }
+        return normalizeThreeGroupShorthand(s);
     });
     const expanded = [];
     const hyphenBehavior = settings?.hyphen_separator_behavior || 'separator';
-    
+
     // Parse sequential list prefixes once
     const listIndices = new Set();
     const listPrefixRegex = /^\s*(\d{1,2})([\.)\uFF0E\uFF09])\s+/;
@@ -360,19 +380,19 @@ function expandLines(rawLines, lotteryType = 'lao', settings) {
         const rawLine = rawLines[idx];
         let line = rawLine.trim();
         line = line.replace(/[\/,']\s*([*×\u00D7xX=])/g, '$1');
-        
+
         // Conditional list prefix stripping
         const match = line.match(listPrefixRegex);
         if (match) {
             const num = parseInt(match[1], 10);
             const remaining = line.substring(match[0].length).trim();
             const hasLeadingZero = match[1].length > 1 && match[1].startsWith('0');
-            
+
             if (!hasLeadingZero) {
                 const isSequential = listIndices.has(idx);
                 const hasMoreNumbers = /^\s*\d{1,5}(?:\s*[*×\u00D7xX=:,\-\s+]\s*\d+)+/.test(remaining);
                 const isSmallNumWithDigits = num <= 15 && hasMoreNumbers;
-                
+
                 if (isSequential || isSmallNumWithDigits) {
                     line = remaining;
                 }
@@ -487,12 +507,12 @@ function expandLines(rawLines, lotteryType = 'lao', settings) {
                     const perms = numberStr.length === 2
                         ? get2DigitPermutations(numberStr)
                         : numberStr.length === 3
-                        ? get3DigitPermutations(numberStr)
-                        : numberStr.length === 4
-                        ? getUnique3DigitPermsFrom4(numberStr)
-                        : numberStr.length === 5
-                        ? getUnique3DigitPermsFrom5(numberStr)
-                        : getPermutations(numberStr);
+                            ? get3DigitPermutations(numberStr)
+                            : numberStr.length === 4
+                                ? getUnique3DigitPermsFrom4(numberStr)
+                                : numberStr.length === 5
+                                    ? getUnique3DigitPermsFrom5(numberStr)
+                                    : getPermutations(numberStr);
                     for (const num of perms) {
                         expanded.push(`${prefixCtx}${num}=${amount}${suffix}`);
                     }
@@ -1288,7 +1308,7 @@ function isAmountPattern(s) {
         }
     }
     return /^\d+[*×xX\-+/](\d+|ชุด)$/.test(t) ||
-        /^\d+[*×xX\-+/]\d+[*×xX\-+/]\d+$/.test(t) ||
+        /^\d+\s*[*×xX\-+/]\s*\d+\s*[*×xX\-+/]\s*\d+$/.test(t) ||
         /^\d+[*×xX\-+/]\d+[*×xX\-+/]ชุด$/.test(t) ||
         /^\d+\s*[tTต]\s*\d+$/.test(t) ||
         /^\d+\s*ชุด$/.test(t) ||
@@ -1452,7 +1472,7 @@ function refineFloatMode(mode, text) {
 function refinePositionMode(mode, text, contextMode) {
     const lower = text.toLowerCase();
     const isBottom = /ล่าง|ล\.?(?![ก-๛a-zA-Z])/.test(lower) ||
-                     ((contextMode === 'bottom' || contextMode === 'float_bottom' || contextMode === 'front_bottom_1' || contextMode === 'back_bottom_1') && !/บน|บ\.?(?![ก-๛a-zA-Z])/.test(lower));
+        ((contextMode === 'bottom' || contextMode === 'float_bottom' || contextMode === 'front_bottom_1' || contextMode === 'back_bottom_1') && !/บน|บ\.?(?![ก-๛a-zA-Z])/.test(lower));
     if (isBottom) {
         if (mode === 'front_top_1') return 'front_bottom_1';
         if (mode === 'back_top_1') return 'back_bottom_1';

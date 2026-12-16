@@ -188,4 +188,32 @@ describe('line-bot pasteParser - parenthetical multipliers with operator', () =>
         '68=30*30 ล่างกลับ',
       ])
     })
+
+    it('parses multiline 3-digit bare numbers followed by 3-part reverse amount (150*5*30, 150*30*5, =150*5*30, 281=150*5*30, 281 150*5*30)', () => {
+      const variants = [
+        '498\n350 \n281 \n150*5*30',
+        '498\n350 \n281 \n150*30*5',
+        '498\n350 \n281 \n=150*5*30',
+        '498\n350 \n281 \n=150*30*5',
+        '498\n350 \n281=150*5*30',
+        '498\n350 \n281 150*5*30',
+      ]
+
+      for (const text of variants) {
+        const res = parseMultiLinePaste(text, 'thai')
+        expect(res).toHaveLength(3)
+        expect(res.map(b => ({
+          numbers: b.numbers,
+          amount: b.amount,
+          amount2: b.amount2,
+          betType: b.betType,
+          specialType: b.specialType,
+          formattedLine: b.formattedLine,
+        }))).toEqual([
+          { numbers: '498', amount: 150, amount2: 30, betType: '3_top', specialType: 'reverse', formattedLine: '498=150*30 กลับ' },
+          { numbers: '350', amount: 150, amount2: 30, betType: '3_top', specialType: 'reverse', formattedLine: '350=150*30 กลับ' },
+          { numbers: '281', amount: 150, amount2: 30, betType: '3_top', specialType: 'reverse', formattedLine: '281=150*30 กลับ' },
+        ])
+      }
+    })
 })

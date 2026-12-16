@@ -27,6 +27,7 @@ function normalizeThreeGroupShorthand(line: string): string {
     const { prefix, g1, g2, g3, suffix } = match.groups!;
     
     if (/\d/.test(prefix) || /\d/.test(suffix)) return line;
+    if (prefix.includes('=')) return line;
 
     const numLen = g1.length;
     const amt1 = parseInt(g2, 10);
@@ -384,15 +385,35 @@ function findAmountIndex(tokens: string[]): number {
     return -1;
 }
 
+function isStandaloneThreePartReverseAmount(line: string): boolean {
+    const clean = normalizeUnicode(line.trim())
+        .replace(/^(?:บนล่าง|ล่างบน|บล|ลบ|บ[+\-]?ล|ล[+\-]?บ|บน|บ|ล่าง|ล)\.?\s*/i, '')
+        .replace(/\s*(?:บนล่าง|ล่างบน|บล|ลบ|บ[+\-]?ล|ล[+\-]?บ|บน|บ|ล่าง|ล|กลับ|กลับตัว|กลับด้วย)\.?$/i, '')
+        .trim();
+    const m = clean.match(/^(\d+)\s*[*×xX\-+/]\s*(\d+)\s*[*×xX\-+/]\s*(\d+)$/);
+    if (!m) return false;
+    const a1 = parseInt(m[1], 10);
+    const a2 = parseInt(m[2], 10);
+    const a3 = parseInt(m[3], 10);
+    if (a1 <= 0 || a2 <= 0 || a3 <= 0) return false;
+    const permCounts = new Set([2, 3, 5, 6]);
+    return (permCounts.has(a2) || permCounts.has(a3)) && isCommonAmount(a1);
+}
+
 function expandLines(rawLines: string[], lotteryType = 'lao', settings?: { x_separator_behavior?: string, hyphen_separator_behavior?: string, three_digit_perm_mode?: string, asterisk_separator_behavior?: string }): string[] {
     const behavior = settings?.x_separator_behavior || 'auto';
     const asteriskBehavior = settings?.asterisk_separator_behavior || 'revert';
     const shouldRevert = behavior === 'revert' || (behavior === 'auto' && lotteryType === 'stock');
-    rawLines = rawLines.map(line => {
+    const preprocessedLines = rawLines.map(line => {
         let s = preprocessShorthands(line);
         s = normalizeFourGroupShorthand(s);
-        s = normalizeThreeGroupShorthand(s);
         return s;
+    });
+    rawLines = preprocessedLines.map((s, idx) => {
+        if (isStandaloneThreePartReverseAmount(s) && hasPendingBareNumbersBefore(preprocessedLines, idx)) {
+            return s;
+        }
+        return normalizeThreeGroupShorthand(s);
     });
     const expanded: string[] = [];
     const hyphenBehavior = settings?.hyphen_separator_behavior || 'separator';
@@ -1451,7 +1472,7 @@ function isAmountPattern(s: string): boolean {
     }
 
     return /^\d+[*×xX\-+/](\d+|ชุด)$/.test(t) ||
-           /^\d+[*×xX\-+/]\d+[*×xX\-+/]\d+$/.test(t) || // "20*10*5" (normalized from parenthetical)
+           /^\d+\s*[*×xX\-+/]\s*\d+\s*[*×xX\-+/]\s*\d+$/.test(t) || // "20*10*5" (normalized from parenthetical)
            /^\d+[*×xX\-+/]\d+[*×xX\-+/]ชุด$/.test(t) ||
            /^\d+\s*[tTต]\s*\d+$/.test(t) ||
            /^\d+\s*ชุด$/.test(t) ||
