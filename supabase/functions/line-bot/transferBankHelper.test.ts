@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   selectTransferBankAccount,
+  extractBankFlagFromParam,
   formatTransferBankText,
   buildTransferBankFlexContents,
 } from './transferBankHelper'
@@ -99,5 +100,13 @@ describe('transferBankHelper', () => {
     expect(flex).toHaveLength(2)
     expect(flex[0].type).toBe('separator')
     expect(flex[1].type).toBe('box')
+  })
+
+  it('extracts trailing บช / บัญชี flag from /สรุป and /ยอดรวม params', () => {
+    expect(extractBankFlagFromParam('10057 บช')).toEqual({ cleanedParam: '10057', showDealerBank: true })
+    expect(extractBankFlagFromParam('10057 บัญชี')).toEqual({ cleanedParam: '10057', showDealerBank: true })
+    expect(extractBankFlagFromParam('10057/16-12-69 บช')).toEqual({ cleanedParam: '10057/16-12-69', showDealerBank: true })
+    expect(extractBankFlagFromParam('บช')).toEqual({ cleanedParam: '', showDealerBank: true })
+    expect(extractBankFlagFromParam('10057')).toEqual({ cleanedParam: '10057', showDealerBank: false })
   })
 })

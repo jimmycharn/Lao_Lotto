@@ -169,6 +169,18 @@ export async function fetchTransferBankAccount(
   }
 }
 
+export function extractBankFlagFromParam(rawParam: string): { cleanedParam: string; showDealerBank: boolean } {
+  const trimmed = String(rawParam || '').trim();
+  const m = trimmed.match(/^(.*?)(?:^|\s+)(?:บช\.?|บัญชี)$/);
+  if (!m) {
+    return { cleanedParam: trimmed, showDealerBank: false };
+  }
+  return {
+    cleanedParam: (m[1] || '').trim(),
+    showDealerBank: true,
+  };
+}
+
 export function formatTransferBankText(bank: TransferBankInfo | null): string {
   if (!bank) return '';
   const parts = [bank.title];

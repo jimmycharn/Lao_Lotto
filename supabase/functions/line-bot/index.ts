@@ -10,7 +10,19 @@ import { isMalayLotteryType, extractMalay4DLines, formatMalayWinningBillLines } 
 import { parseWinningNumbers, getWinningNumberFormatHelp, isRoundOpenBeforeCloseTime } from "./winningNumbers.ts"
 import { isConversationMessage } from "./conversationHelper.ts"
 import { buildMemberResultFlexBubble } from "./memberResultFlex.ts"
-import { fetchTransferBankAccount, formatTransferBankText, buildTransferBankFlexContents } from "./transferBankHelper.ts"
+import {
+  fetchTransferBankAccount,
+  extractBankFlagFromParam,
+  formatTransferBankText,
+  buildTransferBankFlexContents
+} from "./transferBankHelper.ts"
+import {
+  parseMemberBankCommand,
+  normalizeBankAccountDigits,
+  buildDeleteBankConfirmQuickReply,
+  formatMemberBankListText,
+  ADD_BANK_HELP_TEXT
+} from "./memberBankCommandHelper.ts"
 import { calculateFallbackSubmissionWin } from "./payoutLimitHelper.ts"
 import {
   ADMIN_GROUP_ONLY_MESSAGE,
@@ -4329,6 +4341,7 @@ async function generateRoundSummaryFlex(
     hideCommission?: boolean;
     submittedByLineUserId?: string | null;
     assistantDisplayName?: string | null;
+    forceShowDealerBank?: boolean;
   }
 ): Promise<{ summaryText: string; flexMessage: any }> {
   const dealerId = activeRound.dealer_id;
@@ -4589,12 +4602,20 @@ async function generateRoundSummaryFlex(
       : u.userName;
     const memberCodeStr = !hideCommission && u.memberCode ? ` (${u.memberCode})` : '';
 
-    const transferBankInfo = (isAnnounced && !hideCommission && roundedNet !== 0)
-      ? await fetchTransferBankAccount(supabase, {
-          dealerId: activeRound.dealer_id || dealerId,
-          memberUserId: u.userId,
-          memberNet: roundedNet
-        })
+    const transferBankInfo = !hideCommission
+      ? (isAnnounced && roundedNet !== 0
+          ? await fetchTransferBankAccount(supabase, {
+              dealerId: activeRound.dealer_id || dealerId,
+              memberUserId: u.userId,
+              memberNet: roundedNet
+            })
+          : (!isAnnounced && options?.forceShowDealerBank
+              ? await fetchTransferBankAccount(supabase, {
+                  dealerId: activeRound.dealer_id || dealerId,
+                  memberUserId: u.userId,
+                  memberNet: -1
+                })
+              : null))
       : null;
     const transferBankText = formatTransferBankText(transferBankInfo);
 
@@ -10840,6 +10861,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             const isHelpCommand = text.startsWith('/help') || text.startsWith('/คำสั่ง');
             const isReportCommand = text.startsWith('/แจ้งผล');
             const isOpenCloseCommand = text === '/เปิด' || text === '/ปิด' || text === '/เริ่มขาย' || text.startsWith('/สร้าง');
+            const memberBankCmd = parseMemberBankCommand(text);
+            const isMemberBankCommand = memberBankCmd !== null;
             let showOwnOnly = false;
             let targetUserId: string | null = null;
             let memberProfileName = '';
@@ -10921,7 +10944,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 continue;
               }
 
-              if (isTotalCommand || isSummaryCommand || isHelpCommand || isOpenCloseCommand || isReportCommand) {
+              if (isTotalCommand || isSummaryCommand || isHelpCommand || isOpenCloseCommand || isReportCommand || isMemberBankCommand) {
                 // Check member permissions toggles
                 const memberPerms = groupLink ? (groupLink.member_permissions || {}) : { total: true, summary: true, help: true };
 
@@ -11004,9 +11027,235 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               isAuthorizedSender: !showOwnOnly
             };
 
-            if (!text.startsWith('/summary') && !text.startsWith('/สรุป')) {
+            if (!text.startsWith('/summary') && !text.startsWith('/สรุป') && !isMemberBankCommand) {
               if (shouldBlockAdminCommandInMemberGroup({ text, normText, ctx: chatScopeCtx })) {
                 await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+                continue;
+              }
+            }
+
+            // ─── COMMAND: Member Bank Account Management (/เพิ่ม บช, /ลบ บช, /บช หลัก, /บช) ───
+            if (memberBankCmd) {
+              if (hideCommissionForSender) {
+                await sendLineReply(replyToken, `❌ บัญชีผู้ช่วยคีย์ไม่สามารถจัดการบัญชีธนาคารของสมาชิกหลักได้ค่ะ`);
+                continue;
+              }
+              if (!profile?.id) {
+                await sendLineReply(replyToken, [
+                  `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto\nกรุณานำ LINE User ID ด้านล่างไปใส่ในเมนูโปรไฟล์บนเว็บเพื่อเชื่อมต่อ`,
+                  userId
+                ]);
+                continue;
+              }
+
+              const { data: existingBanks, error: bankFetchErr } = await supabase
+                .from('user_bank_accounts')
+                .select('id, bank_name, bank_account, account_name, is_default')
+                .eq('user_id', profile.id)
+                .order('is_default', { ascending: false })
+                .order('created_at', { ascending: true });
+
+              if (bankFetchErr) {
+                await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการดึงข้อมูลบัญชีธนาคารค่ะ`);
+                continue;
+              }
+
+              const memberBankList = existingBanks || [];
+
+              if (memberBankCmd.type === 'list') {
+                const listStr = formatMemberBankListText(memberBankList);
+                await sendLineReply(
+                  replyToken,
+                  `🏦 บัญชีธนาคารของคุณ (${memberBankList.length} บัญชี)\n${listStr}\n\n` +
+                  `คำสั่งจัดการบัญชี:\n` +
+                  `• /เพิ่ม บช (เพิ่มบัญชีใหม่)\n` +
+                  `• /บช หลัก [เลขบัญชี] (ตั้งเป็นบัญชีหลัก)\n` +
+                  `• /ลบ บช [เลขบัญชี] (ลบบัญชี)`
+                );
+                continue;
+              }
+
+              if (memberBankCmd.type === 'add') {
+                if (!memberBankCmd.valid) {
+                  const errHint = memberBankCmd.reason === 'invalid_account_number'
+                    ? `⚠️ รูปแบบเลขบัญชีไม่ถูกต้อง (ต้องเป็นตัวเลข 9–15 หลัก)\n\n`
+                    : '';
+                  await sendLineReply(replyToken, `${errHint}${ADD_BANK_HELP_TEXT}`);
+                  continue;
+                }
+
+                const duplicate = memberBankList.find(
+                  (b: any) => normalizeBankAccountDigits(b.bank_account) === memberBankCmd.accountDigits
+                );
+                if (duplicate) {
+                  await sendLineReply(
+                    replyToken,
+                    `ℹ️ เลขบัญชี ${duplicate.bank_account} (${duplicate.bank_name}) มีอยู่ในระบบแล้วค่ะ ไม่ต้องเพิ่มซ้ำ`
+                  );
+                  continue;
+                }
+
+                const isFirstAccount = memberBankList.length === 0;
+                const { error: insertErr } = await supabase
+                  .from('user_bank_accounts')
+                  .insert({
+                    user_id: profile.id,
+                    bank_name: memberBankCmd.bankName,
+                    bank_account: memberBankCmd.bankAccount,
+                    account_name: memberBankCmd.accountName || null,
+                    is_default: isFirstAccount
+                  });
+
+                if (insertErr) {
+                  await sendLineReply(replyToken, `❌ ไม่สามารถเพิ่มบัญชีได้: ${insertErr.message}`);
+                  continue;
+                }
+
+                const defaultNote = isFirstAccount ? `\n⭐ ตั้งเป็นบัญชีหลักให้อัตโนมัติแล้วค่ะ` : '';
+                const nameLine = memberBankCmd.accountName ? `\nชื่อบัญชี: ${memberBankCmd.accountName}` : '';
+                await sendLineReply(
+                  replyToken,
+                  `✅ เพิ่มบัญชีธนาคารสำเร็จ!\n` +
+                  `ธนาคาร: ${memberBankCmd.bankName}\n` +
+                  `เลขบัญชี: ${memberBankCmd.bankAccount}${nameLine}${defaultNote}`
+                );
+                continue;
+              }
+
+              if (memberBankCmd.type === 'delete_request') {
+                if (!memberBankCmd.accountDigits) {
+                  const listStr = formatMemberBankListText(memberBankList);
+                  await sendLineReply(
+                    replyToken,
+                    `⚠️ กรุณาระบุเลขบัญชีที่ต้องการลบ เช่น\n/ลบ บช 6621607806\n\nบัญชีของคุณ:\n${listStr}`
+                  );
+                  continue;
+                }
+
+                const matched = memberBankList.find(
+                  (b: any) => normalizeBankAccountDigits(b.bank_account) === memberBankCmd.accountDigits
+                );
+                if (!matched) {
+                  const listStr = memberBankList.length > 0
+                    ? `\n\nบัญชีของคุณที่มีอยู่:\n${formatMemberBankListText(memberBankList)}`
+                    : '';
+                  await sendLineReply(
+                    replyToken,
+                    `❌ ไม่พบเลขบัญชี ${memberBankCmd.rawAccount} ในรายการบัญชีของคุณค่ะ${listStr}`
+                  );
+                  continue;
+                }
+
+                const nameLine = matched.account_name ? `\nชื่อบัญชี: ${matched.account_name}` : '';
+                const confirmMsg =
+                  `⚠️ ยืนยันการลบบัญชีธนาคาร?\n` +
+                  `ธนาคาร: ${matched.bank_name}\n` +
+                  `เลขบัญชี: ${matched.bank_account}${nameLine}\n\n` +
+                  `กดปุ่มด้านล่างเพื่อยืนยันค่ะ`;
+
+                await sendLineReply(
+                  replyToken,
+                  attachQuickReply(confirmMsg, buildDeleteBankConfirmQuickReply(memberBankCmd.accountDigits))
+                );
+                continue;
+              }
+
+              if (memberBankCmd.type === 'delete_cancel') {
+                await sendLineReply(replyToken, `ยกเลิกการลบบัญชีธนาคารแล้วค่ะ`);
+                continue;
+              }
+
+              if (memberBankCmd.type === 'delete_confirm') {
+                const matched = memberBankList.find(
+                  (b: any) => normalizeBankAccountDigits(b.bank_account) === memberBankCmd.accountDigits
+                );
+                if (!matched) {
+                  await sendLineReply(replyToken, `❌ ไม่พบเลขบัญชีนี้ในระบบค่ะ (อาจถูกลบไปแล้ว)`);
+                  continue;
+                }
+
+                const { error: delErr } = await supabase
+                  .from('user_bank_accounts')
+                  .delete()
+                  .eq('id', matched.id)
+                  .eq('user_id', profile.id);
+
+                if (delErr) {
+                  await sendLineReply(replyToken, `❌ ไม่สามารถลบบัญชีได้: ${delErr.message}`);
+                  continue;
+                }
+
+                let promotedMsg = '';
+                const remaining = memberBankList.filter((b: any) => b.id !== matched.id);
+                if (matched.is_default && remaining.length > 0 && !remaining.some((b: any) => b.is_default)) {
+                  await supabase
+                    .from('user_bank_accounts')
+                    .update({ is_default: true })
+                    .eq('id', remaining[0].id)
+                    .eq('user_id', profile.id);
+                  promotedMsg = `\n⭐ ตั้ง ${remaining[0].bank_name} ${remaining[0].bank_account} เป็นบัญชีหลักแทนแล้วค่ะ`;
+                }
+
+                await sendLineReply(
+                  replyToken,
+                  `✅ ลบบัญชี ${matched.bank_name} ${matched.bank_account} เรียบร้อยแล้วค่ะ${promotedMsg}`
+                );
+                continue;
+              }
+
+              if (memberBankCmd.type === 'set_default') {
+                if (!memberBankCmd.accountDigits) {
+                  const listStr = formatMemberBankListText(memberBankList);
+                  await sendLineReply(
+                    replyToken,
+                    `⚠️ กรุณาระบุเลขบัญชีที่ต้องการตั้งเป็นบัญชีหลัก เช่น\n/บช หลัก 6621607806\n\nบัญชีของคุณ:\n${listStr}`
+                  );
+                  continue;
+                }
+
+                const matched = memberBankList.find(
+                  (b: any) => normalizeBankAccountDigits(b.bank_account) === memberBankCmd.accountDigits
+                );
+                if (!matched) {
+                  const listStr = memberBankList.length > 0
+                    ? `\n\nบัญชีของคุณที่มีอยู่:\n${formatMemberBankListText(memberBankList)}`
+                    : '';
+                  await sendLineReply(
+                    replyToken,
+                    `❌ ไม่พบเลขบัญชี ${memberBankCmd.rawAccount} ในรายการบัญชีของคุณค่ะ\nกรุณาเพิ่มบัญชีก่อนด้วยคำสั่ง /เพิ่ม บช${listStr}`
+                  );
+                  continue;
+                }
+
+                const { error: resetErr } = await supabase
+                  .from('user_bank_accounts')
+                  .update({ is_default: false })
+                  .eq('user_id', profile.id)
+                  .neq('id', matched.id);
+
+                if (resetErr) {
+                  await sendLineReply(replyToken, `❌ ไม่สามารถเปลี่ยนบัญชีหลักได้: ${resetErr.message}`);
+                  continue;
+                }
+
+                const { error: setErr } = await supabase
+                  .from('user_bank_accounts')
+                  .update({ is_default: true })
+                  .eq('id', matched.id)
+                  .eq('user_id', profile.id);
+
+                if (setErr) {
+                  await sendLineReply(replyToken, `❌ ไม่สามารถตั้งบัญชีหลักได้: ${setErr.message}`);
+                  continue;
+                }
+
+                const nameLine = matched.account_name ? `\nชื่อบัญชี: ${matched.account_name}` : '';
+                await sendLineReply(
+                  replyToken,
+                  `⭐ ตั้งบัญชีหลักเรียบร้อยแล้วค่ะ\n` +
+                  `ธนาคาร: ${matched.bank_name}\n` +
+                  `เลขบัญชี: ${matched.bank_account}${nameLine}`
+                );
                 continue;
               }
             }
@@ -12888,7 +13137,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               // --- PARSE PARAM: winning numbers (announce) OR a past round date OR a member OR member+date ---
               const isSummaryTh = text.startsWith('/สรุป');
               const prefixLen = isSummaryTh ? '/สรุป'.length : '/summary'.length;
-              const rawParam = text.substring(prefixLen).trim();
+              const rawParamFull = text.substring(prefixLen).trim();
+              const { cleanedParam: rawParam, showDealerBank: showSummaryDealerBank } = extractBankFlagFromParam(rawParamFull);
 
               const parsed = parseMemberAndRoundDateParam(rawParam);
               const requestedRoundDate = parsed?.dateStr || null;
@@ -13153,6 +13403,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   hideCommission: hideCommissionForSender,
                   submittedByLineUserId: assistantLineUidFilter,
                   assistantDisplayName: assistantDisplayNameForSummary,
+                  forceShowDealerBank: showSummaryDealerBank,
                 }
               );
 
@@ -13169,7 +13420,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             // ─── COMMAND: /ยอดรวม, /total หรือ /ยอด ───
             const totalCmd = parseTotalShortcutCommand(text);
             if (totalCmd.matched) {
-              const rawSearchArg = totalCmd.rawArg;
+              const { cleanedParam: rawSearchArg, showDealerBank: showTotalDealerBank } = extractBankFlagFromParam(totalCmd.rawArg);
 
               const parsed = parseMemberAndRoundDateParam(rawSearchArg);
               const requestedRoundDate = parsed?.dateStr || null;
@@ -14057,11 +14308,23 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   ...buildTransferBankFlexContents(totalTransferBankInfo)
                 ];
               } else {
+                const unannouncedDealerBankInfo = (showTotalDealerBank && isSingleMember && !hideCommissionForSender && targetIdForSubmissions)
+                  ? await fetchTransferBankAccount(supabase, {
+                      dealerId: activeRound.dealer_id || dealerId,
+                      memberUserId: targetIdForSubmissions,
+                      memberNet: -1
+                    })
+                  : null;
+                const unannouncedDealerBankText = formatTransferBankText(unannouncedDealerBankInfo);
+
                 summaryText += `--------------------------\n`;
                 summaryText += `💰 ยอดรวมทั้งหมด: ฿${roundedGrandTotal.toLocaleString('th-TH')}\n`;
                 if (!hideCommissionForSender) {
                   summaryText += `💸 ค่าคอม: ฿${roundedTotalCommission.toLocaleString('th-TH')}\n`;
                   summaryText += `💵 ยอดสุทธิคงเหลือ: ฿${roundedLeftAmount.toLocaleString('th-TH')}`;
+                }
+                if (unannouncedDealerBankText) {
+                  summaryText += `\n${unannouncedDealerBankText}`;
                 }
 
                 footerBoxContents = [
@@ -14134,7 +14397,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                         }
                       ]
                     }
-                  ] : [])
+                  ] : []),
+                  ...buildTransferBankFlexContents(unannouncedDealerBankInfo)
                 ];
               }
 
@@ -17840,6 +18104,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                         cmdRow("/ยอด หรือ /ยอดรวม", "สรุปยอดรวมแทงทั้งหมดของตัวเองในงวดนี้"),
                         cmdRow("/โพย หรือ /bill", "ดูรายการบิลโพยของตัวเองในงวดนี้"),
                         cmdRow("/ยกเลิก", "ยกเลิกใบโพยล่าสุดของตัวเอง"),
+                        cmdRow("/บช", "ดูรายการบัญชีธนาคารของตัวเอง"),
+                        cmdRow("/เพิ่ม บช", "เพิ่มบัญชีธนาคาร (พิมพ์ 3 บรรทัด: ธนาคาร / เลขบัญชี / ชื่อบัญชี)"),
+                        cmdRow("/บช หลัก [เลขบัญชี]", "ตั้งบัญชีธนาคารหลักสำหรับรับโอนเงิน"),
+                        cmdRow("/ลบ บช [เลขบัญชี]", "ลบบัญชีธนาคารของตัวเอง (มีปุ่มยืนยัน)"),
                         cmdRow("/link หรือ /id", "ดู LINE User ID ของตัวเอง"),
                         cmdRow("/หวย", "เช็คประเภทหวยของกลุ่ม หรือเปลี่ยนหวย (เช่น /หวยไทย, /หวยลาว)"),
                         cmdRow("/โพยปิด หรือ /โพยเปิด", "ปิด/เปิดแสดงผลใบโพยหลังส่งเลข (เฉพาะกลุ่มนี้)"),
