@@ -46,6 +46,17 @@ export default function SubmissionsModal({ round, onClose, fetchDealerCredit }) 
     const [selectedUser, setSelectedUser] = useState('all')
     const [betTypeFilter, setBetTypeFilter] = useState('all')
     const [selectedBatch, setSelectedBatch] = useState('all')
+    const [transferredSortBy, setTransferredSortBy] = useState(null) // null | 'number' | 'amount'
+    const [transferredSortOrder, setTransferredSortOrder] = useState('asc') // 'asc' | 'desc'
+
+    const handleToggleTransferredSort = (colKey) => {
+        if (transferredSortBy === colKey) {
+            setTransferredSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')
+        } else {
+            setTransferredSortBy(colKey)
+            setTransferredSortOrder(colKey === 'number' ? 'asc' : 'desc')
+        }
+    }
 
     // Upstream dealers for transfer selection
     const [upstreamDealers, setUpstreamDealers] = useState([])
@@ -1632,13 +1643,38 @@ export default function SubmissionsModal({ round, onClose, fetchDealerCredit }) 
                                                         <thead>
                                                             <tr>
                                                                 <th>ประเภท</th>
-                                                                <th>เลข</th>
-                                                                <th>จำนวน</th>
+                                                                <th
+                                                                    onClick={() => handleToggleTransferredSort('number')}
+                                                                    title="คลิกเพื่อเรียงตามตัวเลข"
+                                                                    style={{ cursor: 'pointer', userSelect: 'none', color: transferredSortBy === 'number' ? 'var(--color-primary)' : undefined }}
+                                                                >
+                                                                    เลข <span style={{ fontSize: '0.7rem', opacity: transferredSortBy === 'number' ? 1 : 0.45 }}>{transferredSortBy === 'number' ? (transferredSortOrder === 'asc' ? '▲' : '▼') : '⇅'}</span>
+                                                                </th>
+                                                                <th
+                                                                    onClick={() => handleToggleTransferredSort('amount')}
+                                                                    title="คลิกเพื่อเรียงตามจำนวนเงิน"
+                                                                    style={{ cursor: 'pointer', userSelect: 'none', color: transferredSortBy === 'amount' ? 'var(--color-primary)' : undefined }}
+                                                                >
+                                                                    จำนวน <span style={{ fontSize: '0.7rem', opacity: transferredSortBy === 'amount' ? 1 : 0.45 }}>{transferredSortBy === 'amount' ? (transferredSortOrder === 'asc' ? '▲' : '▼') : '⇅'}</span>
+                                                                </th>
                                                                 <th>เวลา</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
-                                                            {group.transfers.map(transfer => (
+                                                            {(transferredSortBy
+                                                                ? [...group.transfers].sort((a, b) => {
+                                                                    const dir = transferredSortOrder === 'asc' ? 1 : -1
+                                                                    if (transferredSortBy === 'number') {
+                                                                        const cmp = String(a.numbers || '').localeCompare(String(b.numbers || ''), undefined, { numeric: true })
+                                                                        if (cmp !== 0) return cmp * dir
+                                                                        return (Number(b.amount) || 0) - (Number(a.amount) || 0)
+                                                                    }
+                                                                    const diff = (Number(a.amount) || 0) - (Number(b.amount) || 0)
+                                                                    if (diff !== 0) return diff * dir
+                                                                    return String(a.numbers || '').localeCompare(String(b.numbers || ''), undefined, { numeric: true })
+                                                                })
+                                                                : group.transfers
+                                                            ).map(transfer => (
                                                                 <tr key={transfer.id}>
                                                                     <td>
                                                                         <span className="type-badge">{BET_TYPES[transfer.bet_type]}</span>

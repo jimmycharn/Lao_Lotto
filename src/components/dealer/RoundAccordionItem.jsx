@@ -352,6 +352,8 @@ export default function RoundAccordionItem({
     const [excessSortOrder, setExcessSortOrder] = useState('asc') // 'asc' | 'desc'
     const [modalTransferSortBy, setModalTransferSortBy] = useState('number') // 'number' | 'amount'
     const [modalTransferSortOrder, setModalTransferSortOrder] = useState('asc') // 'asc' | 'desc'
+    const [transferredSortBy, setTransferredSortBy] = useState(null) // null | 'number' | 'amount'
+    const [transferredSortOrder, setTransferredSortOrder] = useState('asc') // 'asc' | 'desc'
 
     // Graph-based Layoff states
     const [showGraphLayoffModal, setShowGraphLayoffModal] = useState(false)
@@ -2054,6 +2056,15 @@ export default function RoundAccordionItem({
         } else {
             setExcessSortBy(colKey)
             setExcessSortOrder(colKey === 'number' ? 'asc' : 'desc')
+        }
+    }
+
+    const handleToggleTransferredSort = (colKey) => {
+        if (transferredSortBy === colKey) {
+            setTransferredSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')
+        } else {
+            setTransferredSortBy(colKey)
+            setTransferredSortOrder(colKey === 'number' ? 'asc' : 'desc')
         }
     }
 
@@ -6849,17 +6860,75 @@ export default function RoundAccordionItem({
                                                                                         color: 'var(--color-text-muted)',
                                                                                         fontWeight: '600'
                                                                                     }}>
-                                                                                        <div style={{ display: 'flex', gap: '0.75rem' }}>
-                                                                                            <span style={{ minWidth: '50px' }}>เลข</span>
+                                                                                        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => handleToggleTransferredSort('number')}
+                                                                                                title="คลิกเพื่อเรียงตามตัวเลข"
+                                                                                                style={{
+                                                                                                    minWidth: '50px',
+                                                                                                    background: 'none',
+                                                                                                    border: 'none',
+                                                                                                    padding: 0,
+                                                                                                    cursor: 'pointer',
+                                                                                                    font: 'inherit',
+                                                                                                    fontWeight: '600',
+                                                                                                    color: transferredSortBy === 'number' ? 'var(--color-primary)' : 'inherit',
+                                                                                                    display: 'inline-flex',
+                                                                                                    alignItems: 'center',
+                                                                                                    gap: '0.2rem',
+                                                                                                    userSelect: 'none'
+                                                                                                }}
+                                                                                            >
+                                                                                                <span>เลข</span>
+                                                                                                <span style={{ fontSize: '0.65rem', opacity: transferredSortBy === 'number' ? 1 : 0.45 }}>
+                                                                                                    {transferredSortBy === 'number' ? (transferredSortOrder === 'asc' ? '▲' : '▼') : '⇅'}
+                                                                                                </span>
+                                                                                            </button>
                                                                                             <span>ประเภท</span>
                                                                                         </div>
-                                                                                        <span>จำนวน</span>
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() => handleToggleTransferredSort('amount')}
+                                                                                            title="คลิกเพื่อเรียงตามจำนวนเงิน"
+                                                                                            style={{
+                                                                                                background: 'none',
+                                                                                                border: 'none',
+                                                                                                padding: 0,
+                                                                                                cursor: 'pointer',
+                                                                                                font: 'inherit',
+                                                                                                fontWeight: '600',
+                                                                                                color: transferredSortBy === 'amount' ? 'var(--color-primary)' : 'inherit',
+                                                                                                display: 'inline-flex',
+                                                                                                alignItems: 'center',
+                                                                                                gap: '0.2rem',
+                                                                                                userSelect: 'none'
+                                                                                            }}
+                                                                                        >
+                                                                                            <span>จำนวน</span>
+                                                                                            <span style={{ fontSize: '0.65rem', opacity: transferredSortBy === 'amount' ? 1 : 0.45 }}>
+                                                                                                {transferredSortBy === 'amount' ? (transferredSortOrder === 'asc' ? '▲' : '▼') : '⇅'}
+                                                                                            </span>
+                                                                                        </button>
                                                                                     </div>
                                                                                     {(() => {
                                                                                         const isSetBasedLottery = ['lao', 'hanoi'].includes(round.lottery_type)
                                                                                         const setPrice = round?.set_prices?.['4_top'] || 120
+                                                                                        const sortedBatchItems = transferredSortBy
+                                                                                            ? [...batch.items].sort((a, b) => {
+                                                                                                const dir = transferredSortOrder === 'asc' ? 1 : -1
+                                                                                                if (transferredSortBy === 'number') {
+                                                                                                    const cmp = String(a.numbers || '').localeCompare(String(b.numbers || ''), undefined, { numeric: true })
+                                                                                                    if (cmp !== 0) return cmp * dir
+                                                                                                    return (Number(b.amount) || 0) - (Number(a.amount) || 0)
+                                                                                                }
+                                                                                                const diff = (Number(a.amount) || 0) - (Number(b.amount) || 0)
+                                                                                                if (diff !== 0) return diff * dir
+                                                                                                return String(a.numbers || '').localeCompare(String(b.numbers || ''), undefined, { numeric: true })
+                                                                                            })
+                                                                                            : batch.items
 
-                                                                                        return batch.items.map((item, itemIdx) => {
+                                                                                        return sortedBatchItems.map((item, itemIdx) => {
                                                                                             const itemReturned = (item.status || 'active') === 'returned'
                                                                                             const isSet4Digit = item.bet_type === '4_set' || item.bet_type === '4_top'
                                                                                             const setCount = isSetBasedLottery && isSet4Digit ? Math.ceil(item.amount / setPrice) : 0
