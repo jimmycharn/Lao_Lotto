@@ -13538,18 +13538,21 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 memberLookupParam || '',
                 rawDateParam || ''
               ].filter(Boolean).join(' ');
+
+              if (canTogglePayoutMode && !summaryHasExplicitMode) {
+                const promptName = memberProfileName || profile?.full_name || 'สมาชิก';
+                const promptDate = getRoundDisplayDate(activeRound, false);
+                const promptText = `📋 เลือกรูปแบบการสรุปยอดชำระ\nคุณ ${promptName} (งวด ${promptDate})\nกรุณากดปุ่มด้านล่างเพื่อเลือกค่ะ`;
+                await sendLineReply(
+                  replyToken,
+                  attachQuickReply(promptText, { items: buildPayoutModeQuickReplyItems(summaryQuickBase) }),
+                  groupId || userId
+                );
+                continue;
+              }
+
               const sessionQuickReply = buildSessionQuickReply(summaryQuickBase, sameDaySummaryRounds, activeRound.id);
-              const payoutQuickItems = (canTogglePayoutMode && !summaryHasExplicitMode)
-                ? buildPayoutModeQuickReplyItems(summaryQuickBase, summaryPayoutMode)
-                : [];
-              const combinedSummaryQuickItems = [
-                ...payoutQuickItems,
-                ...(sessionQuickReply?.items || [])
-              ];
-              const summaryQuickReply = combinedSummaryQuickItems.length > 0
-                ? { items: combinedSummaryQuickItems }
-                : undefined;
-              await sendLineReply(replyToken, attachQuickReply(flexMessage, summaryQuickReply), groupId || userId);
+              await sendLineReply(replyToken, attachQuickReply(flexMessage, sessionQuickReply), groupId || userId);
               continue;
             }
 
@@ -14600,11 +14603,19 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 searchArg || '',
                 rawDateParam || ''
               ].filter(Boolean).join(' ');
-              const totalPayoutQuickReply = (totalCanTogglePayoutMode && !totalHasExplicitMode)
-                ? { items: buildPayoutModeQuickReplyItems(totalQuickBase, totalPayoutMode) }
-                : undefined;
 
-              await sendLineReply(replyToken, attachQuickReply(flexMessage, totalPayoutQuickReply));
+              if (totalCanTogglePayoutMode && !totalHasExplicitMode) {
+                const promptName = matchedUserName || memberProfileName || 'สมาชิก';
+                const promptDate = getRoundDisplayDate(activeRound, false);
+                const promptText = `📋 เลือกรูปแบบการสรุปยอดชำระ\nคุณ ${promptName} (งวด ${promptDate})\nกรุณากดปุ่มด้านล่างเพื่อเลือกค่ะ`;
+                await sendLineReply(
+                  replyToken,
+                  attachQuickReply(promptText, { items: buildPayoutModeQuickReplyItems(totalQuickBase) })
+                );
+                continue;
+              }
+
+              await sendLineReply(replyToken, flexMessage);
               continue;
             }
 
