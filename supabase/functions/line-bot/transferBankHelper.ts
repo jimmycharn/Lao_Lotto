@@ -169,15 +169,264 @@ export async function fetchTransferBankAccount(
   }
 }
 
-export function extractBankFlagFromParam(rawParam: string): { cleanedParam: string; showDealerBank: boolean } {
-  const trimmed = String(rawParam || '').trim();
-  const m = trimmed.match(/^(.*?)(?:^|\s+)(?:บช\.?|บัญชี)$/);
-  if (!m) {
-    return { cleanedParam: trimmed, showDealerBank: false };
+export type PayoutDisplayMode = 'net' | 'prize';
+
+export interface PostAnnouncementPaymentSummary {
+  hasPastDebt: boolean;
+  payoutMode: PayoutDisplayMode;
+  canTogglePayoutMode: boolean;
+  pastDebtTotal: number;
+  currentWin: number;
+  currentRemaining: number;
+  dueNowAmount: number; // > 0: member pays dealer, < 0: dealer pays member, 0: settled
+  dueNextRoundAmount: number | null; // non-null when hasPastDebt OR payoutMode === 'prize'
+  memberNetForBank: number; // < 0: member_to_dealer, > 0: dealer_to_member, 0: none
+  dueNowLabel: string;
+  dueNowColor: string;
+}
+
+/**
+ * Computes post-announcement settlement lines below สรุปยอดสุทธิ:
+ * - If member has overdue past debt (pastDebtTotal > 0):
+ *     dueNowAmount = pastDebtTotal - currentWin
+ *     dueNextRoundAmount = currentRemaining
+ * - If no past debt AND currentWin > 0 AND payoutMode === 'prize':
+ *     dueNowAmount = -currentWin (dealer pays full prize to member)
+ *     dueNextRoundAmount = currentRemaining (member pays net bet next round)
+ * - If no past debt (default payoutMode === 'net'):
+ *     dueNowAmount = currentRemaining - currentWin
+ *     dueNextRoundAmount = null
+ */
+export function computePostAnnouncementPaymentSummary(params: {
+  currentRemaining: number;
+  currentWin: number;
+  pastDebtTotal: number;
+  payoutMode?: PayoutDisplayMode;
+}): PostAnnouncementPaymentSummary {
+  const currentRemaining = Math.round(Number(params.currentRemaining) || 0);
+  const currentWin = Math.round(Number(params.currentWin) || 0);
+  const pastDebtTotal = Math.max(0, Math.round(Number(params.pastDebtTotal) || 0));
+  const hasPastDebt = pastDebtTotal > 0;
+  const canTogglePayoutMode = !hasPastDebt && currentWin > 0;
+  const effectiveMode: PayoutDisplayMode = canTogglePayoutMode && params.payoutMode === 'prize' ? 'prize' : 'net';
+
+  let dueNowAmount: number;
+  let dueNextRoundAmount: number | null;
+
+  if (hasPastDebt) {
+    dueNowAmount = Math.round(pastDebtTotal - currentWin);
+    dueNextRoundAmount = currentRemaining;
+  } else if (effectiveMode === 'prize') {
+    dueNowAmount = -currentWin;
+    dueNextRoundAmount = currentRemaining;
+  } else {
+    dueNowAmount = Math.round(currentRemaining - currentWin);
+    dueNextRoundAmount = null;
   }
+
+  let dueNowLabel = '฿0 (เสมอ)';
+  let dueNowColor = '#64748b';
+  if (effectiveMode === 'prize' && !hasPastDebt) {
+    dueNowLabel = `จ่ายรางวัล ฿${currentWin.toLocaleString('th-TH')}`;
+    dueNowColor = '#10b981';
+  } else if (dueNowAmount > 0) {
+    dueNowLabel = `ต้องจ่าย ฿${dueNowAmount.toLocaleString('th-TH')}`;
+    dueNowColor = '#ef4444';
+  } else if (dueNowAmount < 0) {
+    dueNowLabel = `ต้องเก็บ ฿${Math.abs(dueNowAmount).toLocaleString('th-TH')}`;
+    dueNowColor = '#10b981';
+  }
+
   return {
-    cleanedParam: (m[1] || '').trim(),
-    showDealerBank: true,
+    hasPastDebt,
+    payoutMode: effectiveMode,
+    canTogglePayoutMode,
+    pastDebtTotal,
+    currentWin,
+    currentRemaining,
+    dueNowAmount,
+    dueNextRoundAmount,
+    memberNetForBank: -dueNowAmount,
+    dueNowLabel,
+    dueNowColor,
+  };
+}
+
+export function formatPostAnnouncementPaymentText(summary: PostAnnouncementPaymentSummary | null): string {
+  if (!summary) return '';
+  const lines: string[] = [];
+  if (summary.hasPastDebt) {
+    lines.push(`- ยอดที่ต้องชำระงวดนี้: ${summary.dueNowLabel} (หนี้เก่า ฿${summary.pastDebtTotal.toLocaleString('th-TH')} - รางวัล ฿${summary.currentWin.toLocaleString('th-TH')})`);
+    lines.push(`- ยอดที่ต้องชำระงวดหน้า: ฿${(summary.dueNextRoundAmount ?? 0).toLocaleString('th-TH')}`);
+  } else if (summary.payoutMode === 'prize') {
+    lines.push(`- ยอดที่ต้องชำระงวดนี้: ${summary.dueNowLabel}`);
+    lines.push(`- ยอดที่ต้องชำระงวดหน้า: ฿${(summary.dueNextRoundAmount ?? 0).toLocaleString('th-TH')}`);
+  } else {
+    lines.push(`- ยอดที่ต้องชำระงวดนี้: ${summary.dueNowLabel}`);
+  }
+  return lines.join('\n');
+}
+
+export function buildPostAnnouncementPaymentFlexContents(summary: PostAnnouncementPaymentSummary | null): any[] {
+  if (!summary) return [];
+
+  const rows: any[] = [
+    {
+      type: 'separator',
+      margin: 'md',
+      color: '#e2e8f0',
+    },
+    {
+      type: 'box',
+      layout: 'horizontal',
+      margin: 'md',
+      contents: [
+        {
+          type: 'text',
+          text: 'ยอดที่ต้องชำระงวดนี้:',
+          size: 'sm',
+          weight: 'bold',
+          color: '#0f172a',
+          flex: 5,
+          wrap: true,
+        },
+        {
+          type: 'text',
+          text: summary.dueNowLabel,
+          size: 'sm',
+          weight: 'bold',
+          color: summary.dueNowColor,
+          align: 'end',
+          flex: 6,
+          wrap: true,
+        },
+      ],
+    },
+  ];
+
+  if (summary.hasPastDebt) {
+    rows.push({
+      type: 'text',
+      text: `(หนี้ค้างเก่า ฿${summary.pastDebtTotal.toLocaleString('th-TH')} − รางวัลงวดนี้ ฿${summary.currentWin.toLocaleString('th-TH')})`,
+      size: 'xxs',
+      color: '#64748b',
+      margin: 'xs',
+      wrap: true,
+    });
+  } else if (summary.payoutMode === 'prize') {
+    rows.push({
+      type: 'text',
+      text: `(โหมดจ่ายรางวัล: เจ้ามือโอนเงินรางวัลให้สมาชิก)`,
+      size: 'xxs',
+      color: '#64748b',
+      margin: 'xs',
+      wrap: true,
+    });
+  }
+
+  if (summary.dueNextRoundAmount !== null) {
+    rows.push({
+      type: 'box',
+      layout: 'horizontal',
+      margin: 'sm',
+      contents: [
+        {
+          type: 'text',
+          text: 'ยอดที่ต้องชำระงวดหน้า:',
+          size: 'sm',
+          color: '#475569',
+          flex: 5,
+          wrap: true,
+        },
+        {
+          type: 'text',
+          text: `฿${summary.dueNextRoundAmount.toLocaleString('th-TH')}`,
+          size: 'sm',
+          weight: 'bold',
+          color: '#1e293b',
+          align: 'end',
+          flex: 6,
+          wrap: true,
+        },
+      ],
+    });
+  }
+
+  return rows;
+}
+
+export function buildPayoutModeQuickReplyItems(baseCommand: string): any[] {
+  const base = String(baseCommand || '').trim();
+  if (!base) return [];
+  return [
+    {
+      type: 'action',
+      action: {
+        type: 'message',
+        label: '🏆 จ่ายเงินรางวัล',
+        text: `${base} จ่ายเงินรางวัล`,
+      },
+    },
+    {
+      type: 'action',
+      action: {
+        type: 'message',
+        label: '💰 ชำระยอดสุทธิ',
+        text: `${base} ชำระยอดสุทธิ`,
+      },
+    },
+    {
+      type: 'action',
+      action: {
+        type: 'message',
+        label: '❌ ยกเลิก',
+        text: '/ยกเลิกโหมด',
+      },
+    },
+  ];
+}
+
+export function extractBankFlagFromParam(rawParam: string): {
+  cleanedParam: string;
+  showDealerBank: boolean;
+  payoutMode: PayoutDisplayMode;
+  hasExplicitPayoutMode: boolean;
+} {
+  let working = String(rawParam || '').trim();
+  let showDealerBank = false;
+  let payoutMode: PayoutDisplayMode = 'net';
+  let hasExplicitPayoutMode = false;
+
+  // Peel trailing flags in any order: จ่ายเงินรางวัล | จ่ายรางวัล | ชำระยอดสุทธิ | จ่ายยอดสุทธิ | บช | บัญชี
+  for (let i = 0; i < 3; i++) {
+    const prizeM = working.match(/^(.*?)(?:^|\s+)(?:จ่ายเงินรางวัล|จ่ายรางวัล)$/);
+    if (prizeM) {
+      working = (prizeM[1] || '').trim();
+      payoutMode = 'prize';
+      hasExplicitPayoutMode = true;
+      continue;
+    }
+    const netM = working.match(/^(.*?)(?:^|\s+)(?:ชำระยอดสุทธิ|จ่ายยอดสุทธิ)$/);
+    if (netM) {
+      working = (netM[1] || '').trim();
+      payoutMode = 'net';
+      hasExplicitPayoutMode = true;
+      continue;
+    }
+    const bankM = working.match(/^(.*?)(?:^|\s+)(?:บช\.?|บัญชี)$/);
+    if (bankM) {
+      working = (bankM[1] || '').trim();
+      showDealerBank = true;
+      continue;
+    }
+    break;
+  }
+
+  return {
+    cleanedParam: working,
+    showDealerBank,
+    payoutMode,
+    hasExplicitPayoutMode,
   };
 }
 

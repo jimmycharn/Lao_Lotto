@@ -13,6 +13,10 @@ import { buildMemberResultFlexBubble } from "./memberResultFlex.ts"
 import {
   fetchTransferBankAccount,
   extractBankFlagFromParam,
+  computePostAnnouncementPaymentSummary,
+  formatPostAnnouncementPaymentText,
+  buildPostAnnouncementPaymentFlexContents,
+  buildPayoutModeQuickReplyItems,
   formatTransferBankText,
   buildTransferBankFlexContents
 } from "./transferBankHelper.ts"
@@ -263,9 +267,9 @@ async function generateReportPDF(
 
   let page = pdfDoc.addPage([595.28, 841.89]); // A4
   const { width, height } = page.getSize();
-  
+
   let currentY = height - 50; // Top margin
-  
+
   // Header
   // Top accent bar (dark navy)
   page.drawRectangle({
@@ -349,7 +353,7 @@ async function generateReportPDF(
     // Grid Layout for items (4 columns)
     const colWidth = 128;
     const rowHeight = 18;
-    
+
     // Group items into rows of 4
     for (let i = 0; i < cat.items.length; i += 4) {
       // Check space for row
@@ -374,7 +378,7 @@ async function generateReportPDF(
       }
       currentY -= rowHeight;
     }
-    
+
     currentY -= 10; // Extra spacing after category
   }
 
@@ -493,12 +497,12 @@ function getBangkokDateString(date: Date): string {
 function parseThaiOrWesternDateTimeToBangkokISO(str: string, defaultTimeStr = '00:00'): string | null {
   // Strip trailing comments (anything after a space or parenthesis)
   const firstToken = str.trim().split(/[\s(]+/)[0].trim();
-  
+
   if (!firstToken) return null;
 
   const timeRegex = /(\d{1,2})[\.:](\d{2})$/;
   const timeMatch = firstToken.match(timeRegex);
-  
+
   let timeStr = defaultTimeStr;
   let datePart = firstToken;
 
@@ -545,7 +549,7 @@ function getRoundDisplayDate(round: any, useSlash = false): string {
   const separator = useSlash ? '/' : '-';
   const targetTime = round.close_time || round.round_date;
   if (!targetTime) return '';
-  
+
   if (targetTime.includes('T') || (targetTime.includes('-') && targetTime.includes(':'))) {
     try {
       const dateObj = new Date(targetTime);
@@ -558,7 +562,7 @@ function getRoundDisplayDate(round: any, useSlash = false): string {
       console.error('getRoundDisplayDate parsing error:', e);
     }
   }
-  
+
   const match = targetTime.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (match) {
     const y = parseInt(match[1]);
@@ -1144,11 +1148,11 @@ async function generateRemainingNumbersSummary(roundId: string, lotteryType: str
       const trAmt = transferTypeMap?.get(num) || 0;
       const remainingAmt = soldAmt - trAmt;
       if (remainingAmt > 0) {
-         if (!remainingMap.has(type)) {
-           remainingMap.set(type, new Map<string, number>());
-         }
-         remainingMap.get(type)!.set(num, remainingAmt);
-         grandRemainingTotal += remainingAmt;
+        if (!remainingMap.has(type)) {
+          remainingMap.set(type, new Map<string, number>());
+        }
+        remainingMap.get(type)!.set(num, remainingAmt);
+        grandRemainingTotal += remainingAmt;
       }
     }
   }
@@ -1450,12 +1454,12 @@ function parseReportParams(param: string): { lotteryType: string; dateStr: strin
   const clean = param.replace(/\s+/g, '').toLowerCase();
   const match = clean.match(/^(ล|ท|ฮ|ห|lao|thai|hanoi|stock|l|t|h|s)\/(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
   if (!match) return null;
-  
+
   const typeChar = match[1];
   const day = parseInt(match[2], 10);
   const month = parseInt(match[3], 10);
   let year = parseInt(match[4], 10);
-  
+
   let lotteryType = '';
   if (typeChar === 'ล' || typeChar === 'lao' || typeChar === 'l') {
     lotteryType = 'lao';
@@ -1468,7 +1472,7 @@ function parseReportParams(param: string): { lotteryType: string; dateStr: strin
   } else {
     return null;
   }
-  
+
   if (year >= 2500) {
     year = year - 543;
   } else if (year >= 50 && year < 100) {
@@ -1476,14 +1480,14 @@ function parseReportParams(param: string): { lotteryType: string; dateStr: strin
   } else if (year < 50) {
     year = 2000 + year;
   }
-  
+
   if (month < 1 || month > 12) return null;
   if (day < 1 || day > 31) return null;
-  
+
   const yStr = year.toString();
   const mStr = month.toString().padStart(2, '0');
   const dStr = day.toString().padStart(2, '0');
-  
+
   return { lotteryType, dateStr: `${yStr}-${mStr}-${dStr}` };
 }
 
@@ -1717,14 +1721,14 @@ function calculate4SetPrizesDeno(betNumber: string, winningNumber: string, prize
   }
   const settings = prizeSettings || DEFAULT_4_SET_SETTINGS.prizes;
   const allMatchedPrizes = [];
-  
+
   if (betNumber === winningNumber) {
     allMatchedPrizes.push({
       type: '4_straight_set',
       amount: settings['4_straight_set'] || 100000
     });
   }
-  
+
   const betSorted = betNumber.split('').sort().join('');
   const winSorted = winningNumber.split('').sort().join('');
   if (betSorted === winSorted && betNumber !== winningNumber) {
@@ -1733,7 +1737,7 @@ function calculate4SetPrizesDeno(betNumber: string, winningNumber: string, prize
       amount: settings['4_tod_set'] || 4000
     });
   }
-  
+
   const betLast3 = betNumber.slice(1);
   const winLast3 = winningNumber.slice(1);
   if (betLast3 === winLast3) {
@@ -1742,7 +1746,7 @@ function calculate4SetPrizesDeno(betNumber: string, winningNumber: string, prize
       amount: settings['3_straight_set'] || 30000
     });
   }
-  
+
   const betLast3Sorted = betLast3.split('').sort().join('');
   const winLast3Sorted = winLast3.split('').sort().join('');
   if (betLast3Sorted === winLast3Sorted && betLast3 !== winLast3) {
@@ -1751,7 +1755,7 @@ function calculate4SetPrizesDeno(betNumber: string, winningNumber: string, prize
       amount: settings['3_tod_set'] || 3000
     });
   }
-  
+
   const betFirst2 = betNumber.slice(0, 2);
   const winFirst2 = winningNumber.slice(0, 2);
   if (betFirst2 === winFirst2) {
@@ -1760,7 +1764,7 @@ function calculate4SetPrizesDeno(betNumber: string, winningNumber: string, prize
       amount: settings['2_front_set'] || 1000
     });
   }
-  
+
   const betLast2 = betNumber.slice(2);
   const winLast2 = winningNumber.slice(2);
   if (betLast2 === winLast2) {
@@ -1769,11 +1773,11 @@ function calculate4SetPrizesDeno(betNumber: string, winningNumber: string, prize
       amount: settings['2_back_set'] || 1000
     });
   }
-  
+
   if (allMatchedPrizes.length === 0) {
     return { prizes: [], totalPrize: 0 };
   }
-  
+
   allMatchedPrizes.sort((a, b) => b.amount - a.amount);
   return {
     prizes: [allMatchedPrizes[0]],
@@ -1793,17 +1797,17 @@ function checkTransferWin(
 ): { wins: boolean, payout: number } {
   const bt = betType;
   const num = numbers;
-  
+
   const wn = winningNumbers;
   if (!wn) return { wins: false, payout: 0 };
-  
+
   // Derive winning numbers
   const w4set = wn['4_set'] || '';
   const w3top = wn['3_top'] || (lotteryType !== 'thai' && w4set.length >= 3 ? w4set.slice(1) : '') || '';
   const w2top = wn['2_top'] || (lotteryType !== 'thai' && w4set.length >= 2 ? w4set.slice(2) : '') || '';
   const w2bottom = wn['2_bottom'] || (lotteryType === 'lao' && w4set.length >= 2 ? w4set.slice(0, 2) : '') || '';
   const w3topSorted = w3top.split('').sort().join('');
-  
+
   const floatCheck = (src: string, target: string) => {
     let temp = target;
     for (const ch of src) {
@@ -1813,7 +1817,7 @@ function checkTransferWin(
     }
     return true;
   };
-  
+
   let payoutRate = (customPayoutRate !== undefined && customPayoutRate !== null && !isNaN(customPayoutRate))
     ? customPayoutRate
     : (DEFAULT_PAYOUTS[bt] || 1);
@@ -1824,7 +1828,7 @@ function checkTransferWin(
   }
   let isWinner = false;
   let prize = 0;
-  
+
   if (bt === 'run_top' && w3top && num.length === 1) {
     isWinner = w3top.includes(num);
   } else if (bt === 'run_bottom' && w2bottom && num.length === 1) {
@@ -1868,7 +1872,7 @@ function checkTransferWin(
       prize = totalPrize;
     }
   }
-  
+
   if (isWinner) {
     if (bt === '4_set' || bt === '4_top') {
       const numSets = Math.max(1, Math.floor(amount / setPrice));
@@ -1883,10 +1887,10 @@ function checkTransferWin(
 // Helper: Verify LINE Signature
 async function verifySignature(body: string, signature: string, channelSecret: string): Promise<boolean> {
   if (!signature || !channelSecret) return false;
-  
+
   // Diagnostic log
   console.log(`Verifying signature. Secret length: ${channelSecret.length}. Mask: ${channelSecret.substring(0, 4)}...${channelSecret.substring(Math.max(0, channelSecret.length - 4))}`);
-  
+
   const encoder = new TextEncoder();
   const secretKeyData = encoder.encode(channelSecret);
   const key = await crypto.subtle.importKey(
@@ -1902,10 +1906,10 @@ async function verifySignature(body: string, signature: string, channelSecret: s
     key,
     bodyData
   );
-  
+
   const calculatedSignature = encodeBase64(new Uint8Array(signatureBuffer));
   const isValid = calculatedSignature === signature;
-  
+
   if (!isValid) {
     console.warn(`Signature mismatch. LINE sent: "${signature.substring(0, 8)}...", Computed: "${calculatedSignature.substring(0, 8)}..."`);
   }
@@ -1953,9 +1957,9 @@ async function sendLineReply(
   } else {
     const message = typeof textOrPayload === "string"
       ? {
-          type: "text",
-          text: textOrPayload
-        }
+        type: "text",
+        text: textOrPayload
+      }
       : textOrPayload;
     messages = [message];
   }
@@ -2241,10 +2245,10 @@ async function processOnboardingTextResponse(params: {
         boundExistingAsPrimary
           ? `✅ ตั้งคุณ ${existingUidProfile.full_name || displayName} (${existingUidProfile.member_code || '-'}) เป็นบัญชีหลักของกลุ่มนี้เรียบร้อยแล้วค่ะ! 🎉\nสามารถพิมพ์ส่งโพยได้ทันทีค่ะ`
           : buildExistingMemberWelcomeMessage({
-              fullName: existingUidProfile.full_name,
-              memberCode: existingUidProfile.member_code,
-              targetUid,
-            }),
+            fullName: existingUidProfile.full_name,
+            memberCode: existingUidProfile.member_code,
+            targetUid,
+          }),
         groupId
       );
       return;
@@ -2316,19 +2320,19 @@ async function processOnboardingTextResponse(params: {
       replyToken,
       boundAsGroupPrimary
         ? buildSinglePrimaryPrimaryCreatedMessage({
-            displayName: updatedProfile?.full_name || displayName,
-            targetUid,
-            memberCode: updatedProfile?.member_code,
-            email: realEmail,
-            password: generatedPassword,
-          })
+          displayName: updatedProfile?.full_name || displayName,
+          targetUid,
+          memberCode: updatedProfile?.member_code,
+          email: realEmail,
+          password: generatedPassword,
+        })
         : buildNewAccountWelcomeMessage({
-            displayName: updatedProfile?.full_name || displayName,
-            targetUid,
-            memberCode: updatedProfile?.member_code,
-            email: realEmail,
-            password: generatedPassword,
-          }),
+          displayName: updatedProfile?.full_name || displayName,
+          targetUid,
+          memberCode: updatedProfile?.member_code,
+          email: realEmail,
+          password: generatedPassword,
+        }),
       groupId
     );
     return;
@@ -2503,14 +2507,14 @@ async function fetchGroupName(groupId: string): Promise<string | null> {
 // Helper: Fetch User Profile from LINE API
 async function fetchLineUserProfile(groupId: string, userId: string, sourceType: string): Promise<{ displayName: string } | null> {
   if (!LINE_CHANNEL_ACCESS_TOKEN || !userId) return null;
-  
+
   let url = `https://api.line.me/v2/bot/profile/${userId}`;
   if (sourceType === 'group' && groupId) {
     url = `https://api.line.me/v2/bot/group/${groupId}/member/${userId}`;
   } else if (sourceType === 'room' && groupId) {
     url = `https://api.line.me/v2/bot/room/${groupId}/member/${userId}`;
   }
-  
+
   try {
     const response = await fetch(url, {
       method: "GET",
@@ -2526,7 +2530,7 @@ async function fetchLineUserProfile(groupId: string, userId: string, sourceType:
     } else {
       const errText = await response.text();
       console.warn(`Failed to fetch user profile for ${userId} in ${groupId}: ${response.status} - ${errText}`);
-      
+
       // Fallback to general profile
       if (sourceType === 'group' || sourceType === 'room') {
         const fallbackResponse = await fetch(`https://api.line.me/v2/bot/profile/${userId}`, {
@@ -2941,7 +2945,7 @@ async function performLayoff(
 
   const upstreamDealerId = connection.upstream_dealer_id;
   const targetDealerName = connection.upstream_name || 'Upstream Dealer';
-  
+
   let targetRoundId: string | null = null;
   if (connection.is_linked && upstreamDealerId) {
     const { data: upRound } = await supabase
@@ -2951,7 +2955,7 @@ async function performLayoff(
       .eq('lottery_type', lotteryType)
       .eq('status', 'open')
       .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+      .is('audit_locked_at', null)
       .limit(1)
       .maybeSingle();
 
@@ -3285,7 +3289,7 @@ async function updatePendingDeduction(dealerId: string): Promise<void> {
         .from('profiles')
         .select('id, password_changed')
         .in('id', memberUserIds);
-      
+
       dealerCreatedUnchangedIds = new Set(
         (memberProfiles || [])
           .filter(p => !p.password_changed)
@@ -3297,8 +3301,8 @@ async function updatePendingDeduction(dealerId: string): Promise<void> {
       .from('dealer_upstream_connections')
       .select('dealer_id, status, is_blocked')
       .eq('upstream_dealer_id', dealerId);
-    
-    const activeDownstream = (downstreamConnections || []).filter(d => 
+
+    const activeDownstream = (downstreamConnections || []).filter(d =>
       (d.status === 'active' || !d.status) && !d.is_blocked
     );
     const downstreamDealerIds = new Set(activeDownstream.map(d => d.dealer_id));
@@ -3317,7 +3321,7 @@ async function updatePendingDeduction(dealerId: string): Promise<void> {
         .from('bet_transfers')
         .select('amount, status, is_linked')
         .eq('round_id', round.id);
-      
+
       const activeTransfers = (outgoingTransfers || []).filter(t => t.status !== 'returned');
       const linkedTransfers = activeTransfers.filter(t => t.is_linked);
       const transferredOutAmount = linkedTransfers.reduce((sum, t) => sum + parseFloat(t.amount || '0'), 0);
@@ -3506,29 +3510,29 @@ function getEffectivePayoutPercent(limit: any, refDate: Date = new Date()): numb
 
 function parseTokenToBetType(token: string, isLaoOrHanoi: boolean): string | null {
   const clean = token.replace(/[\/\s]/g, '').trim();
-  
+
   if (/^(ลอยบน|วิ่งบน|วิ่ง)$/.test(clean)) return 'run_top';
   if (/^(ลอยล่าง|วิ่งล่าง)$/.test(clean)) return 'run_bottom';
   if (/^(ปักบน)$/.test(clean)) return 'pak_top';
   if (/^(ปักล่าง)$/.test(clean)) return 'pak_bottom';
-  
+
   if (/^(2ตัวบน|2บน|บน2|บน)$/.test(clean)) return '2_top';
   if (/^(2ตัวล่าง|2ล่าง|ล่าง2|ล่าง)$/.test(clean)) return '2_bottom';
   if (/^(2ตัวหน้า|2หน้า)$/.test(clean)) return '2_front';
   if (/^(2ตัวถ่าง|2ถ่าง|ถ่าง|กลาง)$/.test(clean)) return '2_center';
   if (/^(2ตัวลอย|2ลอย)$/.test(clean)) return '2_run';
-  
+
   if (/^(3ตัวตรงชุด|3ตรงชุด|3ชุด|3ตัวตรงชุด)$/.test(clean)) return '3_set';
   if (/^(3ตัวบน|3บน|3ตัวตรง|3ตรง|ตรง)$/.test(clean)) {
     return '3_top';
   }
   if (/^(3ตัวโต๊ด|3โต๊ด|โต๊ด|โตด)$/.test(clean)) return '3_tod';
   if (/^(3ตัวล่าง|3ล่าง)$/.test(clean)) return '3_bottom';
-  
+
   if (/^(4ตัวชุด|4ชุด)$/.test(clean)) return '4_set';
   if (/^(4ตัวลอย|4ลอย|ลอยแพ)$/.test(clean)) return '4_float';
   if (/^(5ตัวลอย|5ลอย)$/.test(clean)) return '5_float';
-  
+
   return null;
 }
 
@@ -3572,15 +3576,15 @@ function parse1DigitShorthand(tok: string): string[] {
   const hasWoLo = tok.includes('วล');
   const hasPoBo = tok.includes('ปบ');
   const hasPoLo = tok.includes('ปล');
-  
+
   if (hasWoBo) betTypes.push('run_top');
   if (hasWoLo) betTypes.push('run_bottom');
   if (hasPoBo) betTypes.push('pak_top');
   if (hasPoLo) betTypes.push('pak_bottom');
-  
+
   let handledWo = hasWoBo || hasWoLo;
   let handledPo = hasPoBo || hasPoLo;
-  
+
   if (tok.includes('ว') && !handledWo) {
     if (tok.includes('ล') && !hasPoLo) {
       betTypes.push('run_bottom');
@@ -3590,7 +3594,7 @@ function parse1DigitShorthand(tok: string): string[] {
       betTypes.push('run_top', 'run_bottom');
     }
   }
-  
+
   if (tok.includes('ป') && !handledPo) {
     if (tok.includes('ล')) {
       betTypes.push('pak_bottom');
@@ -3600,7 +3604,7 @@ function parse1DigitShorthand(tok: string): string[] {
       betTypes.push('pak_top', 'pak_bottom');
     }
   }
-  
+
   if (!tok.includes('ว') && !tok.includes('ป')) {
     if (tok.includes('บ')) {
       betTypes.push('run_top', 'pak_top');
@@ -3618,7 +3622,7 @@ function parseShorthandToken(tok: string, numLen: number, specifiedBetTypes: str
   if (tok.includes('ก')) {
     hasReverse = true;
   }
-  
+
   if (numLen === 1) {
     const bts = parse1DigitShorthand(tok);
     specifiedBetTypes.push(...bts);
@@ -4275,8 +4279,8 @@ async function calculateRoundOutgoingProfit(
         };
         defaultComm = LAO_DEFAULTS[t.bet_type] !== undefined ? LAO_DEFAULTS[t.bet_type] : 20;
       }
-      const commissionRate = betSettings?.commission !== undefined 
-        ? betSettings.commission 
+      const commissionRate = betSettings?.commission !== undefined
+        ? betSettings.commission
         : defaultComm;
       comm = amt * (commissionRate / 100);
     }
@@ -4331,6 +4335,104 @@ async function calculateRoundOutgoingProfit(
   };
 }
 
+async function fetchMemberPastDebtTotal(
+  dealerId: string | null | undefined,
+  memberUserId: string | null | undefined,
+  activeRound: any
+): Promise<number> {
+  if (!dealerId || !memberUserId || !activeRound?.id || !activeRound?.lottery_type) return 0;
+  try {
+    const [historiesRes, paymentsRes, recentRoundsRes] = await Promise.all([
+      fetchAllRows((from, to) =>
+        supabase
+          .from('user_round_history')
+          .select('round_id, user_id, round_date, lottery_type, total_amount, total_commission, total_winnings, created_at')
+          .eq('dealer_id', dealerId)
+          .eq('user_id', memberUserId)
+          .order('created_at', { ascending: false })
+          .range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        supabase
+          .from('member_round_payments')
+          .select('round_id, user_id, direction, amount, payment_type, created_at')
+          .eq('dealer_id', dealerId)
+          .eq('user_id', memberUserId)
+          .order('created_at', { ascending: false })
+          .range(from, to)
+      ),
+      supabase
+        .from('lottery_rounds')
+        .select('id, round_date, close_time, lottery_type, status, is_result_announced')
+        .eq('dealer_id', dealerId)
+        .eq('lottery_type', activeRound.lottery_type)
+        .is('dealer_deleted_at', null)
+        .or('status.eq.announced,is_result_announced.eq.true')
+        .order('created_at', { ascending: false })
+        .limit(60)
+    ]);
+
+    const allHistoriesCombined: any[] = [...(historiesRes.data || [])];
+    const existingHistoryRoundIds = new Set(allHistoriesCombined.map(h => String(h.round_id)).filter(Boolean));
+    const announcedRounds = (recentRoundsRes.data || []).filter((r: any) => String(r.id) !== String(activeRound.id));
+    const missingRounds = announcedRounds.filter((r: any) => !existingHistoryRoundIds.has(String(r.id)));
+
+    if (missingRounds.length > 0) {
+      const missingRoundIds = missingRounds.map((r: any) => r.id);
+      const { data: missingSubs } = await fetchAllRows((from, to) =>
+        supabase
+          .from('submissions')
+          .select('round_id, amount, commission_amount, prize_amount, is_winner, created_at')
+          .in('round_id', missingRoundIds)
+          .eq('user_id', memberUserId)
+          .eq('is_deleted', false)
+          .order('created_at', { ascending: false })
+          .range(from, to)
+      );
+
+      if (missingSubs && missingSubs.length > 0) {
+        const subsByRound: Record<string, { totAmt: number; totComm: number; totWin: number }> = {};
+        for (const s of missingSubs) {
+          const rId = String(s.round_id);
+          if (!subsByRound[rId]) subsByRound[rId] = { totAmt: 0, totComm: 0, totWin: 0 };
+          subsByRound[rId].totAmt += Number(s.amount) || 0;
+          subsByRound[rId].totComm += Number(s.commission_amount) || 0;
+          if (s.is_winner) subsByRound[rId].totWin += Number(s.prize_amount) || 0;
+        }
+        for (const ar of missingRounds) {
+          const rId = String(ar.id);
+          const agg = subsByRound[rId];
+          if (agg && (agg.totAmt > 0 || agg.totWin > 0)) {
+            allHistoriesCombined.push({
+              round_id: rId,
+              user_id: memberUserId,
+              round_date: getRoundCloseDate(ar),
+              lottery_type: ar.lottery_type,
+              total_amount: agg.totAmt,
+              total_commission: agg.totComm,
+              total_winnings: agg.totWin
+            });
+          }
+        }
+      }
+    }
+
+    const pastDebts = calculateMemberPastDebts({
+      userId: memberUserId,
+      currentRoundId: String(activeRound.id),
+      currentRoundDate: getRoundCloseDate(activeRound) || activeRound.round_date || '',
+      targetLotteryType: activeRound.lottery_type,
+      userHistories: allHistoriesCombined,
+      payments: paymentsRes.data || []
+    });
+
+    return Math.round(pastDebts.reduce((sum, d) => sum + Math.max(0, Number(d.debt) || 0), 0));
+  } catch (err) {
+    console.error('[fetchMemberPastDebtTotal] Error:', err);
+    return 0;
+  }
+}
+
 async function generateRoundSummaryFlex(
   activeRound: any,
   showOwnOnly: boolean,
@@ -4342,8 +4444,9 @@ async function generateRoundSummaryFlex(
     submittedByLineUserId?: string | null;
     assistantDisplayName?: string | null;
     forceShowDealerBank?: boolean;
+    payoutMode?: 'net' | 'prize';
   }
-): Promise<{ summaryText: string; flexMessage: any }> {
+): Promise<{ summaryText: string; flexMessage: any; canTogglePayoutMode?: boolean }> {
   const dealerId = activeRound.dealer_id;
   const isAnnounced = activeRound.is_result_announced === true && !!activeRound.winning_numbers;
   const hideCommission = options?.hideCommission === true;
@@ -4481,7 +4584,7 @@ async function generateRoundSummaryFlex(
         }
       }
     }
-    
+
     grandTotalBet += amt;
     grandTotalCommission += comm;
     grandTotalWin += win;
@@ -4572,6 +4675,7 @@ async function generateRoundSummaryFlex(
   });
 
   let summaryText = '';
+  let canTogglePayoutMode = false;
   let flexMessage: any;
 
   if (showOwnOnly) {
@@ -4602,28 +4706,45 @@ async function generateRoundSummaryFlex(
       : u.userName;
     const memberCodeStr = !hideCommission && u.memberCode ? ` (${u.memberCode})` : '';
 
+    let paymentSummary = null;
+    if (isAnnounced && !hideCommission) {
+      const pastDebtTotal = await fetchMemberPastDebtTotal(
+        activeRound.dealer_id || dealerId,
+        u.userId,
+        activeRound
+      );
+      paymentSummary = computePostAnnouncementPaymentSummary({
+        currentRemaining: roundedRemaining,
+        currentWin: roundedWin,
+        pastDebtTotal,
+        payoutMode: options?.payoutMode || 'net'
+      });
+      canTogglePayoutMode = paymentSummary.canTogglePayoutMode;
+    }
+    const paymentSummaryText = formatPostAnnouncementPaymentText(paymentSummary);
+
     const transferBankInfo = !hideCommission
-      ? (isAnnounced && roundedNet !== 0
+      ? (isAnnounced && paymentSummary && paymentSummary.memberNetForBank !== 0
+        ? await fetchTransferBankAccount(supabase, {
+          dealerId: activeRound.dealer_id || dealerId,
+          memberUserId: u.userId,
+          memberNet: paymentSummary.memberNetForBank
+        })
+        : (!isAnnounced && options?.forceShowDealerBank
           ? await fetchTransferBankAccount(supabase, {
-              dealerId: activeRound.dealer_id || dealerId,
-              memberUserId: u.userId,
-              memberNet: roundedNet
-            })
-          : (!isAnnounced && options?.forceShowDealerBank
-              ? await fetchTransferBankAccount(supabase, {
-                  dealerId: activeRound.dealer_id || dealerId,
-                  memberUserId: u.userId,
-                  memberNet: -1
-                })
-              : null))
+            dealerId: activeRound.dealer_id || dealerId,
+            memberUserId: u.userId,
+            memberNet: -1
+          })
+          : null))
       : null;
     const transferBankText = formatTransferBankText(transferBankInfo);
 
     summaryText = hideCommission
       ? `📊 สรุปยอดคีย์ของคุณ ${displayOwnName}\n`
       : (showOwnOnly && targetUserId !== profile?.id
-          ? `📊 สรุปยอดส่งของสมาชิก ${displayOwnName}${memberCodeStr}\n`
-          : `📊 สรุปยอดส่งของคุณ ${displayOwnName}${memberCodeStr}\n`);
+        ? `📊 สรุปยอดส่งของสมาชิก ${displayOwnName}${memberCodeStr}\n`
+        : `📊 สรุปยอดส่งของคุณ ${displayOwnName}${memberCodeStr}\n`);
     summaryText += `งวดวันที่: ${getRoundDisplayDate(activeRound, false)} (${LOTTERY_TYPE_NAMES[activeRound.lottery_type] || activeRound.lottery_type.toUpperCase()})\n`;
     summaryText += `--------------------------\n`;
     summaryText += `- ยอดส่งแทง: ฿${roundedBet.toLocaleString('th-TH')}\n`;
@@ -4633,6 +4754,9 @@ async function generateRoundSummaryFlex(
     }
     summaryText += `- ยอดถูกรางวัล: ${isAnnounced ? `ถูก ${u.winCount} ครั้ง / ฿${roundedWin.toLocaleString('th-TH')}` : '-'}\n`;
     summaryText += `- สรุปยอดสุทธิ: ${netLabel}\n`;
+    if (paymentSummaryText) {
+      summaryText += `${paymentSummaryText}\n`;
+    }
     if (transferBankText) {
       summaryText += `${transferBankText}\n`;
     }
@@ -4844,6 +4968,7 @@ async function generateRoundSummaryFlex(
                     }
                   ]
                 },
+                ...buildPostAnnouncementPaymentFlexContents(paymentSummary),
                 ...buildTransferBankFlexContents(transferBankInfo)
               ]
             }
@@ -5143,13 +5268,13 @@ async function generateRoundSummaryFlex(
 
     const card1Members = totalMembers === 0
       ? [{
-          "type": "text",
-          "text": "ยังไม่มียอดแทงส่งเข้ามาค่ะ",
-          "size": "sm",
-          "color": "#64748b",
-          "align": "center",
-          "margin": "md"
-        }]
+        "type": "text",
+        "text": "ยังไม่มียอดแทงส่งเข้ามาค่ะ",
+        "size": "sm",
+        "color": "#64748b",
+        "align": "center",
+        "margin": "md"
+      }]
       : sortedUserSummaries.slice(0, 10).map((u, i) => createMemberSummaryBox(u, i));
 
     const card1SectionTitle = totalCards > 1
@@ -5306,7 +5431,7 @@ async function generateRoundSummaryFlex(
     }
   }
 
-  return { summaryText, flexMessage };
+  return { summaryText, flexMessage, canTogglePayoutMode };
 }
 
 async function fetchAllDealerMembers(dealerId: string): Promise<any[]> {
@@ -5470,7 +5595,7 @@ async function calculateRoundCreditFeeDeno(dealerId: string, roundId: string): P
         .from('profiles')
         .select('id, password_changed')
         .in('id', chunk);
-      
+
       if (memberProfiles) {
         for (const p of memberProfiles) {
           if (!p.password_changed) {
@@ -5485,8 +5610,8 @@ async function calculateRoundCreditFeeDeno(dealerId: string, roundId: string): P
     .from('dealer_upstream_connections')
     .select('dealer_id, status, is_blocked')
     .eq('upstream_dealer_id', dealerId);
-  
-  const activeDownstream = (downstreamConnections || []).filter(d => 
+
+  const activeDownstream = (downstreamConnections || []).filter(d =>
     (d.status === 'active' || !d.status) && !d.is_blocked
   );
   const downstreamDealerIds = new Set(activeDownstream.map(d => d.dealer_id));
@@ -5497,7 +5622,7 @@ async function calculateRoundCreditFeeDeno(dealerId: string, roundId: string): P
     .from('bet_transfers')
     .select('amount, status, is_linked')
     .eq('round_id', roundId);
-  
+
   const activeTransfers = (outgoingTransfers || []).filter(t => t.status !== 'returned');
   const linkedTransfers = activeTransfers.filter(t => t.is_linked);
   const transferredOutAmount = linkedTransfers.reduce((sum, t) => sum + parseFloat(t.amount || '0'), 0);
@@ -5656,8 +5781,8 @@ async function deductAdditionalCreditForRoundDeno(dealerId: string, roundId: str
     return {
       success: true,
       amountDeducted: actualDeduction,
-      message: actualDeduction > 0 
-        ? `ตัดเครดิตเพิ่ม ฿${actualDeduction.toLocaleString('th-TH', {minimumFractionDigits: 2})}` 
+      message: actualDeduction > 0
+        ? `ตัดเครดิตเพิ่ม ฿${actualDeduction.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`
         : 'ไม่มียอดเครดิตที่ต้องตัดเพิ่ม'
     };
   } catch (error: any) {
@@ -5750,7 +5875,7 @@ async function deductProfitBasedCreditDeno(dealerId: string, roundId: string, pr
       .from('bet_transfers')
       .select('amount, status, target_submission_id, is_linked, bet_type, numbers')
       .eq('round_id', roundId);
-    
+
     const activeOutgoing = (outgoingTransfers || []).filter((t: any) => t.status !== 'returned');
     const outgoingBetAmount = activeOutgoing.reduce((sum: number, t: any) => sum + parseFloat(t.amount || '0'), 0);
 
@@ -5983,7 +6108,7 @@ async function deductProfitBasedCreditDeno(dealerId: string, roundId: string, pr
       amountDeducted: profitFee,
       profitAmount: totalProfit,
       message: totalProfit > 0
-        ? `ตัดเครดิตจากกำไร ฿${profitFee.toLocaleString('th-TH', {minimumFractionDigits: 2})} (กำไร ฿${totalProfit.toLocaleString('th-TH', {minimumFractionDigits: 2})} × ${profitPercentageRate}%)`
+        ? `ตัดเครดิตจากกำไร ฿${profitFee.toLocaleString('th-TH', { minimumFractionDigits: 2 })} (กำไร ฿${totalProfit.toLocaleString('th-TH', { minimumFractionDigits: 2 })} × ${profitPercentageRate}%)`
         : 'ไม่มีกำไร ไม่ตัดเครดิต'
     };
   } catch (error: any) {
@@ -6173,7 +6298,7 @@ async function handleLineSlipMessage({
         .or('status.eq.announced,is_result_announced.eq.true')
         .order('close_time', { ascending: false })
         .limit(15)
-    ]) : Promise.resolve([ { data: [] }, { data: [] }, { data: [] } ] as any);
+    ]) : Promise.resolve([{ data: [] }, { data: [] }, { data: [] }] as any);
 
     const [slipRes, historyResults] = await Promise.all([
       slipOkPromise,
@@ -6419,7 +6544,7 @@ async function handleLineSlipMessage({
           .eq('dealer_id', dealerId)
           .eq('lottery_type', groupLink.lottery_type)
           .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+          .is('audit_locked_at', null)
           .or('status.eq.announced,is_result_announced.eq.true')
           .order('close_time', { ascending: false })
           .limit(1);
@@ -6887,11 +7012,11 @@ serve(async (req) => {
                 parsedError += ` (${jsonErr.details[0].message})`;
               }
             }
-          } catch (_) {}
+          } catch (_) { }
           return new Response(JSON.stringify({
             success: false,
             statusCode: lineRes.status,
-            error: lineRes.status === 429 
+            error: lineRes.status === 429
               ? 'โควตา Push Message ประจำเดือนของ LINE Bot หมดแล้ว (429)'
               : `LINE API ปฏิเสธการส่ง (${lineRes.status}): ${parsedError}`
           }), {
@@ -7651,7 +7776,7 @@ serve(async (req) => {
         // 2. Custom Number Reports (only for job automation)
         if (job && job.notify_bets_enabled && job.notify_bets_group_id) {
           console.log(`[auto_close_notify] Custom reports enabled for job ${job.id}. Group ID=${job.notify_bets_group_id}, types=${JSON.stringify(job.notify_bets_types)}`);
-          
+
           const targetLineGroupId = await resolveTargetLineGroupId(job.notify_bets_group_id);
 
           if (targetLineGroupId) {
@@ -7935,9 +8060,9 @@ serve(async (req) => {
       const { data: templates, error: templatesError } = isManualJobTrigger
         ? { data: [], error: null }
         : await supabase
-            .from('dealer_lottery_templates')
-            .select('*')
-            .eq('is_auto_round_enabled', true)
+          .from('dealer_lottery_templates')
+          .select('*')
+          .eq('is_auto_round_enabled', true)
 
       const results: any[] = [];
       const now = new Date(); // actual UTC timestamp — used for Date comparisons
@@ -8026,7 +8151,7 @@ serve(async (req) => {
       };
 
       // Process new style automation jobs (Window-based: openTimestamp <= now < closeTimestamp)
-      console.log(`[auto_create] Started. manual=${isManualJobTrigger}, jobs=${(jobs||[]).length}, templates=${(templates||[]).length}, now=${currentHourMin}, date=${roundDateStr}, dow=${currentDayOfWeek}, dom=${currentDayOfMonth}`);
+      console.log(`[auto_create] Started. manual=${isManualJobTrigger}, jobs=${(jobs || []).length}, templates=${(templates || []).length}, now=${currentHourMin}, date=${roundDateStr}, dow=${currentDayOfWeek}, dom=${currentDayOfMonth}`);
       for (const job of (jobs || [])) {
         try {
           console.log(`[auto_create] Job ${job.id}: name=${job.name}, type=${job.lottery_type}, mode=${job.schedule_mode}, days=${JSON.stringify(job.schedule_days)}, close_day=${job.close_day}, open=${job.open_time}, close=${job.close_time}, slots=${Array.isArray(job.round_slots) ? job.round_slots.length : 0}, active=${job.is_active}`);
@@ -8038,17 +8163,17 @@ serve(async (req) => {
           const isMultiSlot = !!rawSlots;
           const slotsToProcess = rawSlots
             ? rawSlots.map((s: any, idx: number) => ({
-                slot: Number(s.slot) || (idx + 1),
-                name: (s.name || '').trim(),
-                open_time: String(s.open_time || job.open_time || '06:00').slice(0, 5),
-                close_time: String(s.close_time || job.close_time || '20:15').slice(0, 5)
-              }))
+              slot: Number(s.slot) || (idx + 1),
+              name: (s.name || '').trim(),
+              open_time: String(s.open_time || job.open_time || '06:00').slice(0, 5),
+              close_time: String(s.close_time || job.close_time || '20:15').slice(0, 5)
+            }))
             : [{
-                slot: null as number | null,
-                name: '',
-                open_time: String(job.open_time || '06:00').slice(0, 5),
-                close_time: String(job.close_time || '20:15').slice(0, 5)
-              }];
+              slot: null as number | null,
+              name: '',
+              open_time: String(job.open_time || '06:00').slice(0, 5),
+              close_time: String(job.close_time || '20:15').slice(0, 5)
+            }];
 
           // Fetch default template settings once per job
           const { data: tmpl } = await supabase
@@ -8131,7 +8256,7 @@ serve(async (req) => {
               const newClose = new Date(closeTimestamp);
 
               const overlap = (r.status !== 'closed' && r.status !== 'announced' && r.status !== 'cancelled' && now < extClose) &&
-                     (newOpen < extClose && newClose > extOpen);
+                (newOpen < extClose && newClose > extOpen);
               if (overlap) console.log(`[auto_create] Job ${job.id}: OVERLAP with round ${r.id} (status=${r.status}, open=${r.open_time}, close=${r.close_time})`);
               return overlap;
             });
@@ -8274,7 +8399,7 @@ serve(async (req) => {
       const { data: allJobsForDealer } = await supabase
         .from('dealer_automation_jobs')
         .select('dealer_id, lottery_type');
-      
+
       const configuredJobKeys = new Set(
         (allJobsForDealer || []).map((j: any) => `${j.dealer_id}|${j.lottery_type}`)
       );
@@ -8322,7 +8447,7 @@ serve(async (req) => {
             .eq('dealer_id', template.dealer_id)
             .eq('lottery_type', template.lottery_type)
             .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+            .is('audit_locked_at', null)
             .not('status', 'in', '("closed","announced","cancelled")');
 
           const hasOverlap = (existingRounds || []).some((r: any) => {
@@ -8332,7 +8457,7 @@ serve(async (req) => {
             const newClose = new Date(closeTimestamp);
 
             return (r.status !== 'closed' && r.status !== 'announced' && r.status !== 'cancelled' && now < extClose) &&
-                   (newOpen < extClose && newClose > extOpen);
+              (newOpen < extClose && newClose > extOpen);
           });
 
           if (hasOverlap) {
@@ -8484,7 +8609,7 @@ serve(async (req) => {
           .eq('lottery_type', apiPayload.lottery_type)
           .eq('round_date', apiPayload.round_date)
           .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+          .is('audit_locked_at', null)
           .limit(1)
           .maybeSingle();
 
@@ -8507,7 +8632,7 @@ serve(async (req) => {
           .eq('status', 'closed')
           .eq('is_result_announced', false)
           .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+          .is('audit_locked_at', null)
           .order('round_date', { ascending: true });
 
         if (roundsErr) {
@@ -8676,137 +8801,137 @@ serve(async (req) => {
 
               debugLogs.push(`Checked central_ai_search_jobs: error=${JSON.stringify(jobErr)}, job=${JSON.stringify(job)}`);
 
-            const retryCount = job?.retry_count || 0;
-            const maxRetries = 5;
+              const retryCount = job?.retry_count || 0;
+              const maxRetries = 5;
 
-            if (!isManualTrigger && retryCount >= maxRetries) {
-              console.log(`Crawl skipped for ${lottery_type} on ${round_date}: Max retries (${maxRetries}) exhausted.`);
-              crawlResults.push({ lottery_type, round_date, status: 'skipped_max_retries' });
-              continue;
-            }
+              if (!isManualTrigger && retryCount >= maxRetries) {
+                console.log(`Crawl skipped for ${lottery_type} on ${round_date}: Max retries (${maxRetries}) exhausted.`);
+                crawlResults.push({ lottery_type, round_date, status: 'skipped_max_retries' });
+                continue;
+              }
 
-            if (!isManualTrigger && job && job.status === 'success') {
-              console.log(`Crawl skipped for ${lottery_type} on ${round_date}: Job already successful.`);
-              continue;
-            }
+              if (!isManualTrigger && job && job.status === 'success') {
+                console.log(`Crawl skipped for ${lottery_type} on ${round_date}: Job already successful.`);
+                continue;
+              }
 
-            // Calculate minutes since close time
-            if (!isManualTrigger) {
-              const closeTime = r.close_time ? new Date(r.close_time) : null;
-              if (closeTime) {
-                const now = new Date();
-                const diffMins = (now.getTime() - closeTime.getTime()) / (1000 * 60);
-                const requiredMins = (retryCount + 1) * 10;
-                if (diffMins < requiredMins) {
-                  console.log(`Crawl deferred for ${lottery_type} on ${round_date}: closeTime was ${r.close_time}, diffMins=${diffMins.toFixed(1)} < requiredMins=${requiredMins}`);
-                  crawlResults.push({ lottery_type, round_date, status: 'deferred', reason: `diffMins < ${requiredMins}` });
-                  continue;
+              // Calculate minutes since close time
+              if (!isManualTrigger) {
+                const closeTime = r.close_time ? new Date(r.close_time) : null;
+                if (closeTime) {
+                  const now = new Date();
+                  const diffMins = (now.getTime() - closeTime.getTime()) / (1000 * 60);
+                  const requiredMins = (retryCount + 1) * 10;
+                  if (diffMins < requiredMins) {
+                    console.log(`Crawl deferred for ${lottery_type} on ${round_date}: closeTime was ${r.close_time}, diffMins=${diffMins.toFixed(1)} < requiredMins=${requiredMins}`);
+                    crawlResults.push({ lottery_type, round_date, status: 'deferred', reason: `diffMins < ${requiredMins}` });
+                    continue;
+                  }
                 }
               }
-            }
 
-            // Upsert job status to 'running'
-            await supabase
-              .from('central_ai_search_jobs')
-              .upsert({
-                lottery_type,
-                round_date,
-                session_number,
-                status: 'running',
-                retry_count: isManualTrigger ? retryCount : retryCount + 1,
-                last_attempt_at: new Date().toISOString()
-              }, {
-                onConflict: 'lottery_type,round_date,session_number'
-              });
+              // Upsert job status to 'running'
+              await supabase
+                .from('central_ai_search_jobs')
+                .upsert({
+                  lottery_type,
+                  round_date,
+                  session_number,
+                  status: 'running',
+                  retry_count: isManualTrigger ? retryCount : retryCount + 1,
+                  last_attempt_at: new Date().toISOString()
+                }, {
+                  onConflict: 'lottery_type,round_date,session_number'
+                });
 
-            // Fetch remembered sources
-            const { data: sources } = await supabase
-              .from('central_lottery_sources')
-              .select('source_url')
-              .eq('lottery_type', lottery_type)
-              .order('success_count', { ascending: false })
-              .limit(5);
+              // Fetch remembered sources
+              const { data: sources } = await supabase
+                .from('central_lottery_sources')
+                .select('source_url')
+                .eq('lottery_type', lottery_type)
+                .order('success_count', { ascending: false })
+                .limit(5);
 
-            const sourceUrlsStr = (sources || []).map(s => s.source_url).join('\n');
+              const sourceUrlsStr = (sources || []).map(s => s.source_url).join('\n');
 
-            let closeDateStr = round_date;
-            if (r.close_time) {
+              let closeDateStr = round_date;
+              if (r.close_time) {
+                try {
+                  const dateObj = new Date(r.close_time);
+                  // Convert UTC to GMT+7 (Thailand timezone)
+                  const localTime = new Date(dateObj.getTime() + (7 * 60 * 60 * 1000));
+                  const y = localTime.getUTCFullYear();
+                  const m = String(localTime.getUTCMonth() + 1).padStart(2, '0');
+                  const d = String(localTime.getUTCDate()).padStart(2, '0');
+                  closeDateStr = `${y}-${m}-${d}`;
+                  debugLogs.push(`Derived local close date: ${closeDateStr} from close_time: ${r.close_time}`);
+                } catch (err) {
+                  console.error("Error parsing close_time for query date:", err);
+                }
+              }
+
+              let yearPart = 2026;
+              let monthPart = '01';
+              let dayPart = '01';
+              let beYear = 2569;
               try {
-                const dateObj = new Date(r.close_time);
-                // Convert UTC to GMT+7 (Thailand timezone)
-                const localTime = new Date(dateObj.getTime() + (7 * 60 * 60 * 1000));
-                const y = localTime.getUTCFullYear();
-                const m = String(localTime.getUTCMonth() + 1).padStart(2, '0');
-                const d = String(localTime.getUTCDate()).padStart(2, '0');
-                closeDateStr = `${y}-${m}-${d}`;
-                debugLogs.push(`Derived local close date: ${closeDateStr} from close_time: ${r.close_time}`);
-              } catch (err) {
-                console.error("Error parsing close_time for query date:", err);
-              }
-            }
-
-            let yearPart = 2026;
-            let monthPart = '01';
-            let dayPart = '01';
-            let beYear = 2569;
-            try {
-              const parts = closeDateStr.split('-');
-              if (parts.length === 3) {
-                yearPart = parseInt(parts[0]);
-                monthPart = parts[1];
-                dayPart = parts[2];
-                beYear = yearPart + 543;
-              }
-            } catch (e) {
-              console.error("Error splitting closeDateStr:", e);
-            }
-
-            let queryYear = yearPart;
-            let queryBE = beYear;
-            let queryRoundDate = closeDateStr;
-
-            // Dynamically detect year offset between machine clock and real-world internet
-            try {
-              const pingRes = await fetch("https://openrouter.ai/api/v1/models", { method: "HEAD" });
-              const dateHeader = pingRes.headers.get("date");
-              if (dateHeader) {
-                const realDate = new Date(dateHeader);
-                const realYear = realDate.getUTCFullYear();
-                const machineYear = new Date().getUTCFullYear();
-                const yearOffset = machineYear - realYear;
-                if (yearOffset !== 0) {
-                  queryYear = yearPart - yearOffset;
-                  queryBE = beYear - yearOffset;
-                  queryRoundDate = `${queryYear}-${monthPart}-${dayPart}`;
-                  console.log(`[AI Search] Detected year offset of ${yearOffset} years. Adjusting query date to ${queryRoundDate} (BE: ${queryBE})`);
+                const parts = closeDateStr.split('-');
+                if (parts.length === 3) {
+                  yearPart = parseInt(parts[0]);
+                  monthPart = parts[1];
+                  dayPart = parts[2];
+                  beYear = yearPart + 543;
                 }
+              } catch (e) {
+                console.error("Error splitting closeDateStr:", e);
               }
-            } catch (err) {
-              console.error("[AI Search] Failed to check real-world date offset:", err);
-            }
 
-            let dateBE = '';
-            try {
-              const monthNamesThai = [
-                "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
-                "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
-              ];
-              const monthShortThai = [
-                "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
-                "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
-              ];
-              
-              const mIdx = parseInt(monthPart) - 1;
-              const monthName = monthNamesThai[mIdx] || '';
-              const monthShort = monthShortThai[mIdx] || '';
-              const dInt = parseInt(dayPart);
-              
-              dateBE = `${dInt}/${parseInt(monthPart)}/${queryBE} (also written as "${dInt} ${monthName} ${queryBE}" or "${dInt} ${monthShort} ${queryBE}" or just year ${queryBE})`;
-            } catch (err) {
-              console.error("Error formatting dateBE:", err);
-            }
+              let queryYear = yearPart;
+              let queryBE = beYear;
+              let queryRoundDate = closeDateStr;
 
-            const systemPrompt = `You are a precise lottery result search grounding assistant. You query web search to find exact winning lottery numbers. 
+              // Dynamically detect year offset between machine clock and real-world internet
+              try {
+                const pingRes = await fetch("https://openrouter.ai/api/v1/models", { method: "HEAD" });
+                const dateHeader = pingRes.headers.get("date");
+                if (dateHeader) {
+                  const realDate = new Date(dateHeader);
+                  const realYear = realDate.getUTCFullYear();
+                  const machineYear = new Date().getUTCFullYear();
+                  const yearOffset = machineYear - realYear;
+                  if (yearOffset !== 0) {
+                    queryYear = yearPart - yearOffset;
+                    queryBE = beYear - yearOffset;
+                    queryRoundDate = `${queryYear}-${monthPart}-${dayPart}`;
+                    console.log(`[AI Search] Detected year offset of ${yearOffset} years. Adjusting query date to ${queryRoundDate} (BE: ${queryBE})`);
+                  }
+                }
+              } catch (err) {
+                console.error("[AI Search] Failed to check real-world date offset:", err);
+              }
+
+              let dateBE = '';
+              try {
+                const monthNamesThai = [
+                  "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+                  "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+                ];
+                const monthShortThai = [
+                  "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+                  "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
+                ];
+
+                const mIdx = parseInt(monthPart) - 1;
+                const monthName = monthNamesThai[mIdx] || '';
+                const monthShort = monthShortThai[mIdx] || '';
+                const dInt = parseInt(dayPart);
+
+                dateBE = `${dInt}/${parseInt(monthPart)}/${queryBE} (also written as "${dInt} ${monthName} ${queryBE}" or "${dInt} ${monthShort} ${queryBE}" or just year ${queryBE})`;
+              } catch (err) {
+                console.error("Error formatting dateBE:", err);
+              }
+
+              const systemPrompt = `You are a precise lottery result search grounding assistant. You query web search to find exact winning lottery numbers. 
 You MUST respond with a JSON object in this format (no markdown, no explanations, no trailing text):
 For Lao/Hanoi: {"success":true,"found":true,"source_url":"https://...","numbers":{"primary_4_digit":"1234"}}
 For Thai: {"success":true,"found":true,"source_url":"https://...","numbers":{"official_6_digit":"123456","bottom_2_digit":"78","three_digit_front":["123","456"],"three_digit_back":["789","012"]}}
@@ -8816,258 +8941,258 @@ If not found, return: {"success":true,"found":false}
 
 CRITICAL: You must verify that the draw date of the lottery results in the search page matches the requested date EXACTLY. If the latest results available on the web are for a different date (e.g. an older draw date), you MUST return {"success":true,"found":false}. Do NOT return results for a different date.`;
 
-            let userPrompt = '';
-            if (lottery_type === 'thai') {
-              userPrompt = `Find the official Thai Government Lottery (สลากกินแบ่งรัฐบาล) winning numbers for draw date ${queryRoundDate} (${dateBE}). Identify the 6-digit 1st prize (รางวัลที่ 1) and the last 2 digits (เลขท้าย 2 ตัว).`;
-            } else if (lottery_type === 'lao' || lottery_type === 'hanoi') {
-              const lotteryLabel = lottery_type === 'lao' ? 'Lao lottery (หวยลาว / หวยพัฒนา)' : 'Hanoi lottery (หวยฮานอย)';
-              userPrompt = `Find the official ${lotteryLabel} winning numbers for draw date ${queryRoundDate} (${dateBE}). Identify the 4-digit winning number.`;
-            } else if (lottery_type === 'stock') {
-              userPrompt = `Find the official stock index closing and change/delta values for Thai stock lottery (หวยหุ้น) for date ${queryRoundDate} (${dateBE}).`;
-            } else if (isMalayLotteryType(lottery_type)) {
-              const providerLabel =
-                lottery_type === 'malay_magnum'
-                  ? 'Magnum 4D (หวยมาเลย์ แม็กนั่ม 4D)'
-                  : lottery_type === 'malay_toto'
-                    ? 'Sports Toto 4D (หวยมาเลย์ สปอร์ตโตโต้ 4D)'
-                    : 'Da Ma Cai 1+3D (หวยมาเลย์ ดามาชัย 1+3D)';
-              userPrompt = `Find the official Malaysia ${providerLabel} winning numbers for draw date ${queryRoundDate} (${dateBE}). Return all 23 official 4-digit numbers: 1st Prize (prize_1), 2nd Prize (prize_2), 3rd Prize (prize_3), 10 Special prizes (special array of 10 4-digit strings), and 10 Consolation prizes (consolation array of 10 4-digit strings).`;
-            } else {
-              // Fallback generic prompt for unsupported/legacy lottery types
-              userPrompt = `Find the winning numbers of ${lottery_type} lottery for date ${queryRoundDate} (${dateBE}).`;
-            }
-
-            debugLogs.push(`Constructed clean userPrompt: "${userPrompt}"`);
-
-            // Call OpenRouter
-            const openaiResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${AI_API_KEY}`,
-                'Content-Type': 'application/json',
-                'HTTP-Referer': SUPABASE_URL,
-                'X-Title': 'LaoLotto Centralized AI Crawler'
-              },
-              body: JSON.stringify({
-                model: AI_MODEL,
-                messages: [
-                  { role: 'system', content: systemPrompt },
-                  { role: 'user', content: userPrompt }
-                ],
-                temperature: 0.1,
-                max_tokens: isMalayLotteryType(lottery_type) ? 1500 : 1000
-              })
-            });
-
-            if (!openaiResponse.ok) {
-              const errText = await openaiResponse.text();
-              throw new Error(`OpenRouter API returned error ${openaiResponse.status}: ${errText}`);
-            }
-
-            const responseData = await openaiResponse.json();
-            debugLogs.push(`Full OpenRouter response: ${JSON.stringify(responseData)}`);
-            let aiText = responseData?.choices?.[0]?.message?.content || '';
-            debugLogs.push(`OpenRouter response choices content: "${aiText}"`);
-            
-            // Clean markdown
-            aiText = aiText.replace(/```json|```/g, '').trim();
-            const parsed = JSON.parse(aiText);
-            debugLogs.push(`Parsed JSON content: ${JSON.stringify(parsed)}`);
-
-            if (parsed.success && parsed.found && parsed.numbers) {
-              const raw = parsed.numbers;
-              sourceUrlUsed = parsed.source_url || 'unknown';
-              debugLogs.push(`Results found in response. numbers: ${JSON.stringify(raw)}, source: ${sourceUrlUsed}`);
-
-              // Derive the canonical winning_numbers object per lottery type.
-              // Only the "primary" (and for thai/stock, "secondary") numbers are
-              // independently drawn - everything else is computed from them so
-              // dealers' auto-import always receives a complete, correct set.
-              let primaryNumber: string | null = null;
-              let secondaryNumber: string | null = null;
-              let threeDigitSets: string[] | null = null;
-              let derivedAll: Record<string, any> = {};
-
+              let userPrompt = '';
               if (lottery_type === 'thai') {
-                primaryNumber = raw.official_6_digit || null;
-                secondaryNumber = raw.bottom_2_digit || null;
-                const front = Array.isArray(raw.three_digit_front) ? raw.three_digit_front : [];
-                const back = Array.isArray(raw.three_digit_back) ? raw.three_digit_back : [];
-                threeDigitSets = [...front, ...back];
-                if (primaryNumber && primaryNumber.length === 6) {
-                  derivedAll = {
-                    '6_top': primaryNumber,
-                    '3_top': primaryNumber.slice(-3),
-                    '2_top': primaryNumber.slice(-2),
-                    '2_bottom': secondaryNumber,
-                    '3_bottom': threeDigitSets
-                  };
-                }
+                userPrompt = `Find the official Thai Government Lottery (สลากกินแบ่งรัฐบาล) winning numbers for draw date ${queryRoundDate} (${dateBE}). Identify the 6-digit 1st prize (รางวัลที่ 1) and the last 2 digits (เลขท้าย 2 ตัว).`;
               } else if (lottery_type === 'lao' || lottery_type === 'hanoi') {
-                primaryNumber = raw.primary_4_digit || null;
-                if (primaryNumber && primaryNumber.length === 4) {
-                  secondaryNumber = primaryNumber.slice(0, 2);
-                  derivedAll = {
-                    '4_set': primaryNumber,
-                    '3_top': primaryNumber.slice(-3),
-                    '2_top': primaryNumber.slice(-2),
-                    '2_bottom': secondaryNumber
-                  };
-                }
+                const lotteryLabel = lottery_type === 'lao' ? 'Lao lottery (หวยลาว / หวยพัฒนา)' : 'Hanoi lottery (หวยฮานอย)';
+                userPrompt = `Find the official ${lotteryLabel} winning numbers for draw date ${queryRoundDate} (${dateBE}). Identify the 4-digit winning number.`;
               } else if (lottery_type === 'stock') {
-                primaryNumber = raw.index_2_digit || null;
-                secondaryNumber = raw.change_2_digit || null;
-                if (primaryNumber && secondaryNumber) {
-                  derivedAll = {
-                    '2_top': primaryNumber,
-                    '2_bottom': secondaryNumber
-                  };
-                }
+                userPrompt = `Find the official stock index closing and change/delta values for Thai stock lottery (หวยหุ้น) for date ${queryRoundDate} (${dateBE}).`;
               } else if (isMalayLotteryType(lottery_type)) {
-                const clean4D = (v: unknown) => {
-                  const d = String(v ?? '').replace(/\D/g, '');
-                  return d.length === 4 ? d : '';
-                };
-                const p1 = clean4D(raw.prize_1 || raw['1st'] || raw.first);
-                const p2 = clean4D(raw.prize_2 || raw['2nd'] || raw.second);
-                const p3 = clean4D(raw.prize_3 || raw['3rd'] || raw.third);
-                const specialList = (Array.isArray(raw.special) ? raw.special : [])
-                  .map(clean4D)
-                  .filter(Boolean)
-                  .slice(0, 10);
-                const consolationList = (Array.isArray(raw.consolation) ? raw.consolation : [])
-                  .map(clean4D)
-                  .filter(Boolean)
-                  .slice(0, 10);
+                const providerLabel =
+                  lottery_type === 'malay_magnum'
+                    ? 'Magnum 4D (หวยมาเลย์ แม็กนั่ม 4D)'
+                    : lottery_type === 'malay_toto'
+                      ? 'Sports Toto 4D (หวยมาเลย์ สปอร์ตโตโต้ 4D)'
+                      : 'Da Ma Cai 1+3D (หวยมาเลย์ ดามาชัย 1+3D)';
+                userPrompt = `Find the official Malaysia ${providerLabel} winning numbers for draw date ${queryRoundDate} (${dateBE}). Return all 23 official 4-digit numbers: 1st Prize (prize_1), 2nd Prize (prize_2), 3rd Prize (prize_3), 10 Special prizes (special array of 10 4-digit strings), and 10 Consolation prizes (consolation array of 10 4-digit strings).`;
+              } else {
+                // Fallback generic prompt for unsupported/legacy lottery types
+                userPrompt = `Find the winning numbers of ${lottery_type} lottery for date ${queryRoundDate} (${dateBE}).`;
+              }
 
-                if (p1 && p2 && p3) {
-                  primaryNumber = p1;
-                  secondaryNumber = p2;
-                  derivedAll = {
-                    prize_1: p1,
-                    prize_2: p2,
-                    prize_3: p3,
-                    special: specialList,
-                    consolation: consolationList,
-                    '3_top': p1.slice(-3),
-                    '2_top': p1.slice(-2),
-                    '2_bottom': p2.slice(-2)
+              debugLogs.push(`Constructed clean userPrompt: "${userPrompt}"`);
+
+              // Call OpenRouter
+              const openaiResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                  'Authorization': `Bearer ${AI_API_KEY}`,
+                  'Content-Type': 'application/json',
+                  'HTTP-Referer': SUPABASE_URL,
+                  'X-Title': 'LaoLotto Centralized AI Crawler'
+                },
+                body: JSON.stringify({
+                  model: AI_MODEL,
+                  messages: [
+                    { role: 'system', content: systemPrompt },
+                    { role: 'user', content: userPrompt }
+                  ],
+                  temperature: 0.1,
+                  max_tokens: isMalayLotteryType(lottery_type) ? 1500 : 1000
+                })
+              });
+
+              if (!openaiResponse.ok) {
+                const errText = await openaiResponse.text();
+                throw new Error(`OpenRouter API returned error ${openaiResponse.status}: ${errText}`);
+              }
+
+              const responseData = await openaiResponse.json();
+              debugLogs.push(`Full OpenRouter response: ${JSON.stringify(responseData)}`);
+              let aiText = responseData?.choices?.[0]?.message?.content || '';
+              debugLogs.push(`OpenRouter response choices content: "${aiText}"`);
+
+              // Clean markdown
+              aiText = aiText.replace(/```json|```/g, '').trim();
+              const parsed = JSON.parse(aiText);
+              debugLogs.push(`Parsed JSON content: ${JSON.stringify(parsed)}`);
+
+              if (parsed.success && parsed.found && parsed.numbers) {
+                const raw = parsed.numbers;
+                sourceUrlUsed = parsed.source_url || 'unknown';
+                debugLogs.push(`Results found in response. numbers: ${JSON.stringify(raw)}, source: ${sourceUrlUsed}`);
+
+                // Derive the canonical winning_numbers object per lottery type.
+                // Only the "primary" (and for thai/stock, "secondary") numbers are
+                // independently drawn - everything else is computed from them so
+                // dealers' auto-import always receives a complete, correct set.
+                let primaryNumber: string | null = null;
+                let secondaryNumber: string | null = null;
+                let threeDigitSets: string[] | null = null;
+                let derivedAll: Record<string, any> = {};
+
+                if (lottery_type === 'thai') {
+                  primaryNumber = raw.official_6_digit || null;
+                  secondaryNumber = raw.bottom_2_digit || null;
+                  const front = Array.isArray(raw.three_digit_front) ? raw.three_digit_front : [];
+                  const back = Array.isArray(raw.three_digit_back) ? raw.three_digit_back : [];
+                  threeDigitSets = [...front, ...back];
+                  if (primaryNumber && primaryNumber.length === 6) {
+                    derivedAll = {
+                      '6_top': primaryNumber,
+                      '3_top': primaryNumber.slice(-3),
+                      '2_top': primaryNumber.slice(-2),
+                      '2_bottom': secondaryNumber,
+                      '3_bottom': threeDigitSets
+                    };
+                  }
+                } else if (lottery_type === 'lao' || lottery_type === 'hanoi') {
+                  primaryNumber = raw.primary_4_digit || null;
+                  if (primaryNumber && primaryNumber.length === 4) {
+                    secondaryNumber = primaryNumber.slice(0, 2);
+                    derivedAll = {
+                      '4_set': primaryNumber,
+                      '3_top': primaryNumber.slice(-3),
+                      '2_top': primaryNumber.slice(-2),
+                      '2_bottom': secondaryNumber
+                    };
+                  }
+                } else if (lottery_type === 'stock') {
+                  primaryNumber = raw.index_2_digit || null;
+                  secondaryNumber = raw.change_2_digit || null;
+                  if (primaryNumber && secondaryNumber) {
+                    derivedAll = {
+                      '2_top': primaryNumber,
+                      '2_bottom': secondaryNumber
+                    };
+                  }
+                } else if (isMalayLotteryType(lottery_type)) {
+                  const clean4D = (v: unknown) => {
+                    const d = String(v ?? '').replace(/\D/g, '');
+                    return d.length === 4 ? d : '';
                   };
+                  const p1 = clean4D(raw.prize_1 || raw['1st'] || raw.first);
+                  const p2 = clean4D(raw.prize_2 || raw['2nd'] || raw.second);
+                  const p3 = clean4D(raw.prize_3 || raw['3rd'] || raw.third);
+                  const specialList = (Array.isArray(raw.special) ? raw.special : [])
+                    .map(clean4D)
+                    .filter(Boolean)
+                    .slice(0, 10);
+                  const consolationList = (Array.isArray(raw.consolation) ? raw.consolation : [])
+                    .map(clean4D)
+                    .filter(Boolean)
+                    .slice(0, 10);
+
+                  if (p1 && p2 && p3) {
+                    primaryNumber = p1;
+                    secondaryNumber = p2;
+                    derivedAll = {
+                      prize_1: p1,
+                      prize_2: p2,
+                      prize_3: p3,
+                      special: specialList,
+                      consolation: consolationList,
+                      '3_top': p1.slice(-3),
+                      '2_top': p1.slice(-2),
+                      '2_bottom': p2.slice(-2)
+                    };
+                  }
+                } else {
+                  // Fallback: legacy/unsupported lottery types - use AI response as-is
+                  derivedAll = raw;
+                  primaryNumber = raw['4_set'] || raw['6_top'] || null;
+                  secondaryNumber = raw['2_bottom'] || null;
+                }
+
+                if (Object.keys(derivedAll).length === 0) {
+                  throw new Error(`AI response missing required fields for lottery_type=${lottery_type}: ${JSON.stringify(raw)}`);
+                }
+
+                winNumbers = derivedAll;
+
+                // Store to central_lottery_results
+                const { error: insErr } = await supabase
+                  .from('central_lottery_results')
+                  .upsert({
+                    lottery_type,
+                    round_date,
+                    session_number,
+                    primary_number: primaryNumber,
+                    secondary_number: secondaryNumber,
+                    three_digit_sets: threeDigitSets,
+                    win_number_3_top: derivedAll['3_top'] || null,
+                    win_number_2_bottom: derivedAll['2_bottom'] || null,
+                    win_number_3_tod: derivedAll['3_top'] || null,
+                    win_number_all: derivedAll,
+                    is_verified: true,
+                    updated_at: new Date().toISOString()
+                  }, {
+                    onConflict: 'lottery_type,round_date,session_number'
+                  });
+
+                if (insErr) {
+                  debugLogs.push(`Failed to save to central_lottery_results: ${JSON.stringify(insErr)}`);
+                  throw new Error(`Failed to save to central_lottery_results: ${insErr.message || JSON.stringify(insErr)}`);
+                }
+                debugLogs.push("Successfully saved to central_lottery_results");
+
+                // Update job status to 'success'
+                await supabase
+                  .from('central_ai_search_jobs')
+                  .update({
+                    status: 'success',
+                    updated_at: new Date().toISOString()
+                  })
+                  .eq('lottery_type', lottery_type)
+                  .eq('round_date', round_date);
+
+                // Save/increment central_lottery_sources
+                if (sourceUrlUsed && sourceUrlUsed.startsWith('http')) {
+                  const domainUrl = new URL(sourceUrlUsed).origin;
+                  const { data: existingSource } = await supabase
+                    .from('central_lottery_sources')
+                    .select('id, success_count')
+                    .eq('lottery_type', lottery_type)
+                    .eq('source_url', domainUrl)
+                    .maybeSingle();
+
+                  if (existingSource) {
+                    await supabase
+                      .from('central_lottery_sources')
+                      .update({
+                        success_count: (existingSource.success_count || 0) + 1,
+                        last_success_at: new Date().toISOString()
+                      })
+                      .eq('id', existingSource.id);
+                  } else {
+                    await supabase
+                      .from('central_lottery_sources')
+                      .insert({
+                        lottery_type,
+                        source_url: domainUrl,
+                        success_count: 1,
+                        last_success_at: new Date().toISOString()
+                      });
+                  }
                 }
               } else {
-                // Fallback: legacy/unsupported lottery types - use AI response as-is
-                derivedAll = raw;
-                primaryNumber = raw['4_set'] || raw['6_top'] || null;
-                secondaryNumber = raw['2_bottom'] || null;
-              }
-
-              if (Object.keys(derivedAll).length === 0) {
-                throw new Error(`AI response missing required fields for lottery_type=${lottery_type}: ${JSON.stringify(raw)}`);
-              }
-
-              winNumbers = derivedAll;
-
-              // Store to central_lottery_results
-              const { error: insErr } = await supabase
-                .from('central_lottery_results')
-                .upsert({
-                  lottery_type,
-                  round_date,
-                  session_number,
-                  primary_number: primaryNumber,
-                  secondary_number: secondaryNumber,
-                  three_digit_sets: threeDigitSets,
-                  win_number_3_top: derivedAll['3_top'] || null,
-                  win_number_2_bottom: derivedAll['2_bottom'] || null,
-                  win_number_3_tod: derivedAll['3_top'] || null,
-                  win_number_all: derivedAll,
-                  is_verified: true,
-                  updated_at: new Date().toISOString()
-                }, {
-                  onConflict: 'lottery_type,round_date,session_number'
-                });
-
-              if (insErr) {
-                debugLogs.push(`Failed to save to central_lottery_results: ${JSON.stringify(insErr)}`);
-                throw new Error(`Failed to save to central_lottery_results: ${insErr.message || JSON.stringify(insErr)}`);
-              }
-              debugLogs.push("Successfully saved to central_lottery_results");
-
-              // Update job status to 'success'
-              await supabase
-                .from('central_ai_search_jobs')
-                .update({
-                  status: 'success',
-                  updated_at: new Date().toISOString()
-                })
-                .eq('lottery_type', lottery_type)
-                .eq('round_date', round_date);
-
-              // Save/increment central_lottery_sources
-              if (sourceUrlUsed && sourceUrlUsed.startsWith('http')) {
-                const domainUrl = new URL(sourceUrlUsed).origin;
-                const { data: existingSource } = await supabase
-                  .from('central_lottery_sources')
-                  .select('id, success_count')
+                // Update job status to 'failed'
+                await supabase
+                  .from('central_ai_search_jobs')
+                  .update({
+                    status: 'failed',
+                    updated_at: new Date().toISOString()
+                  })
                   .eq('lottery_type', lottery_type)
-                  .eq('source_url', domainUrl)
-                  .maybeSingle();
+                  .eq('round_date', round_date);
 
-                if (existingSource) {
-                  await supabase
-                    .from('central_lottery_sources')
-                    .update({
-                      success_count: (existingSource.success_count || 0) + 1,
-                      last_success_at: new Date().toISOString()
-                    })
-                    .eq('id', existingSource.id);
-                } else {
-                  await supabase
-                    .from('central_lottery_sources')
-                    .insert({
-                      lottery_type,
-                      source_url: domainUrl,
-                      success_count: 1,
-                      last_success_at: new Date().toISOString()
-                    });
-                }
-              }
-            } else {
-              // Update job status to 'failed'
-              await supabase
-                .from('central_ai_search_jobs')
-                .update({
-                  status: 'failed',
-                  updated_at: new Date().toISOString()
-                })
-                .eq('lottery_type', lottery_type)
-                .eq('round_date', round_date);
+                console.log(`AI search failed to find results for ${lottery_type} on ${round_date}`);
 
-              console.log(`AI search failed to find results for ${lottery_type} on ${round_date}`);
-              
-              // If retry limit reached, notify superadmins
-              if (retryCount + 1 >= maxRetries) {
-                const { data: adminGroups } = await supabase
-                  .from('line_groups')
-                  .select('line_group_id')
-                  .eq('notify_admin_alerts', true);
+                // If retry limit reached, notify superadmins
+                if (retryCount + 1 >= maxRetries) {
+                  const { data: adminGroups } = await supabase
+                    .from('line_groups')
+                    .select('line_group_id')
+                    .eq('notify_admin_alerts', true);
 
-                if (adminGroups && adminGroups.length > 0) {
-                  const alertText = `⚠️ [System Alert] AI Crawler ไม่สามารถค้นหาผลรางวัลได้ครบตามจำนวนรอบสูงสุด:\n` +
-                    `หวย: ${lottery_type}\n` +
-                    `งวดวันที่: ${round_date}\n` +
-                    `กรุณาบันทึกผลรางวัลเข้าระบบด้วยตนเองค่ะ`;
-                  for (const ag of adminGroups) {
-                    if (ag.line_group_id) {
-                      await sendLinePush(ag.line_group_id, alertText);
+                  if (adminGroups && adminGroups.length > 0) {
+                    const alertText = `⚠️ [System Alert] AI Crawler ไม่สามารถค้นหาผลรางวัลได้ครบตามจำนวนรอบสูงสุด:\n` +
+                      `หวย: ${lottery_type}\n` +
+                      `งวดวันที่: ${round_date}\n` +
+                      `กรุณาบันทึกผลรางวัลเข้าระบบด้วยตนเองค่ะ`;
+                    for (const ag of adminGroups) {
+                      if (ag.line_group_id) {
+                        await sendLinePush(ag.line_group_id, alertText);
+                      }
                     }
                   }
                 }
+                continue;
               }
-              continue;
             }
           }
-        }
 
           // If we successfully got winNumbers, import to all matching dealer rounds
           if (winNumbers) {
@@ -9131,7 +9256,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                     .in('status', ['active', 'trial'])
                     .order('created_at', { ascending: false })
                     .limit(1);
-                  
+
                   const dealerSub = dealerSubs?.[0];
                   const billingModel = dealerSub?.subscription_packages?.billing_model || dealerSub?.billing_model;
 
@@ -9221,7 +9346,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           debugLogs.push(`Exception caught inside loop: ${itemErr.message || JSON.stringify(itemErr)}`);
           console.error(`Error crawling ${lottery_type} on ${round_date}:`, itemErr);
           crawlResults.push({ lottery_type, round_date, status: 'error', error: itemErr.message });
-          
+
           // Reset job status to failed so it can retry
           await supabase
             .from('central_ai_search_jobs')
@@ -9319,7 +9444,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
       let parsedBody: any = null;
       try {
         parsedBody = JSON.parse(bodyText);
-      } catch (_) {}
+      } catch (_) { }
 
       const incomingEvents = parsedBody?.events || [];
       const hasImageEvent = incomingEvents.some((ev: any) => ev.type === 'message' && ev.message?.type === 'image');
@@ -9395,203 +9520,307 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
         console.log(`[LINE BOT EVENT] type: ${event.type}, userId: ${userId}, groupId: ${groupId}, text: ${event.message?.text || ''}`);
 
-      // Automatically upsert group member details in the background if event comes from a group or room
-      if (userId && (groupId.startsWith('C') || groupId.startsWith('R'))) {
-        upsertGroupMember(groupId, userId, sourceType).catch(err => {
-          console.error("Failed to upsert group member in background:", err);
-        });
-      }
-
-      // Check if group is muted (disable_replies = true)
-      if (groupId && (groupId.startsWith('C') || groupId.startsWith('R'))) {
-        const { data: currentGroup } = await supabase
-          .from('line_groups')
-          .select('disable_replies')
-          .eq('line_group_id', groupId)
-          .eq('is_active', true)
-          .maybeSingle();
-
-        if (currentGroup && currentGroup.disable_replies) {
-          console.log(`[LINE BOT SILENT] Group ${groupId} has disable_replies = true. Aborting event handling.`);
-          continue;
-        }
-      }
-
-      // Handle Group/Room Join
-      if (event.type === 'join') {
-        const welcomeText = `สวัสดีค่ะ! ยินดีต้อนรับสู่ระบบ LINE Bot รับโพยหวย Big Lotto 🤖\n\nกรุณาพิมพ์:\n/bind [รหัสผูกกลุ่ม]\n\nเพื่อเชื่อมโยงกลุ่มแชทนี้เข้ากับระบบเจ้ามือหลักของท่านค่ะ`;
-        await sendLineReply(replyToken, welcomeText);
-        continue;
-      }
-
-      // Handle Member Joined Group/Room
-      if (event.type === 'memberJoined') {
-        const joinedMembers = event.joined?.members || [];
-        if (joinedMembers.length === 0) continue;
-
-        // Fetch group link information to check dealer & binding mode
-        const { data: groupLink } = await supabase
-          .from('line_groups')
-          .select('dealer_id, group_name, disable_auto_register, group_binding_mode, primary_profile_id')
-          .eq('line_group_id', groupId)
-          .eq('is_active', true)
-          .maybeSingle();
-
-        if (!groupLink) {
-          // If this group is not bound to a dealer, ignore
-          continue;
+        // Automatically upsert group member details in the background if event comes from a group or room
+        if (userId && (groupId.startsWith('C') || groupId.startsWith('R'))) {
+          upsertGroupMember(groupId, userId, sourceType).catch(err => {
+            console.error("Failed to upsert group member in background:", err);
+          });
         }
 
-        const dealerId = groupLink.dealer_id;
-        const disableAutoRegister = groupLink.disable_auto_register === true;
-        const isSinglePrimary = isSinglePrimaryGroup(groupLink);
-        const welcomePayloads: Array<string | Record<string, any>> = [];
-        let lastChoiceIndex = -1;
-        let lastChoiceQuickReply: Record<string, any> | null = null;
-
-        let groupPrimaryProfile: { id: string; full_name?: string | null; member_code?: string | null } | null = null;
-        if (isSinglePrimary && groupLink.primary_profile_id) {
-          const { data: primaryProf } = await supabase
-            .from('profiles')
-            .select('id, full_name, member_code')
-            .eq('id', groupLink.primary_profile_id)
+        // Check if group is muted (disable_replies = true)
+        if (groupId && (groupId.startsWith('C') || groupId.startsWith('R'))) {
+          const { data: currentGroup } = await supabase
+            .from('line_groups')
+            .select('disable_replies')
+            .eq('line_group_id', groupId)
+            .eq('is_active', true)
             .maybeSingle();
-          groupPrimaryProfile = primaryProf || null;
+
+          if (currentGroup && currentGroup.disable_replies) {
+            console.log(`[LINE BOT SILENT] Group ${groupId} has disable_replies = true. Aborting event handling.`);
+            continue;
+          }
         }
 
-        for (const member of joinedMembers) {
-          const mUserId = member.userId;
-          if (!mUserId) continue;
+        // Handle Group/Room Join
+        if (event.type === 'join') {
+          const welcomeText = `สวัสดีค่ะ! ยินดีต้อนรับสู่ระบบ LINE Bot รับโพยหวย Big Lotto 🤖\n\nกรุณาพิมพ์:\n/bind [รหัสผูกกลุ่ม]\n\nเพื่อเชื่อมโยงกลุ่มแชทนี้เข้ากับระบบเจ้ามือหลักของท่านค่ะ`;
+          await sendLineReply(replyToken, welcomeText);
+          continue;
+        }
 
-          // 1. Fetch LINE display name
-          const userProfile = await fetchLineUserProfile(groupId, mUserId, event.source?.type || 'group');
-          const displayName = userProfile?.displayName || 'คุณสมาชิกใหม่';
+        // Handle Member Joined Group/Room
+        if (event.type === 'memberJoined') {
+          const joinedMembers = event.joined?.members || [];
+          if (joinedMembers.length === 0) continue;
 
-          // Branch A: single_primary group mode
-          if (isSinglePrimary) {
+          // Fetch group link information to check dealer & binding mode
+          const { data: groupLink } = await supabase
+            .from('line_groups')
+            .select('dealer_id, group_name, disable_auto_register, group_binding_mode, primary_profile_id')
+            .eq('line_group_id', groupId)
+            .eq('is_active', true)
+            .maybeSingle();
+
+          if (!groupLink) {
+            // If this group is not bound to a dealer, ignore
+            continue;
+          }
+
+          const dealerId = groupLink.dealer_id;
+          const disableAutoRegister = groupLink.disable_auto_register === true;
+          const isSinglePrimary = isSinglePrimaryGroup(groupLink);
+          const welcomePayloads: Array<string | Record<string, any>> = [];
+          let lastChoiceIndex = -1;
+          let lastChoiceQuickReply: Record<string, any> | null = null;
+
+          let groupPrimaryProfile: { id: string; full_name?: string | null; member_code?: string | null } | null = null;
+          if (isSinglePrimary && groupLink.primary_profile_id) {
+            const { data: primaryProf } = await supabase
+              .from('profiles')
+              .select('id, full_name, member_code')
+              .eq('id', groupLink.primary_profile_id)
+              .maybeSingle();
+            groupPrimaryProfile = primaryProf || null;
+          }
+
+          for (const member of joinedMembers) {
+            const mUserId = member.userId;
+            if (!mUserId) continue;
+
+            // 1. Fetch LINE display name
+            const userProfile = await fetchLineUserProfile(groupId, mUserId, event.source?.type || 'group');
+            const displayName = userProfile?.displayName || 'คุณสมาชิกใหม่';
+
+            // Branch A: single_primary group mode
+            if (isSinglePrimary) {
+              const { data: existingProfile } = await supabase
+                .from('profiles')
+                .select('id, full_name, member_code')
+                .eq('line_user_id', mUserId)
+                .maybeSingle();
+
+              if (groupLink.primary_profile_id && groupPrimaryProfile) {
+                // Group already has a primary account
+                if (existingProfile?.id === groupLink.primary_profile_id) {
+                  if (existingProfile.id !== dealerId) {
+                    const { data: existingMembership } = await supabase
+                      .from('user_dealer_memberships')
+                      .select('id')
+                      .eq('user_id', existingProfile.id)
+                      .eq('dealer_id', dealerId)
+                      .maybeSingle();
+                    if (!existingMembership && !disableAutoRegister) {
+                      await supabase.from('user_dealer_memberships').insert({
+                        user_id: existingProfile.id,
+                        dealer_id: dealerId,
+                        status: 'active',
+                      });
+                    }
+                  }
+                  welcomePayloads.push(
+                    buildExistingMemberWelcomeMessage({
+                      fullName: existingProfile.full_name,
+                      memberCode: existingProfile.member_code,
+                      targetUid: mUserId,
+                    })
+                  );
+                  upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, existingProfile.id).catch(err => {
+                    console.error(`Error background upserting primary member ${mUserId} in group ${groupId}:`, err);
+                  });
+                  continue;
+                }
+
+                // Anyone else (new user or primary owner A from another group) automatically becomes a per-group assistant
+                const hasOwnPrimaryProfile = Boolean(existingProfile?.id);
+                const assistantDisplayName = existingProfile?.full_name || displayName;
+
+                const { data: existingGroupAsst } = await supabase
+                  .from('line_group_assistants')
+                  .select('id, can_view_summary, is_active')
+                  .eq('line_group_id', groupId)
+                  .eq('line_user_id', mUserId)
+                  .maybeSingle();
+
+                if (existingGroupAsst) {
+                  await supabase
+                    .from('line_group_assistants')
+                    .update({
+                      assistant_name: assistantDisplayName,
+                      source_profile_id: existingProfile?.id || null,
+                      is_active: true,
+                      updated_at: new Date().toISOString(),
+                    })
+                    .eq('id', existingGroupAsst.id);
+                } else {
+                  await supabase
+                    .from('line_group_assistants')
+                    .insert({
+                      line_group_id: groupId,
+                      dealer_id: dealerId,
+                      line_user_id: mUserId,
+                      assistant_name: assistantDisplayName,
+                      source_profile_id: existingProfile?.id || null,
+                      can_view_summary: false,
+                      is_active: true,
+                    });
+                }
+
+                welcomePayloads.push(
+                  buildSinglePrimaryAutoAssistantWelcomeMessage({
+                    assistantName: assistantDisplayName,
+                    targetUid: mUserId,
+                    primaryName: groupPrimaryProfile.full_name || 'บัญชีหลัก',
+                    primaryCode: groupPrimaryProfile.member_code,
+                    hasOwnPrimaryProfile,
+                  })
+                );
+
+                upsertGroupMember(
+                  groupId,
+                  mUserId,
+                  event.source?.type || 'group',
+                  displayName,
+                  existingProfile?.id || null
+                ).catch(err => {
+                  console.error(`Error background upserting auto-assistant ${mUserId} in group ${groupId}:`, err);
+                });
+                continue;
+              }
+
+              // Single-primary group WITHOUT primary_profile_id yet
+              if (existingProfile) {
+                const { data: existingMembership } = await supabase
+                  .from('user_dealer_memberships')
+                  .select('id')
+                  .eq('user_id', existingProfile.id)
+                  .eq('dealer_id', dealerId)
+                  .maybeSingle();
+                if (!existingMembership && !disableAutoRegister) {
+                  await supabase.from('user_dealer_memberships').insert({
+                    user_id: existingProfile.id,
+                    dealer_id: dealerId,
+                    status: 'active',
+                  });
+                }
+                welcomePayloads.push(
+                  `${buildExistingMemberWelcomeMessage({
+                    fullName: existingProfile.full_name,
+                    memberCode: existingProfile.member_code,
+                    targetUid: mUserId,
+                  })}\n\nℹ️ กลุ่มนี้ยังไม่ได้ตั้งบัญชีหลัก (ผู้ดูแลสามารถเลือกบัญชีหลักได้ที่หน้าตั้งค่า LINE Bot ค่ะ)`
+                );
+                upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, existingProfile.id).catch(err => {
+                  console.error(`Error background upserting member ${mUserId} in group ${groupId}:`, err);
+                });
+                continue;
+              }
+
+              if (!disableAutoRegister) {
+                const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+                const { error: stateErr } = await supabase
+                  .from('line_group_onboarding_states')
+                  .upsert({
+                    line_group_id: groupId,
+                    dealer_id: dealerId,
+                    target_line_user_id: mUserId,
+                    display_name: displayName,
+                    step: 'awaiting_email',
+                    status: 'pending',
+                    disable_auto_register: false,
+                    initiated_by_line_user_id: mUserId,
+                    expires_at: expiresAt,
+                    updated_at: new Date().toISOString()
+                  }, { onConflict: 'line_group_id,target_line_user_id' });
+
+                if (stateErr) {
+                  console.error(`Error upserting single-primary email onboarding for ${mUserId}:`, stateErr);
+                }
+
+                const emailMsg = buildSinglePrimaryNeedEmailMessage({
+                  displayName,
+                  targetUid: mUserId,
+                });
+                lastChoiceIndex = welcomePayloads.length;
+                lastChoiceQuickReply = emailMsg.quickReply;
+                const { quickReply: _qr, ...emailMsgBody } = emailMsg;
+                welcomePayloads.push(emailMsgBody);
+              } else {
+                welcomePayloads.push(
+                  `ยินดีต้อนรับคุณ ${displayName} เข้าสู่กลุ่มค่ะ 🎉\n(LINE UID: ${mUserId})\nℹ️ กรุณาแจ้งเจ้ามือ/ผู้ดูแลตั้งค่าบัญชีหลักของกลุ่มในหน้าตั้งค่า LINE Bot ค่ะ`
+                );
+              }
+
+              upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, null).catch(err => {
+                console.error(`Error background upserting unbound member ${mUserId} in group ${groupId}:`, err);
+              });
+              continue;
+            }
+
+            // Branch B: Legacy multi_member group mode
+            // 1.5 Check if pre-bound as a key-in assistant for this dealer
+            const { data: assistantLink } = await supabase
+              .from('member_line_assistants')
+              .select('id, profile_id, assistant_name, profiles:profile_id(id, full_name, member_code)')
+              .eq('dealer_id', dealerId)
+              .eq('line_user_id', mUserId)
+              .eq('is_active', true)
+              .maybeSingle();
+
+            if (assistantLink && assistantLink.profile_id) {
+              const primaryInfo = assistantLink.profiles as any;
+              const primaryName = primaryInfo?.full_name || 'บัญชีหลัก';
+              welcomePayloads.push(
+                buildAssistantWelcomeMessage({
+                  assistantName: assistantLink.assistant_name || displayName,
+                  targetUid: mUserId,
+                  primaryName,
+                  primaryCode: primaryInfo?.member_code,
+                })
+              );
+              upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, assistantLink.profile_id).catch(err => {
+                console.error(`Error background upserting joined assistant ${mUserId} in group ${groupId}:`, err);
+              });
+              continue;
+            }
+
+            // 2. Check if profile exists
             const { data: existingProfile } = await supabase
               .from('profiles')
               .select('id, full_name, member_code')
               .eq('line_user_id', mUserId)
               .maybeSingle();
 
-            if (groupLink.primary_profile_id && groupPrimaryProfile) {
-              // Group already has a primary account
-              if (existingProfile?.id === groupLink.primary_profile_id) {
-                if (existingProfile.id !== dealerId) {
-                  const { data: existingMembership } = await supabase
-                    .from('user_dealer_memberships')
-                    .select('id')
-                    .eq('user_id', existingProfile.id)
-                    .eq('dealer_id', dealerId)
-                    .maybeSingle();
-                  if (!existingMembership && !disableAutoRegister) {
-                    await supabase.from('user_dealer_memberships').insert({
-                      user_id: existingProfile.id,
-                      dealer_id: dealerId,
-                      status: 'active',
-                    });
-                  }
-                }
-                welcomePayloads.push(
-                  buildExistingMemberWelcomeMessage({
-                    fullName: existingProfile.full_name,
-                    memberCode: existingProfile.member_code,
-                    targetUid: mUserId,
-                  })
-                );
-                upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, existingProfile.id).catch(err => {
-                  console.error(`Error background upserting primary member ${mUserId} in group ${groupId}:`, err);
-                });
-                continue;
-              }
+            let targetProfileId: string | null = null;
 
-              // Anyone else (new user or primary owner A from another group) automatically becomes a per-group assistant
-              const hasOwnPrimaryProfile = Boolean(existingProfile?.id);
-              const assistantDisplayName = existingProfile?.full_name || displayName;
-
-              const { data: existingGroupAsst } = await supabase
-                .from('line_group_assistants')
-                .select('id, can_view_summary, is_active')
-                .eq('line_group_id', groupId)
-                .eq('line_user_id', mUserId)
-                .maybeSingle();
-
-              if (existingGroupAsst) {
-                await supabase
-                  .from('line_group_assistants')
-                  .update({
-                    assistant_name: assistantDisplayName,
-                    source_profile_id: existingProfile?.id || null,
-                    is_active: true,
-                    updated_at: new Date().toISOString(),
-                  })
-                  .eq('id', existingGroupAsst.id);
-              } else {
-                await supabase
-                  .from('line_group_assistants')
-                  .insert({
-                    line_group_id: groupId,
-                    dealer_id: dealerId,
-                    line_user_id: mUserId,
-                    assistant_name: assistantDisplayName,
-                    source_profile_id: existingProfile?.id || null,
-                    can_view_summary: false,
-                    is_active: true,
-                  });
-              }
-
-              welcomePayloads.push(
-                buildSinglePrimaryAutoAssistantWelcomeMessage({
-                  assistantName: assistantDisplayName,
-                  targetUid: mUserId,
-                  primaryName: groupPrimaryProfile.full_name || 'บัญชีหลัก',
-                  primaryCode: groupPrimaryProfile.member_code,
-                  hasOwnPrimaryProfile,
-                })
-              );
-
-              upsertGroupMember(
-                groupId,
-                mUserId,
-                event.source?.type || 'group',
-                displayName,
-                existingProfile?.id || null
-              ).catch(err => {
-                console.error(`Error background upserting auto-assistant ${mUserId} in group ${groupId}:`, err);
-              });
-              continue;
-            }
-
-            // Single-primary group WITHOUT primary_profile_id yet
             if (existingProfile) {
+              targetProfileId = existingProfile.id;
+              // Check/insert membership
               const { data: existingMembership } = await supabase
                 .from('user_dealer_memberships')
                 .select('id')
                 .eq('user_id', existingProfile.id)
                 .eq('dealer_id', dealerId)
                 .maybeSingle();
+
               if (!existingMembership && !disableAutoRegister) {
-                await supabase.from('user_dealer_memberships').insert({
-                  user_id: existingProfile.id,
-                  dealer_id: dealerId,
-                  status: 'active',
-                });
+                await supabase
+                  .from('user_dealer_memberships')
+                  .insert({
+                    user_id: existingProfile.id,
+                    dealer_id: dealerId,
+                    status: 'active'
+                  });
               }
               welcomePayloads.push(
-                `${buildExistingMemberWelcomeMessage({
+                buildExistingMemberWelcomeMessage({
                   fullName: existingProfile.full_name,
                   memberCode: existingProfile.member_code,
                   targetUid: mUserId,
-                })}\n\nℹ️ กลุ่มนี้ยังไม่ได้ตั้งบัญชีหลัก (ผู้ดูแลสามารถเลือกบัญชีหลักได้ที่หน้าตั้งค่า LINE Bot ค่ะ)`
+                })
               );
-              upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, existingProfile.id).catch(err => {
-                console.error(`Error background upserting member ${mUserId} in group ${groupId}:`, err);
-              });
-              continue;
-            }
-
-            if (!disableAutoRegister) {
+            } else {
+              // Unbound LINE UID: record interactive onboarding state and send Flex + Quick Reply card
               const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
               const { error: stateErr } = await supabase
                 .from('line_group_onboarding_states')
@@ -9600,277 +9829,173 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   dealer_id: dealerId,
                   target_line_user_id: mUserId,
                   display_name: displayName,
-                  step: 'awaiting_email',
+                  step: 'pending_choice',
                   status: 'pending',
-                  disable_auto_register: false,
-                  initiated_by_line_user_id: mUserId,
+                  disable_auto_register: disableAutoRegister,
+                  initiated_by_line_user_id: null,
                   expires_at: expiresAt,
                   updated_at: new Date().toISOString()
                 }, { onConflict: 'line_group_id,target_line_user_id' });
 
               if (stateErr) {
-                console.error(`Error upserting single-primary email onboarding for ${mUserId}:`, stateErr);
+                console.error(`Error upserting onboarding state for ${mUserId}:`, stateErr);
               }
 
-              const emailMsg = buildSinglePrimaryNeedEmailMessage({
+              const choiceCard = buildOnboardingChoiceMessage({
                 displayName,
                 targetUid: mUserId,
+                disableAutoRegister,
+                attachQuickReply: false,
               });
               lastChoiceIndex = welcomePayloads.length;
-              lastChoiceQuickReply = emailMsg.quickReply;
-              const { quickReply: _qr, ...emailMsgBody } = emailMsg;
-              welcomePayloads.push(emailMsgBody);
-            } else {
-              welcomePayloads.push(
-                `ยินดีต้อนรับคุณ ${displayName} เข้าสู่กลุ่มค่ะ 🎉\n(LINE UID: ${mUserId})\nℹ️ กรุณาแจ้งเจ้ามือ/ผู้ดูแลตั้งค่าบัญชีหลักของกลุ่มในหน้าตั้งค่า LINE Bot ค่ะ`
-              );
+              lastChoiceQuickReply = buildOnboardingChoiceMessage({
+                displayName,
+                targetUid: mUserId,
+                disableAutoRegister,
+                attachQuickReply: true,
+              }).quickReply;
+              welcomePayloads.push(choiceCard);
             }
 
-            upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, null).catch(err => {
-              console.error(`Error background upserting unbound member ${mUserId} in group ${groupId}:`, err);
+            // 3. Upsert into line_group_members in the background
+            upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, targetProfileId).catch(err => {
+              console.error(`Error background upserting joined member ${mUserId} in group ${groupId}:`, err);
             });
-            continue;
           }
 
-          // Branch B: Legacy multi_member group mode
-          // 1.5 Check if pre-bound as a key-in assistant for this dealer
-          const { data: assistantLink } = await supabase
-            .from('member_line_assistants')
-            .select('id, profile_id, assistant_name, profiles:profile_id(id, full_name, member_code)')
-            .eq('dealer_id', dealerId)
-            .eq('line_user_id', mUserId)
-            .eq('is_active', true)
-            .maybeSingle();
-
-          if (assistantLink && assistantLink.profile_id) {
-            const primaryInfo = assistantLink.profiles as any;
-            const primaryName = primaryInfo?.full_name || 'บัญชีหลัก';
-            welcomePayloads.push(
-              buildAssistantWelcomeMessage({
-                assistantName: assistantLink.assistant_name || displayName,
-                targetUid: mUserId,
-                primaryName,
-                primaryCode: primaryInfo?.member_code,
-              })
-            );
-            upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, assistantLink.profile_id).catch(err => {
-              console.error(`Error background upserting joined assistant ${mUserId} in group ${groupId}:`, err);
-            });
-            continue;
-          }
-
-          // 2. Check if profile exists
-          const { data: existingProfile } = await supabase
-            .from('profiles')
-            .select('id, full_name, member_code')
-            .eq('line_user_id', mUserId)
-            .maybeSingle();
-
-          let targetProfileId: string | null = null;
-
-          if (existingProfile) {
-            targetProfileId = existingProfile.id;
-            // Check/insert membership
-            const { data: existingMembership } = await supabase
-              .from('user_dealer_memberships')
-              .select('id')
-              .eq('user_id', existingProfile.id)
-              .eq('dealer_id', dealerId)
-              .maybeSingle();
-
-            if (!existingMembership && !disableAutoRegister) {
-              await supabase
-                .from('user_dealer_memberships')
-                .insert({
-                  user_id: existingProfile.id,
-                  dealer_id: dealerId,
-                  status: 'active'
-                });
+          if (welcomePayloads.length > 0) {
+            // Attach Quick Reply to the last message in the reply batch (LINE API puts quickReply on the final message)
+            if (lastChoiceQuickReply && welcomePayloads.length > 0) {
+              const lastIdx = welcomePayloads.length - 1;
+              const lastItem = welcomePayloads[lastIdx];
+              if (typeof lastItem === 'string') {
+                welcomePayloads[lastIdx] = { type: 'text', text: lastItem, quickReply: lastChoiceQuickReply };
+              } else if (lastIdx === lastChoiceIndex) {
+                welcomePayloads[lastIdx] = { ...lastItem, quickReply: lastChoiceQuickReply };
+              } else {
+                welcomePayloads[lastIdx] = { ...lastItem, quickReply: lastChoiceQuickReply };
+              }
             }
-            welcomePayloads.push(
-              buildExistingMemberWelcomeMessage({
-                fullName: existingProfile.full_name,
-                memberCode: existingProfile.member_code,
-                targetUid: mUserId,
-              })
-            );
-          } else {
-            // Unbound LINE UID: record interactive onboarding state and send Flex + Quick Reply card
-            const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-            const { error: stateErr } = await supabase
+            await sendLineReply(replyToken, welcomePayloads);
+          }
+          continue;
+        }
+
+        // Handle Member Left Group/Room
+        if (event.type === 'memberLeft') {
+          const leftMembers = event.left?.members || [];
+          if (leftMembers.length === 0) continue;
+
+          for (const member of leftMembers) {
+            const mUserId = member.userId;
+            if (!mUserId) continue;
+
+            // Cancel any pending onboarding state for the departed member
+            await supabase
               .from('line_group_onboarding_states')
-              .upsert({
-                line_group_id: groupId,
-                dealer_id: dealerId,
-                target_line_user_id: mUserId,
-                display_name: displayName,
-                step: 'pending_choice',
-                status: 'pending',
-                disable_auto_register: disableAutoRegister,
-                initiated_by_line_user_id: null,
-                expires_at: expiresAt,
-                updated_at: new Date().toISOString()
-              }, { onConflict: 'line_group_id,target_line_user_id' });
+              .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+              .eq('line_group_id', groupId)
+              .eq('target_line_user_id', mUserId)
+              .eq('status', 'pending');
 
-            if (stateErr) {
-              console.error(`Error upserting onboarding state for ${mUserId}:`, stateErr);
-            }
+            // Delete from line_group_members
+            const { error: deleteErr } = await supabase
+              .from('line_group_members')
+              .delete()
+              .eq('line_group_id', groupId)
+              .eq('line_user_id', mUserId);
 
-            const choiceCard = buildOnboardingChoiceMessage({
-              displayName,
-              targetUid: mUserId,
-              disableAutoRegister,
-              attachQuickReply: false,
-            });
-            lastChoiceIndex = welcomePayloads.length;
-            lastChoiceQuickReply = buildOnboardingChoiceMessage({
-              displayName,
-              targetUid: mUserId,
-              disableAutoRegister,
-              attachQuickReply: true,
-            }).quickReply;
-            welcomePayloads.push(choiceCard);
-          }
-
-          // 3. Upsert into line_group_members in the background
-          upsertGroupMember(groupId, mUserId, event.source?.type || 'group', displayName, targetProfileId).catch(err => {
-            console.error(`Error background upserting joined member ${mUserId} in group ${groupId}:`, err);
-          });
-        }
-
-        if (welcomePayloads.length > 0) {
-          // Attach Quick Reply to the last message in the reply batch (LINE API puts quickReply on the final message)
-          if (lastChoiceQuickReply && welcomePayloads.length > 0) {
-            const lastIdx = welcomePayloads.length - 1;
-            const lastItem = welcomePayloads[lastIdx];
-            if (typeof lastItem === 'string') {
-              welcomePayloads[lastIdx] = { type: 'text', text: lastItem, quickReply: lastChoiceQuickReply };
-            } else if (lastIdx === lastChoiceIndex) {
-              welcomePayloads[lastIdx] = { ...lastItem, quickReply: lastChoiceQuickReply };
+            if (deleteErr) {
+              console.error(`Error deleting left member ${mUserId} from group ${groupId}:`, deleteErr);
             } else {
-              welcomePayloads[lastIdx] = { ...lastItem, quickReply: lastChoiceQuickReply };
+              console.log(`Successfully deleted left member ${mUserId} from group ${groupId}`);
             }
           }
-          await sendLineReply(replyToken, welcomePayloads);
+          continue;
         }
-        continue;
-      }
 
-      // Handle Member Left Group/Room
-      if (event.type === 'memberLeft') {
-        const leftMembers = event.left?.members || [];
-        if (leftMembers.length === 0) continue;
-
-        for (const member of leftMembers) {
-          const mUserId = member.userId;
-          if (!mUserId) continue;
-
-          // Cancel any pending onboarding state for the departed member
+        // Handle Bot Leaving Group/Room (kicked or manually left)
+        if (event.type === 'leave') {
+          console.log(`Bot left group/room: ${groupId}`);
+          // 1. Deactivate the group link in line_groups
           await supabase
-            .from('line_group_onboarding_states')
-            .update({ status: 'cancelled', updated_at: new Date().toISOString() })
-            .eq('line_group_id', groupId)
-            .eq('target_line_user_id', mUserId)
-            .eq('status', 'pending');
+            .from('line_groups')
+            .update({ is_active: false, updated_at: new Date().toISOString() })
+            .eq('line_group_id', groupId);
 
-          // Delete from line_group_members
-          const { error: deleteErr } = await supabase
+          // 2. Remove all members of this group from line_group_members
+          await supabase
             .from('line_group_members')
             .delete()
-            .eq('line_group_id', groupId)
-            .eq('line_user_id', mUserId);
+            .eq('line_group_id', groupId);
 
-          if (deleteErr) {
-            console.error(`Error deleting left member ${mUserId} from group ${groupId}:`, deleteErr);
-          } else {
-            console.log(`Successfully deleted left member ${mUserId} from group ${groupId}`);
-          }
+          continue;
         }
-        continue;
-      }
 
-      // Handle Bot Leaving Group/Room (kicked or manually left)
-        if (event.type === 'leave') {
-        console.log(`Bot left group/room: ${groupId}`);
-        // 1. Deactivate the group link in line_groups
-        await supabase
-          .from('line_groups')
-          .update({ is_active: false, updated_at: new Date().toISOString() })
-          .eq('line_group_id', groupId);
+        // Handle Postback Actions (e.g. Onboarding Quick Reply / Flex buttons)
+        if (event.type === 'postback') {
+          const obPostback = parseOnboardingPostback(event.postback?.data);
+          if (obPostback && groupId && userId) {
+            const { data: groupLink } = await supabase
+              .from('line_groups')
+              .select('dealer_id, disable_auto_register')
+              .eq('line_group_id', groupId)
+              .eq('is_active', true)
+              .maybeSingle();
 
-        // 2. Remove all members of this group from line_group_members
-        await supabase
-          .from('line_group_members')
-          .delete()
-          .eq('line_group_id', groupId);
+            if (!groupLink) continue;
 
-        continue;
-      }
+            const { data: stateRow } = await supabase
+              .from('line_group_onboarding_states')
+              .select('*')
+              .eq('line_group_id', groupId)
+              .eq('target_line_user_id', obPostback.targetUid)
+              .eq('status', 'pending')
+              .maybeSingle();
 
-      // Handle Postback Actions (e.g. Onboarding Quick Reply / Flex buttons)
-      if (event.type === 'postback') {
-        const obPostback = parseOnboardingPostback(event.postback?.data);
-        if (obPostback && groupId && userId) {
-          const { data: groupLink } = await supabase
-            .from('line_groups')
-            .select('dealer_id, disable_auto_register')
-            .eq('line_group_id', groupId)
-            .eq('is_active', true)
-            .maybeSingle();
+            if (!stateRow || (stateRow.expires_at && new Date(stateRow.expires_at) <= new Date())) {
+              await sendLineReply(replyToken, `ℹ️ รายการลงทะเบียนนี้ดำเนินการเสร็จแล้วหรือหมดเวลาแล้วค่ะ`);
+              continue;
+            }
 
-          if (!groupLink) continue;
+            let isStaff = false;
+            if (userId !== obPostback.targetUid) {
+              const [{ data: actorProfile }, { data: actorMgr }] = await Promise.all([
+                supabase
+                  .from('profiles')
+                  .select('id, role')
+                  .eq('line_user_id', userId)
+                  .eq('is_active', true)
+                  .maybeSingle(),
+                supabase
+                  .from('line_managers')
+                  .select('id')
+                  .eq('dealer_id', groupLink.dealer_id)
+                  .eq('line_user_id', userId)
+                  .eq('is_active', true)
+                  .maybeSingle(),
+              ]);
+              isStaff = checkLayoffAuthorization(actorProfile, groupLink.dealer_id, !!actorMgr);
+            }
 
-          const { data: stateRow } = await supabase
-            .from('line_group_onboarding_states')
-            .select('*')
-            .eq('line_group_id', groupId)
-            .eq('target_line_user_id', obPostback.targetUid)
-            .eq('status', 'pending')
-            .maybeSingle();
+            if (!canActorActOnOnboarding(userId, obPostback.targetUid, isStaff)) {
+              await sendLineReply(
+                replyToken,
+                `⚠️ ปุ่มนี้สำหรับคุณ ${stateRow.display_name} หรือเจ้ามือ/แอดมินในกลุ่มเท่านั้นค่ะ`
+              );
+              continue;
+            }
 
-          if (!stateRow || (stateRow.expires_at && new Date(stateRow.expires_at) <= new Date())) {
-            await sendLineReply(replyToken, `ℹ️ รายการลงทะเบียนนี้ดำเนินการเสร็จแล้วหรือหมดเวลาแล้วค่ะ`);
-            continue;
-          }
-
-          let isStaff = false;
-          if (userId !== obPostback.targetUid) {
-            const [{ data: actorProfile }, { data: actorMgr }] = await Promise.all([
-              supabase
-                .from('profiles')
-                .select('id, role')
-                .eq('line_user_id', userId)
-                .eq('is_active', true)
-                .maybeSingle(),
-              supabase
-                .from('line_managers')
-                .select('id')
-                .eq('dealer_id', groupLink.dealer_id)
-                .eq('line_user_id', userId)
-                .eq('is_active', true)
-                .maybeSingle(),
-            ]);
-            isStaff = checkLayoffAuthorization(actorProfile, groupLink.dealer_id, !!actorMgr);
-          }
-
-          if (!canActorActOnOnboarding(userId, obPostback.targetUid, isStaff)) {
-            await sendLineReply(
+            await handleOnboardingAction({
+              action: obPostback.action,
+              stateRow: stateRow as OnboardingStateRecord,
+              actorUid: userId,
               replyToken,
-              `⚠️ ปุ่มนี้สำหรับคุณ ${stateRow.display_name} หรือเจ้ามือ/แอดมินในกลุ่มเท่านั้นค่ะ`
-            );
-            continue;
+              disableAutoRegister: groupLink.disable_auto_register === true,
+            });
           }
-
-          await handleOnboardingAction({
-            action: obPostback.action,
-            stateRow: stateRow as OnboardingStateRecord,
-            actorUid: userId,
-            replyToken,
-            disableAutoRegister: groupLink.disable_auto_register === true,
-          });
+          continue;
         }
-        continue;
-      }
 
         // Handle Image Message (Automated Bank Slip Verification)
         if (event.type === 'message' && event.message?.type === 'image') {
@@ -9901,12 +10026,12 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             console.log(`[LINE BOT CHAT] Ignoring conversation message from ${userId}: "${text.slice(0, 50)}..."`);
             continue;
           }
-          
+
           if (text === 'ยกเลิกตีออก') {
             await sendLineReply(replyToken, `🚫 ยกเลิกการตีออกเรียบร้อยแล้วค่ะ`);
             continue;
           }
-          
+
           // Normalize poy commands aliases
           let normText = text;
           if (text.startsWith('/') && (text.includes('โพย') || text.includes('bill'))) {
@@ -9994,7 +10119,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             // 1. Resolve Dealer
             // Search by member_code or id (UUID)
             let dealerQuery = supabase.from('profiles').select('id, full_name').eq('role', 'dealer');
-            
+
             // Check if dealerRef is a UUID or member_code
             const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(dealerRef);
             if (isUuid) {
@@ -10002,7 +10127,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             } else {
               dealerQuery = dealerQuery.eq('member_code', dealerRef);
             }
-            
+
             const { data: dealer, error: dealerErr } = await dealerQuery.maybeSingle();
 
             if (dealerErr || !dealer) {
@@ -10041,7 +10166,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   } else {
                     await sendLineReply(replyToken, `🚫 บัญชีของคุณถูกระงับการใช้งานโดยเจ้ามือ ${dealerName} ค่ะ`);
                   }
-                  
+
                   // Still upsert the session for convenience
                   await supabase
                     .from('line_user_sessions')
@@ -10091,7 +10216,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   }
 
                   targetProfileId = authUser.user.id;
-                  
+
                   // Update profile details
                   await supabase
                     .from('profiles')
@@ -10774,7 +10899,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           }
 
           // ─── MANAGER COMMANDS ROUTER ───
-          const isManagerCommand = 
+          const isManagerCommand =
             text.startsWith('/stats') || text.startsWith('/สมาชิก') || text.startsWith('/ยอดสมาชิก') ||
             text.startsWith('/ส่งแทน') ||
             text.startsWith('/ประกาศ') ||
@@ -10829,20 +10954,20 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .maybeSingle(),
               dealerId
                 ? supabase
-                    .from('member_line_assistants')
-                    .select('id, profile_id, assistant_name, can_view_summary')
-                    .eq('dealer_id', dealerId)
-                    .eq('line_user_id', userId)
-                    .eq('is_active', true)
-                    .maybeSingle()
+                  .from('member_line_assistants')
+                  .select('id, profile_id, assistant_name, can_view_summary')
+                  .eq('dealer_id', dealerId)
+                  .eq('line_user_id', userId)
+                  .eq('is_active', true)
+                  .maybeSingle()
                 : Promise.resolve({ data: null }),
               groupLink && !isPrivateChat
                 ? supabase
-                    .from('line_group_assistants')
-                    .select('id, line_group_id, line_user_id, assistant_name, source_profile_id, can_view_summary, is_active')
-                    .eq('line_group_id', groupId)
-                    .eq('line_user_id', userId)
-                    .maybeSingle()
+                  .from('line_group_assistants')
+                  .select('id, line_group_id, line_user_id, assistant_name, source_profile_id, can_view_summary, is_active')
+                  .eq('line_group_id', groupId)
+                  .eq('line_user_id', userId)
+                  .maybeSingle()
                 : Promise.resolve({ data: null })
             ]);
 
@@ -10986,7 +11111,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 }
 
                 if (!membershipOk) {
-                  const replyMsg = groupLink 
+                  const replyMsg = groupLink
                     ? `❌ ขออภัยค่ะ คุณ ${profile.full_name} ไม่มีสิทธิ์ใช้งานกลุ่มนี้ หรือสิทธิ์ของท่านถูกระงับชั่วคราว`
                     : `❌ ขออภัยค่ะ คุณ ${profile.full_name} ไม่มีสิทธิ์ส่งโพยกับเจ้ามือรายนี้ หรือสิทธิ์ของท่านถูกระงับ/ปฏิเสธชั่วคราวค่ะ`;
                   await sendLineReply(replyToken, replyMsg);
@@ -11266,7 +11391,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์เข้าถึงรายงานข้อมูลสมาชิก`);
                 continue;
               }
-              
+
               let searchName = '';
               if (text.startsWith('/stats')) {
                 searchName = text.substring('/stats'.length).trim().toLowerCase();
@@ -11297,7 +11422,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
               let filteredMembers = memberships;
               if (searchName) {
-                filteredMembers = memberships.filter((m: any) => 
+                filteredMembers = memberships.filter((m: any) =>
                   m.profiles?.full_name?.toLowerCase().includes(searchName) ||
                   m.profiles?.member_code?.includes(searchName)
                 );
@@ -11314,7 +11439,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -11343,7 +11468,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               summaryText += `--------------------------\n`;
               summaryText += `ยอด       คอม      เหลือ\n`;
               summaryText += `--------------------------\n`;
-              
+
               // Sort members by total bet amount descending
               filteredMembers.sort((a: any, b: any) => {
                 const totalA = sumMap[a.user_id] || 0;
@@ -11362,7 +11487,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 summaryText += `฿${betTotal.toLocaleString('th-TH')}     ฿${commTotal.toLocaleString('th-TH')}      ฿${netTotal.toLocaleString('th-TH')}\n`;
                 summaryText += `--------------------------\n`;
               });
-              
+
               summaryText = summaryText.trimEnd();
 
               await sendLineReply(replyToken, summaryText);
@@ -11383,7 +11508,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -11430,12 +11555,12 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', targetType)
                 .eq('is_result_announced', false)
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .maybeSingle();
 
               if (existingRound) {
                 await sendLineReply(
-                  replyToken, 
+                  replyToken,
                   `❌ ไม่สามารถสร้างงวดใหม่ได้ เนื่องจากมีงวด ${targetType.toUpperCase()} ที่ยังไม่ได้ประกาศผลค้างอยู่ในระบบ (งวดวันที่ ${formatToThaiBudDate(existingRound.round_date)})`
                 );
                 continue;
@@ -11659,7 +11784,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
               const formattedThaiDate = formatToThaiBudDate(roundDate);
               await sendLineReply(
-                replyToken, 
+                replyToken,
                 `✅ สร้างงวดหวย ${lotteryName} เรียบร้อยแล้ว!\n📅 งวดวันที่: ${formattedThaiDate}\n⏰ ปิดรับแทง: ${closeTimeStr}\n✍️ สามารถพิมพ์คำสั่ง /เริ่มขาย เพื่อประกาศเปิดรับแทงไปยังทุกกลุ่มได้ค่ะ`
               );
               continue;
@@ -11814,7 +11939,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -12056,7 +12181,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .select('*')
                 .eq('dealer_id', dealerId)
                 .eq('is_active', true);
-              console.log('[แจ้งผล] line_managers schema sample=', JSON.stringify((managerData || []).slice(0,1)));
+              console.log('[แจ้งผล] line_managers schema sample=', JSON.stringify((managerData || []).slice(0, 1)));
               const managerLineUserIds = new Set((managerData || []).map((m: any) => m.line_user_id));
 
               let currentGroupProcessed = false;
@@ -12282,8 +12407,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   }
                 }
                 const netToPay = groupTotalBet - groupTotalComm - groupTotalWin;
-                const groupNetLabel = netToPay > 0 
-                  ? `สมาชิกต้องจ่ายเภา: ฿${Math.round(netToPay).toLocaleString('th-TH')}` 
+                const groupNetLabel = netToPay > 0
+                  ? `สมาชิกต้องจ่ายเภา: ฿${Math.round(netToPay).toLocaleString('th-TH')}`
                   : (netToPay < 0 ? `เภาต้องจ่ายสมาชิก: ฿${Math.abs(Math.round(netToPay)).toLocaleString('th-TH')}` : 'เสมอ');
 
                 let groupSummaryText = `📊 สรุปผลได้เสีย: ${activeRound.lottery_name || activeRound.lottery_type.toUpperCase()}\n` +
@@ -12311,8 +12436,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   `📝 สรุปยอดได้เสียสุทธิ:\n👉 ${groupNetLabel}\n` +
                   `👥 ถูกรางวัล: ${groupTotalWinItemsCount} รายการ`;
 
-                const altSummaryText = groupSummaryText.trim().length > 390 
-                  ? groupSummaryText.trim().slice(0, 387) + '...' 
+                const altSummaryText = groupSummaryText.trim().length > 390
+                  ? groupSummaryText.trim().slice(0, 387) + '...'
                   : groupSummaryText.trim();
 
                 // Send in chunks of 3 to stay safely under LINE LIFF payload size limits
@@ -12669,8 +12794,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                           };
                           defaultComm = LAO_DEFAULTS[t.bet_type] !== undefined ? LAO_DEFAULTS[t.bet_type] : 20;
                         }
-                        const commissionRate = betSettings?.commission !== undefined 
-                          ? betSettings.commission 
+                        const commissionRate = betSettings?.commission !== undefined
+                          ? betSettings.commission
                           : defaultComm;
                         comm = amt * (commissionRate / 100);
                       }
@@ -12829,7 +12954,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 'yeekee': 'ยี่กี',
                 'other': 'อื่นๆ'
               };
-              const lotteryTypesText = filterLotteryType 
+              const lotteryTypesText = filterLotteryType
                 ? (typeMap[filterLotteryType] || filterLotteryType)
                 : uniqueTypes.map((t: any) => typeMap[t] || t).join(', ');
 
@@ -12857,8 +12982,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 totalPayout += parseFloat(h.total_payout || 0);
 
                 const hTransferred = parseFloat(h.transferred_amount || 0);
-                const hUpstreamComm = parseFloat(h.upstream_commission || 0) > 0 
-                  ? parseFloat(h.upstream_commission) 
+                const hUpstreamComm = parseFloat(h.upstream_commission || 0) > 0
+                  ? parseFloat(h.upstream_commission)
                   : Math.round(hTransferred * (25 / 120));
 
                 totalTransferredEntries += (h.transferred_entries || 0);
@@ -13138,7 +13263,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const isSummaryTh = text.startsWith('/สรุป');
               const prefixLen = isSummaryTh ? '/สรุป'.length : '/summary'.length;
               const rawParamFull = text.substring(prefixLen).trim();
-              const { cleanedParam: rawParam, showDealerBank: showSummaryDealerBank } = extractBankFlagFromParam(rawParamFull);
+              const { cleanedParam: rawParam, showDealerBank: showSummaryDealerBank, payoutMode: summaryPayoutMode, hasExplicitPayoutMode: summaryHasExplicitMode } = extractBankFlagFromParam(rawParamFull);
 
               const parsed = parseMemberAndRoundDateParam(rawParam);
               const requestedRoundDate = parsed?.dateStr || null;
@@ -13364,7 +13489,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                     .in('status', ['active', 'trial'])
                     .order('created_at', { ascending: false })
                     .limit(1);
-                  
+
                   const dealerSub = dealerSubs?.[0];
                   const billingModel = dealerSub?.subscription_packages?.billing_model || dealerSub?.billing_model;
 
@@ -13393,7 +13518,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const isAnnounced = activeRound.is_result_announced === true && !!activeRound.winning_numbers;
 
               // Generate the summary Flex Message and ALT text using the helper function
-              const { flexMessage } = await generateRoundSummaryFlex(
+              const { flexMessage, canTogglePayoutMode } = await generateRoundSummaryFlex(
                 activeRound,
                 showOwnOnly,
                 showOwnOnly && targetUserId ? targetUserId : null,
@@ -13404,6 +13529,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   submittedByLineUserId: assistantLineUidFilter,
                   assistantDisplayName: assistantDisplayNameForSummary,
                   forceShowDealerBank: showSummaryDealerBank,
+                  payoutMode: summaryPayoutMode,
                 }
               );
 
@@ -13412,7 +13538,17 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 memberLookupParam || '',
                 rawDateParam || ''
               ].filter(Boolean).join(' ');
-              const summaryQuickReply = buildSessionQuickReply(summaryQuickBase, sameDaySummaryRounds, activeRound.id);
+              const sessionQuickReply = buildSessionQuickReply(summaryQuickBase, sameDaySummaryRounds, activeRound.id);
+              const payoutQuickItems = (canTogglePayoutMode && !summaryHasExplicitMode)
+                ? buildPayoutModeQuickReplyItems(summaryQuickBase, summaryPayoutMode)
+                : [];
+              const combinedSummaryQuickItems = [
+                ...payoutQuickItems,
+                ...(sessionQuickReply?.items || [])
+              ];
+              const summaryQuickReply = combinedSummaryQuickItems.length > 0
+                ? { items: combinedSummaryQuickItems }
+                : undefined;
               await sendLineReply(replyToken, attachQuickReply(flexMessage, summaryQuickReply), groupId || userId);
               continue;
             }
@@ -13420,7 +13556,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             // ─── COMMAND: /ยอดรวม, /total หรือ /ยอด ───
             const totalCmd = parseTotalShortcutCommand(text);
             if (totalCmd.matched) {
-              const { cleanedParam: rawSearchArg, showDealerBank: showTotalDealerBank } = extractBankFlagFromParam(totalCmd.rawArg);
+              const { cleanedParam: rawSearchArg, showDealerBank: showTotalDealerBank, payoutMode: totalPayoutMode, hasExplicitPayoutMode: totalHasExplicitMode } = extractBankFlagFromParam(totalCmd.rawArg);
 
               const parsed = parseMemberAndRoundDateParam(rawSearchArg);
               const requestedRoundDate = parsed?.dateStr || null;
@@ -13470,7 +13606,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('lottery_type', targetLotteryType)
                   .in('status', ['open', 'closed', 'announced'])
                   .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                  .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(1)
                   .maybeSingle();
@@ -13561,7 +13697,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
                 // 4. Exact match on full_name or group_display_name
                 if (matches.length === 0) {
-                  matches = candidates.filter(c => 
+                  matches = candidates.filter(c =>
                     c.full_name.toLowerCase() === cleanArg ||
                     c.group_display_name.toLowerCase() === cleanArg
                   );
@@ -13569,7 +13705,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
                 // 5. Substring match on full_name, group_display_name, email
                 if (matches.length === 0) {
-                  matches = candidates.filter(c => 
+                  matches = candidates.filter(c =>
                     c.full_name.toLowerCase().includes(cleanArg) ||
                     c.group_display_name.toLowerCase().includes(cleanArg) ||
                     c.email.toLowerCase().includes(cleanArg)
@@ -13638,7 +13774,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               if (typeof roundWinningNumbers === 'string') {
                 try {
                   roundWinningNumbers = JSON.parse(roundWinningNumbers);
-                } catch (_) {}
+                } catch (_) { }
               }
               const isAnnounced = (activeRound?.status === 'announced' || activeRound?.is_result_announced === true) && !!roundWinningNumbers && Object.keys(roundWinningNumbers).length > 0;
               const setPrice = activeRound?.set_prices?.['4_top'] || 120;
@@ -14141,15 +14277,32 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const netColor = netProfit >= 0 ? '#10b981' : '#ef4444';
 
               let footerBoxContents: any[] = [];
+              let totalCanTogglePayoutMode = false;
 
               if (isAnnounced) {
-                const memberNetForBank = roundedTotalWin - roundedLeftAmount;
-                const totalTransferBankInfo = (isSingleMember && !hideCommissionForSender && targetIdForSubmissions && memberNetForBank !== 0)
+                let totalPaymentSummary = null;
+                if (isSingleMember && !hideCommissionForSender && targetIdForSubmissions) {
+                  const totalPastDebt = await fetchMemberPastDebtTotal(
+                    activeRound.dealer_id || dealerId,
+                    targetIdForSubmissions,
+                    activeRound
+                  );
+                  totalPaymentSummary = computePostAnnouncementPaymentSummary({
+                    currentRemaining: roundedLeftAmount,
+                    currentWin: roundedTotalWin,
+                    pastDebtTotal: totalPastDebt,
+                    payoutMode: totalPayoutMode
+                  });
+                  totalCanTogglePayoutMode = totalPaymentSummary.canTogglePayoutMode;
+                }
+                const totalPaymentSummaryText = formatPostAnnouncementPaymentText(totalPaymentSummary);
+
+                const totalTransferBankInfo = (totalPaymentSummary && targetIdForSubmissions && totalPaymentSummary.memberNetForBank !== 0)
                   ? await fetchTransferBankAccount(supabase, {
-                      dealerId: activeRound.dealer_id || dealerId,
-                      memberUserId: targetIdForSubmissions,
-                      memberNet: memberNetForBank
-                    })
+                    dealerId: activeRound.dealer_id || dealerId,
+                    memberUserId: targetIdForSubmissions,
+                    memberNet: totalPaymentSummary.memberNetForBank
+                  })
                   : null;
                 const totalTransferBankText = formatTransferBankText(totalTransferBankInfo);
 
@@ -14164,6 +14317,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   summaryText += `📤 ยอดตีออกสุทธิ: ${outgoingFormatted}\n`;
                 }
                 summaryText += `⚖️ กำไรสุทธิ: ${netFormatted}`;
+                if (totalPaymentSummaryText) {
+                  summaryText += `\n${totalPaymentSummaryText}`;
+                }
                 if (totalTransferBankText) {
                   summaryText += `\n${totalTransferBankText}`;
                 }
@@ -14305,15 +14461,16 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       }
                     ]
                   },
+                  ...buildPostAnnouncementPaymentFlexContents(totalPaymentSummary),
                   ...buildTransferBankFlexContents(totalTransferBankInfo)
                 ];
               } else {
                 const unannouncedDealerBankInfo = (showTotalDealerBank && isSingleMember && !hideCommissionForSender && targetIdForSubmissions)
                   ? await fetchTransferBankAccount(supabase, {
-                      dealerId: activeRound.dealer_id || dealerId,
-                      memberUserId: targetIdForSubmissions,
-                      memberNet: -1
-                    })
+                    dealerId: activeRound.dealer_id || dealerId,
+                    memberUserId: targetIdForSubmissions,
+                    memberNet: -1
+                  })
                   : null;
                 const unannouncedDealerBankText = formatTransferBankText(unannouncedDealerBankInfo);
 
@@ -14438,7 +14595,16 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 }
               };
 
-              await sendLineReply(replyToken, flexMessage);
+              const totalQuickBase = [
+                '/ยอดรวม',
+                searchArg || '',
+                rawDateParam || ''
+              ].filter(Boolean).join(' ');
+              const totalPayoutQuickReply = (totalCanTogglePayoutMode && !totalHasExplicitMode)
+                ? { items: buildPayoutModeQuickReplyItems(totalQuickBase, totalPayoutMode) }
+                : undefined;
+
+              await sendLineReply(replyToken, attachQuickReply(flexMessage, totalPayoutQuickReply));
               continue;
             }
 
@@ -14485,7 +14651,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('lottery_type', targetLotteryType)
                   .in('status', ['open', 'closed', 'announced'])
                   .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                  .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(1)
                   .maybeSingle();
@@ -14545,7 +14711,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               if (typeof roundWinningNumbers === 'string') {
                 try {
                   roundWinningNumbers = JSON.parse(roundWinningNumbers);
-                } catch (_) {}
+                } catch (_) { }
               }
               const isAnnounced = (activeRound?.status === 'announced' || activeRound?.is_result_announced === true) && !!roundWinningNumbers && Object.keys(roundWinningNumbers).length > 0;
               const setPrice = activeRound?.set_prices?.['4_top'] || 120;
@@ -15138,7 +15304,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .eq('lottery_type', targetLotteryType)
                   .in('status', ['open', 'closed', 'announced'])
                   .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                  .is('audit_locked_at', null)
                   .order('created_at', { ascending: false })
                   .limit(1)
                   .maybeSingle();
@@ -15515,7 +15681,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -15694,7 +15860,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -15856,7 +16022,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -15960,7 +16126,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               if (roundDateStr) {
                 summaryText += `งวดวันที่: ${roundDateStr}\n`;
               }
-              
+
               let totalItemsCount = 0;
               transferMap.forEach((typeMap) => {
                 totalItemsCount += typeMap.size;
@@ -16035,7 +16201,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -16095,11 +16261,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   const trAmt = transferTypeMap?.get(num) || 0;
                   const remainingAmt = soldAmt - trAmt;
                   if (remainingAmt > 0) {
-                     if (!remainingMap.has(type)) {
-                       remainingMap.set(type, new Map<string, number>());
-                     }
-                     remainingMap.get(type)!.set(num, remainingAmt);
-                     grandRemainingTotal += remainingAmt;
+                    if (!remainingMap.has(type)) {
+                      remainingMap.set(type, new Map<string, number>());
+                    }
+                    remainingMap.get(type)!.set(num, remainingAmt);
+                    grandRemainingTotal += remainingAmt;
                   }
                 }
               }
@@ -16224,7 +16390,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -16471,7 +16637,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -16871,8 +17037,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       };
                       defaultComm = LAO_DEFAULTS[t.bet_type] !== undefined ? LAO_DEFAULTS[t.bet_type] : 20;
                     }
-                    const commissionRate = betSettings?.commission !== undefined 
-                      ? betSettings.commission 
+                    const commissionRate = betSettings?.commission !== undefined
+                      ? betSettings.commission
                       : defaultComm;
                     comm = amt * (commissionRate / 100);
                   }
@@ -16907,7 +17073,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 });
 
                 // Sort batches by createdAt descending (newest first)
-                const sortedBatches = Object.values(batchesMap).sort((a, b) => 
+                const sortedBatches = Object.values(batchesMap).sort((a, b) =>
                   new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
                 );
 
@@ -16923,7 +17089,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   const dateObj = new Date(batch.createdAt);
                   const timeStr = dateObj.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) + ' น.';
                   const numStr = (sortedBatches.length - index).toString();
-                  
+
                   replyText += `ครั้งที่ ${numStr} (${timeStr})\n`;
                   replyText += `- ส่งให้: ${batch.targetDealer}\n`;
                   replyText += `- ยอดส่ง: ฿${Math.round(batch.totalAmount).toLocaleString('th-TH')}\n`;
@@ -17037,9 +17203,9 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 });
                 continue;
               } else if (
-                commandArgLower === 'เกิน y' || 
-                commandArgLower === 'เกิน yes' || 
-                commandArgLower === 'excess y' || 
+                commandArgLower === 'เกิน y' ||
+                commandArgLower === 'เกิน yes' ||
+                commandArgLower === 'excess y' ||
                 commandArgLower === 'excess yes' ||
                 commandArgLower === 'เกิน ยืนยัน' ||
                 commandArgLower === 'เกิน ตกลง' ||
@@ -17091,7 +17257,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   return resultLines.join('\n');
                 })();
 
-                const parsedBets = parseMultiLinePaste(preprocessedArg, groupLink.lottery_type, { 
+                const parsedBets = parseMultiLinePaste(preprocessedArg, groupLink.lottery_type, {
                   x_separator_behavior: xSeparatorBehavior,
                   hyphen_separator_behavior: hyphenSeparatorBehavior,
                   three_digit_perm_mode: threeDigitPermMode,
@@ -17109,11 +17275,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   // 1. Primary bet
                   const mainBetType = b.betType;
                   let mainNumbers = b.numbers;
-                  
+
                   if (mainBetType === '3_tod') {
                     mainNumbers = mainNumbers.split('').sort().join('');
                   }
-                  
+
                   const key1 = `${mainBetType}|${mainNumbers}`;
                   if (!seenKeys.has(key1)) {
                     seenKeys.add(key1);
@@ -17238,7 +17404,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -17349,17 +17515,17 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
               const lines = commandArg.split('\n').map(l => l.trim()).filter(Boolean);
               const filters: { numbers: string[]; betTypes: string[] }[] = [];
-              
+
               for (const line of lines) {
                 const match = line.match(/^([\d,\s]+)\s+(.+)$/);
                 if (!match) continue;
-                
+
                 const numbersPart = match[1];
                 const restPart = match[2].trim().toLowerCase();
-                
+
                 const inputNumbers = numbersPart.split(/[\s,]+/).map(n => n.trim()).filter(n => /^\d+$/.test(n));
                 if (inputNumbers.length === 0) continue;
-                
+
                 // Check permutation flag and type
                 const isPermuted = restPart.includes('ก') || restPart.includes('กลับ') || restPart.endsWith('บก') || restPart.endsWith('ลก');
                 const isTod = restPart.includes('โต๊ด') || restPart.includes('ต');
@@ -17368,10 +17534,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
                 const targetNumbers: string[] = [];
                 const targetBetTypesSet = new Set<string>();
-                
+
                 inputNumbers.forEach(num => {
                   const perms = isPermuted ? getPermutations(num) : [num];
-                  
+
                   if (isTod) {
                     if (num.length === 3) {
                       targetBetTypesSet.add('3_tod');
@@ -17449,7 +17615,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -17487,7 +17653,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const batchesMap: Record<string, {
                 batchId: string;
                 createdAt: string;
-                  targetDealer: string;
+                targetDealer: string;
                 transfers: any[];
                 totalAmount: number;
               }> = {};
@@ -17635,7 +17801,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             if (text.startsWith('/ส่งแทน')) {
               try {
                 const param = text.substring('/ส่งแทน'.length).trim();
-                
+
                 if (param === '') {
                   const staffRepId = groupLink.allow_staff_bet ? resolveStaffRepresentativeProfileId(groupLink) : null;
                   const activeMemberId = isSinglePrimaryGroup(groupLink)
@@ -17647,10 +17813,10 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       .select('full_name, member_code')
                       .eq('id', activeMemberId)
                       .maybeSingle();
-                    
+
                     const name = impProfile?.full_name || '-';
                     const code = impProfile?.member_code || '-';
-                    
+
                     const TYPE_NAMES: Record<string, string> = {
                       lao: 'หวยลาว', thai: 'หวยไทย', hanoi: 'หวยฮานอย', stock: 'หวยหุ้น', yeekee: 'หวยยี่กี'
                     };
@@ -17674,11 +17840,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 if (param.toLowerCase() === 'ปิด') {
                   const { error: updateErr } = await supabase
                     .from('line_groups')
-                    .update({ 
-                      impersonate_user_id: null, 
+                    .update({
+                      impersonate_user_id: null,
                       staff_member_id: null,
                       allow_staff_bet: false,
-                      updated_at: new Date().toISOString() 
+                      updated_at: new Date().toISOString()
                     })
                     .eq('line_group_id', groupId);
 
@@ -17755,11 +17921,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
                 const { error: updateErr } = await supabase
                   .from('line_groups')
-                  .update({ 
-                    impersonate_user_id: targetProfile.id, 
+                  .update({
+                    impersonate_user_id: targetProfile.id,
                     staff_member_id: targetProfile.id,
                     allow_staff_bet: true,
-                    updated_at: new Date().toISOString() 
+                    updated_at: new Date().toISOString()
                   })
                   .eq('line_group_id', groupId);
 
@@ -17837,7 +18003,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             }
 
             // ─── COMMAND: /โพยปิดหมด หรือ /โพยเปิดหมด หรือ /โพยปิด [รหัส] หรือ /โพยเปิด [รหัส] หรือ /โพยเต็ม [รหัส] หรือ /โพยย่อ [รหัส] หรือ /โพยเต็มหมด หรือ /โพยย่อหมด ───
-            const isGlobalOrSpecificPoyCmd = 
+            const isGlobalOrSpecificPoyCmd =
               normText === '/โพยปิดหมด' ||
               normText === '/โพยเปิดหมด' ||
               normText === '/โพยปกติ' ||
@@ -17953,17 +18119,17 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .select('line_group_id')
                   .eq('dealer_id', dealerId)
                   .eq('lottery_type', groupLink.lottery_type);
-                 
+
                 const grpIds = (grps || []).map(g => g.line_group_id).filter(Boolean);
 
                 let memberUpdateQuery = supabase
                   .from('line_group_members')
-                  .update({ 
+                  .update({
                     admin_poy_display: targetAdminMode,
                     poy_display: targetLineMode
                   })
                   .in('line_group_id', grpIds);
-                 
+
                 if (targetProfile.line_user_id) {
                   memberUpdateQuery = memberUpdateQuery.or(`user_id.eq.${targetProfile.id},line_user_id.eq.${targetProfile.line_user_id}`);
                 } else {
@@ -17989,7 +18155,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
                   const { error: updateErr } = await supabase
                     .from('line_groups')
-                    .update({ 
+                    .update({
                       poy_format: targetFormat
                     })
                     .eq('dealer_id', dealerId)
@@ -18008,7 +18174,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 let dealerPoyMode = 'normal';
                 let poyMode = 'open';
                 let label = `เคารพสิทธิ์ตั้งค่าส่วนบุคคลตามปกติของทุกกลุ่มที่ผูกกับ ${lotName}`;
-                
+
                 if (commandPrefix === '/โพยปิดหมด') {
                   dealerPoyMode = 'force_close';
                   poyMode = 'close';
@@ -18025,7 +18191,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
                 const { error: updateErr } = await supabase
                   .from('line_groups')
-                  .update({ 
+                  .update({
                     dealer_poy_display: dealerPoyMode,
                     poy_display: poyMode
                   })
@@ -18326,7 +18492,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 .eq('lottery_type', groupLink.lottery_type)
                 .in('status', ['open', 'closed', 'announced'])
                 .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
+                .is('audit_locked_at', null)
                 .order('created_at', { ascending: false })
                 .limit(1)
                 .maybeSingle();
@@ -18353,557 +18519,801 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           }
 
           // ─── COMMAND 1: /bind ───
-        if (text.startsWith('/bind ')) {
-          const code = text.replace('/bind ', '').trim().toUpperCase();
-          
-          // Check binding code in DB
-          const { data: groupLink, error: fetchErr } = await supabase
-            .from('line_groups')
-            .select('*')
-            .eq('binding_code', code)
-            .single();
+          if (text.startsWith('/bind ')) {
+            const code = text.replace('/bind ', '').trim().toUpperCase();
 
-          if (fetchErr || !groupLink) {
-            await sendLineReply(replyToken, `❌ ไม่พบรหัสผูกกลุ่ม "${code}" หรือรหัสถูกใช้งานไปแล้ว กรุณาตรวจสอบรหัสจากหน้าเว็บดีลเลอร์ของคุณค่ะ`);
+            // Check binding code in DB
+            const { data: groupLink, error: fetchErr } = await supabase
+              .from('line_groups')
+              .select('*')
+              .eq('binding_code', code)
+              .single();
+
+            if (fetchErr || !groupLink) {
+              await sendLineReply(replyToken, `❌ ไม่พบรหัสผูกกลุ่ม "${code}" หรือรหัสถูกใช้งานไปแล้ว กรุณาตรวจสอบรหัสจากหน้าเว็บดีลเลอร์ของคุณค่ะ`);
+              continue;
+            }
+
+            // Update group linkage
+            const { data: dealerProfile } = await supabase
+              .from('profiles')
+              .select('full_name')
+              .eq('id', groupLink.dealer_id)
+              .single();
+
+            const dealerName = dealerProfile?.full_name || 'Dealer';
+
+            // Fetch real group name from LINE summary API
+            const fetchedName = await fetchGroupName(groupId);
+
+            const effectiveBindingMode = groupLink.group_binding_mode || 'single_primary';
+
+            const { error: updateErr } = await supabase
+              .from('line_groups')
+              .update({
+                line_group_id: groupId,
+                binding_code: null, // Clear the code once bound
+                is_active: true,
+                group_binding_mode: effectiveBindingMode,
+                poy_format: 'full',
+                group_name: fetchedName || 'กลุ่มไลน์รับยอด',
+                updated_at: new Date().toISOString()
+              })
+              .eq('id', groupLink.id);
+
+            if (updateErr) {
+              await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดทางเทคนิคในการผูกกลุ่ม กรุณาลองใหม่อีกครั้ง`);
+            } else {
+              const LOTTERY_DISPLAY_NAMES: Record<string, string> = {
+                thai: 'หวยไทย',
+                lao: 'หวยลาว',
+                hanoi: 'หวยฮานอย',
+                stock: 'หวยหุ้น',
+                yeekee: 'หวยยี่กี่',
+                lao_extra: 'หวยลาวพิเศษ',
+                lao_vip: 'หวยลาว VIP',
+                other: 'หวยอื่นๆ'
+              };
+              const lotteryDisplay = LOTTERY_DISPLAY_NAMES[groupLink.lottery_type] || (groupLink.lottery_type ? groupLink.lottery_type.toUpperCase() : 'หวยไทย');
+
+              const singlePrimaryHint = effectiveBindingMode === 'single_primary' && !groupLink.primary_profile_id
+                ? `\n\n📌 โหมดกลุ่ม: กลุ่มบัญชีหลักเดียว\nผู้ที่สมัครบัญชีใหม่ด้วยอีเมลคนแรกจะถูกตั้งเป็นบัญชีหลักของกลุ่มอัตโนมัติ (หรือตั้งค่าได้ที่หน้าเว็บแท็บ LINE Bot)`
+                : '';
+
+              await sendLineReply(replyToken, `✅ ผูกกลุ่มสำเร็จแล้วค่ะ!✅\n\nเจ้ามือ: ${dealerName}\nประเภทหวย: ${lotteryDisplay}\nรูปแบบใบโพยเริ่มต้น: โพยเต็ม (แสดงรายการเลข)\n\nสมาชิกที่มีสิทธิ์สามารถส่งโพยในกลุ่มนี้ได้ทันทีค่ะ 🎉${singlePrimaryHint}`);
+            }
             continue;
           }
 
-          // Update group linkage
-          const { data: dealerProfile } = await supabase
-            .from('profiles')
-            .select('full_name')
-            .eq('id', groupLink.dealer_id)
-            .single();
+          // ─── COMMAND: /ขอรหัส หรือ /ขอรหัสผูกกลุ่ม หรือ /bindcode ───
+          const isKhorahasCmd = text.startsWith('/ขอรหัส') || text.startsWith('/ขอรหัสผูกกลุ่ม') || text.toLowerCase().startsWith('/bindcode');
+          if (isKhorahasCmd) {
+            if (sourceType !== 'user') {
+              await sendLineReply(replyToken, `⚠️ เพื่อความปลอดภัย กรุณาพิมพ์คำสั่งนี้ในแชทส่วนตัวกับบอท (1-on-1) เท่านั้นค่ะ`);
+              continue;
+            }
 
-          const dealerName = dealerProfile?.full_name || 'Dealer';
+            // Determine requested lottery type and base command
+            let requestedLotteryType = 'thai';
+            let baseCmd = '/ขอรหัส';
 
-          // Fetch real group name from LINE summary API
-          const fetchedName = await fetchGroupName(groupId);
+            const parts = text.trim().split(/\s+/);
+            const firstWord = parts[0].toLowerCase();
 
-          const effectiveBindingMode = groupLink.group_binding_mode || 'single_primary';
-
-          const { error: updateErr } = await supabase
-            .from('line_groups')
-            .update({
-              line_group_id: groupId,
-              binding_code: null, // Clear the code once bound
-              is_active: true,
-              group_binding_mode: effectiveBindingMode,
-              poy_format: 'full',
-              group_name: fetchedName || 'กลุ่มไลน์รับยอด',
-              updated_at: new Date().toISOString()
-            })
-            .eq('id', groupLink.id);
-
-          if (updateErr) {
-            await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดทางเทคนิคในการผูกกลุ่ม กรุณาลองใหม่อีกครั้ง`);
-          } else {
-            const LOTTERY_DISPLAY_NAMES: Record<string, string> = {
-              thai: 'หวยไทย',
-              lao: 'หวยลาว',
-              hanoi: 'หวยฮานอย',
-              stock: 'หวยหุ้น',
-              yeekee: 'หวยยี่กี่',
-              lao_extra: 'หวยลาวพิเศษ',
-              lao_vip: 'หวยลาว VIP',
-              other: 'หวยอื่นๆ'
-            };
-            const lotteryDisplay = LOTTERY_DISPLAY_NAMES[groupLink.lottery_type] || (groupLink.lottery_type ? groupLink.lottery_type.toUpperCase() : 'หวยไทย');
-
-            const singlePrimaryHint = effectiveBindingMode === 'single_primary' && !groupLink.primary_profile_id
-              ? `\n\n📌 โหมดกลุ่ม: กลุ่มบัญชีหลักเดียว\nผู้ที่สมัครบัญชีใหม่ด้วยอีเมลคนแรกจะถูกตั้งเป็นบัญชีหลักของกลุ่มอัตโนมัติ (หรือตั้งค่าได้ที่หน้าเว็บแท็บ LINE Bot)`
-              : '';
-
-            await sendLineReply(replyToken, `✅ ผูกกลุ่มสำเร็จแล้วค่ะ!✅\n\nเจ้ามือ: ${dealerName}\nประเภทหวย: ${lotteryDisplay}\nรูปแบบใบโพยเริ่มต้น: โพยเต็ม (แสดงรายการเลข)\n\nสมาชิกที่มีสิทธิ์สามารถส่งโพยในกลุ่มนี้ได้ทันทีค่ะ 🎉${singlePrimaryHint}`);
-          }
-          continue;
-        }
-
-        // ─── COMMAND: /ขอรหัส หรือ /ขอรหัสผูกกลุ่ม หรือ /bindcode ───
-        const isKhorahasCmd = text.startsWith('/ขอรหัส') || text.startsWith('/ขอรหัสผูกกลุ่ม') || text.toLowerCase().startsWith('/bindcode');
-        if (isKhorahasCmd) {
-          if (sourceType !== 'user') {
-            await sendLineReply(replyToken, `⚠️ เพื่อความปลอดภัย กรุณาพิมพ์คำสั่งนี้ในแชทส่วนตัวกับบอท (1-on-1) เท่านั้นค่ะ`);
-            continue;
-          }
-
-          // Determine requested lottery type and base command
-          let requestedLotteryType = 'thai';
-          let baseCmd = '/ขอรหัส';
-
-          const parts = text.trim().split(/\s+/);
-          const firstWord = parts[0].toLowerCase();
-
-          if (firstWord.startsWith('/ขอรหัสไทย') || firstWord.startsWith('/ขอรหัสผูกกลุ่มไทย')) {
-            requestedLotteryType = 'thai';
-            baseCmd = '/ขอรหัสไทย';
-          } else if (firstWord.startsWith('/ขอรหัสลาว') || firstWord.startsWith('/ขอรหัสผูกกลุ่มลาว')) {
-            requestedLotteryType = 'lao';
-            baseCmd = '/ขอรหัสลาว';
-          } else if (firstWord.startsWith('/ขอรหัสฮานอย') || firstWord.startsWith('/ขอรหัสผูกกลุ่มฮานอย')) {
-            requestedLotteryType = 'hanoi';
-            baseCmd = '/ขอรหัสฮานอย';
-          } else if (firstWord.startsWith('/ขอรหัสหุ้น') || firstWord.startsWith('/ขอรหัสผูกกลุ่มหุ้น')) {
-            requestedLotteryType = 'stock';
-            baseCmd = '/ขอรหัสหุ้น';
-          } else if (firstWord.startsWith('/ขอรหัสยี่กี่') || firstWord.startsWith('/ขอรหัสยี่กี') || firstWord.startsWith('/ขอรหัสผูกกลุ่มยี่กี่') || firstWord.startsWith('/ขอรหัสผูกกลุ่มยี่กี')) {
-            requestedLotteryType = 'yeekee';
-            baseCmd = '/ขอรหัสยี่กี่';
-          } else {
-            // Check if lottery type was specified as a separate argument (e.g. /ขอรหัส ลาว, /bindcode lao)
-            if (parts.length > 1) {
-              const parsedType = parseLotteryType(parts[1]);
-              if (parsedType) {
-                requestedLotteryType = parsedType;
-                if (parsedType === 'lao') baseCmd = '/ขอรหัสลาว';
-                else if (parsedType === 'hanoi') baseCmd = '/ขอรหัสฮานอย';
-                else if (parsedType === 'stock') baseCmd = '/ขอรหัสหุ้น';
-                else if (parsedType === 'yeekee') baseCmd = '/ขอรหัสยี่กี่';
-                else baseCmd = '/ขอรหัสไทย';
+            if (firstWord.startsWith('/ขอรหัสไทย') || firstWord.startsWith('/ขอรหัสผูกกลุ่มไทย')) {
+              requestedLotteryType = 'thai';
+              baseCmd = '/ขอรหัสไทย';
+            } else if (firstWord.startsWith('/ขอรหัสลาว') || firstWord.startsWith('/ขอรหัสผูกกลุ่มลาว')) {
+              requestedLotteryType = 'lao';
+              baseCmd = '/ขอรหัสลาว';
+            } else if (firstWord.startsWith('/ขอรหัสฮานอย') || firstWord.startsWith('/ขอรหัสผูกกลุ่มฮานอย')) {
+              requestedLotteryType = 'hanoi';
+              baseCmd = '/ขอรหัสฮานอย';
+            } else if (firstWord.startsWith('/ขอรหัสหุ้น') || firstWord.startsWith('/ขอรหัสผูกกลุ่มหุ้น')) {
+              requestedLotteryType = 'stock';
+              baseCmd = '/ขอรหัสหุ้น';
+            } else if (firstWord.startsWith('/ขอรหัสยี่กี่') || firstWord.startsWith('/ขอรหัสยี่กี') || firstWord.startsWith('/ขอรหัสผูกกลุ่มยี่กี่') || firstWord.startsWith('/ขอรหัสผูกกลุ่มยี่กี')) {
+              requestedLotteryType = 'yeekee';
+              baseCmd = '/ขอรหัสยี่กี่';
+            } else {
+              // Check if lottery type was specified as a separate argument (e.g. /ขอรหัส ลาว, /bindcode lao)
+              if (parts.length > 1) {
+                const parsedType = parseLotteryType(parts[1]);
+                if (parsedType) {
+                  requestedLotteryType = parsedType;
+                  if (parsedType === 'lao') baseCmd = '/ขอรหัสลาว';
+                  else if (parsedType === 'hanoi') baseCmd = '/ขอรหัสฮานอย';
+                  else if (parsedType === 'stock') baseCmd = '/ขอรหัสหุ้น';
+                  else if (parsedType === 'yeekee') baseCmd = '/ขอรหัสยี่กี่';
+                  else baseCmd = '/ขอรหัสไทย';
+                }
               }
             }
-          }
 
-          // 1. Get all dealer IDs this user is authorized to manage
-          // Check own dealer profile
-          const { data: ownDealer } = await supabase
-            .from('profiles')
-            .select('id, full_name')
-            .eq('line_user_id', userId)
-            .eq('role', 'dealer')
-            .eq('is_active', true)
-            .maybeSingle();
+            // 1. Get all dealer IDs this user is authorized to manage
+            // Check own dealer profile
+            const { data: ownDealer } = await supabase
+              .from('profiles')
+              .select('id, full_name')
+              .eq('line_user_id', userId)
+              .eq('role', 'dealer')
+              .eq('is_active', true)
+              .maybeSingle();
 
-          // Check managed dealer profiles
-          const { data: managedManagers } = await supabase
-            .from('line_managers')
-            .select('dealer_id')
-            .eq('line_user_id', userId)
-            .eq('role', 'admin')
-            .eq('is_active', true);
+            // Check managed dealer profiles
+            const { data: managedManagers } = await supabase
+              .from('line_managers')
+              .select('dealer_id')
+              .eq('line_user_id', userId)
+              .eq('role', 'admin')
+              .eq('is_active', true);
 
-          const dealerIds = (managedManagers || []).map(m => m.dealer_id).filter(Boolean);
-          if (ownDealer) {
-            dealerIds.push(ownDealer.id);
-          }
+            const dealerIds = (managedManagers || []).map(m => m.dealer_id).filter(Boolean);
+            if (ownDealer) {
+              dealerIds.push(ownDealer.id);
+            }
 
-          const uniqueDealerIds = [...new Set(dealerIds)];
+            const uniqueDealerIds = [...new Set(dealerIds)];
 
-          if (uniqueDealerIds.length === 0) {
-            await sendLineReply(replyToken, `❌ ขออภัยค่ะ คำสั่งนี้สามารถใช้งานได้เฉพาะบัญชีดีลเลอร์ แอดมิน หรือผู้ช่วยแอดมินกลุ่มของดีลเลอร์เท่านั้นค่ะ\n(กรุณานำ User ID ที่ได้จากคำสั่ง /link ไปกรอกเชื่อมต่อในระบบ หรือแจ้งเจ้ามือเพื่อเพิ่มชื่อท่านในบทบาทแอดมินของบอทนะคะ)`);
-            continue;
-          }
+            if (uniqueDealerIds.length === 0) {
+              await sendLineReply(replyToken, `❌ ขออภัยค่ะ คำสั่งนี้สามารถใช้งานได้เฉพาะบัญชีดีลเลอร์ แอดมิน หรือผู้ช่วยแอดมินกลุ่มของดีลเลอร์เท่านั้นค่ะ\n(กรุณานำ User ID ที่ได้จากคำสั่ง /link ไปกรอกเชื่อมต่อในระบบ หรือแจ้งเจ้ามือเพื่อเพิ่มชื่อท่านในบทบาทแอดมินของบอทนะคะ)`);
+              continue;
+            }
 
-          // 2. Fetch the dealer profiles to get their names
-          const { data: dealerProfiles } = await supabase
-            .from('profiles')
-            .select('id, full_name')
-            .in('id', uniqueDealerIds)
-            .eq('is_active', true);
+            // 2. Fetch the dealer profiles to get their names
+            const { data: dealerProfiles } = await supabase
+              .from('profiles')
+              .select('id, full_name')
+              .in('id', uniqueDealerIds)
+              .eq('is_active', true);
 
-          if (!dealerProfiles || dealerProfiles.length === 0) {
-            await sendLineReply(replyToken, `❌ ไม่พบข้อมูลร้านค้าที่เชื่อมโยงกับบัญชีของท่านในขณะนี้ค่ะ`);
-            continue;
-          }
+            if (!dealerProfiles || dealerProfiles.length === 0) {
+              await sendLineReply(replyToken, `❌ ไม่พบข้อมูลร้านค้าที่เชื่อมโยงกับบัญชีของท่านในขณะนี้ค่ะ`);
+              continue;
+            }
 
-          // Parse dealer ID argument if any (excluding lottery type argument)
-          let targetDealerId: string | null = null;
-          const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-          const remainingArgs = parts.slice(1).filter(arg => !parseLotteryType(arg));
+            // Parse dealer ID argument if any (excluding lottery type argument)
+            let targetDealerId: string | null = null;
+            const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            const remainingArgs = parts.slice(1).filter(arg => !parseLotteryType(arg));
 
-          if (remainingArgs.length > 0) {
-            const potentialUuid = remainingArgs[0].trim();
-            if (uuidRegex.test(potentialUuid)) {
-              if (uniqueDealerIds.includes(potentialUuid)) {
-                targetDealerId = potentialUuid;
+            if (remainingArgs.length > 0) {
+              const potentialUuid = remainingArgs[0].trim();
+              if (uuidRegex.test(potentialUuid)) {
+                if (uniqueDealerIds.includes(potentialUuid)) {
+                  targetDealerId = potentialUuid;
+                } else {
+                  await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์ในการขอรหัสผูกกลุ่มสำหรับร้านค้านี้ค่ะ`);
+                  continue;
+                }
               } else {
-                await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์ในการขอรหัสผูกกลุ่มสำหรับร้านค้านี้ค่ะ`);
+                await sendLineReply(replyToken, `❌ รูปแบบรหัสร้านค้าไม่ถูกต้อง กรุณาเลือกจากปุ่มเมนูค่ะ`);
                 continue;
               }
-            } else {
-              await sendLineReply(replyToken, `❌ รูปแบบรหัสร้านค้าไม่ถูกต้อง กรุณาเลือกจากปุ่มเมนูค่ะ`);
-              continue;
             }
-          }
 
-          if (!targetDealerId) {
-            if (dealerProfiles.length === 1) {
-              targetDealerId = dealerProfiles[0].id;
-            } else {
-              // Present Quick Reply buttons
-              const quickReplyItems = dealerProfiles.map(dp => {
-                const shopName = dp.full_name || 'ดีลเลอร์';
-                return {
-                  type: "action",
-                  action: {
-                    type: "message",
-                    label: shopName.substring(0, 20), // LINE label limit: 20 chars
-                    text: `${baseCmd} ${dp.id}`
+            if (!targetDealerId) {
+              if (dealerProfiles.length === 1) {
+                targetDealerId = dealerProfiles[0].id;
+              } else {
+                // Present Quick Reply buttons
+                const quickReplyItems = dealerProfiles.map(dp => {
+                  const shopName = dp.full_name || 'ดีลเลอร์';
+                  return {
+                    type: "action",
+                    action: {
+                      type: "message",
+                      label: shopName.substring(0, 20), // LINE label limit: 20 chars
+                      text: `${baseCmd} ${dp.id}`
+                    }
+                  };
+                });
+
+                const quickReplyMessage = {
+                  type: "text",
+                  text: `💡 ท่านเป็นผู้ดูแลของร้านค้าหลายแห่ง กรุณาเลือกกดปุ่มด้านล่างเพื่อขอรหัสสำหรับร้านค้าที่ต้องการค่ะ:`,
+                  quickReply: {
+                    items: quickReplyItems.slice(0, 13) // LINE max items: 13
                   }
                 };
+
+                await sendLineReply(replyToken, quickReplyMessage);
+                continue;
+              }
+            }
+
+            // Check if there is already an active pending code
+            const { data: pendingCode, error: pendingErr } = await supabase
+              .from('line_groups')
+              .select('*')
+              .eq('dealer_id', targetDealerId)
+              .is('is_active', false)
+              .not('binding_code', 'is', null)
+              .maybeSingle();
+
+            if (pendingCode) {
+              // Update pending code to the newly requested lottery type if different
+              if (pendingCode.lottery_type !== requestedLotteryType) {
+                await supabase
+                  .from('line_groups')
+                  .update({ lottery_type: requestedLotteryType, updated_at: new Date().toISOString() })
+                  .eq('id', pendingCode.id);
+              }
+
+              await sendLineReply(replyToken, [
+                `คุณมีรหัสผูกกลุ่มที่ยังไม่ได้ใช้งานอยู่แล้วค่ะ\n\nกรุณาคัดลอกรหัสและคำสั่งด้านล่าง ไปพิมพ์ในกลุ่ม LINE ที่ต้องการผูกกลุ่มแชทเข้ากับระบบค่ะ 🤖\n\n*(หากต้องการรหัสใหม่ กรุณากดลบรหัสเดิมผ่านระบบหลังบ้านบนหน้าเว็บดีลเลอร์ก่อนนะคะ)*`,
+                `/bind ${pendingCode.binding_code}`
+              ]);
+              continue;
+            }
+
+            // Generate a random 6-digit alphanumeric code: BG-XXXXXX
+            const code = 'BG-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+
+            const { error: insertErr } = await supabase
+              .from('line_groups')
+              .insert({
+                line_group_id: 'pending-' + code,
+                dealer_id: targetDealerId,
+                lottery_type: requestedLotteryType,
+                group_binding_mode: 'single_primary',
+                poy_format: 'full',
+                binding_code: code,
+                is_active: false
               });
 
-              const quickReplyMessage = {
-                type: "text",
-                text: `💡 ท่านเป็นผู้ดูแลของร้านค้าหลายแห่ง กรุณาเลือกกดปุ่มด้านล่างเพื่อขอรหัสสำหรับร้านค้าที่ต้องการค่ะ:`,
-                quickReply: {
-                  items: quickReplyItems.slice(0, 13) // LINE max items: 13
-                }
-              };
-
-              await sendLineReply(replyToken, quickReplyMessage);
-              continue;
+            if (insertErr) {
+              console.error('Error inserting pending binding code from LINE Bot:', insertErr);
+              await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดทางเทคนิคในการสร้างรหัสผูกกลุ่ม กรุณาลองใหม่อีกครั้ง`);
+            } else {
+              await sendLineReply(replyToken, [
+                `✅ สร้างรหัสผูกกลุ่มใหม่สำเร็จแล้วค่ะ!✅\n\nกรุณาคัดลอกรหัสและคำสั่งด้านล่าง ไปพิมพ์ในกลุ่ม LINE ที่ต้องการผูกกลุ่มแชทเข้ากับระบบค่ะ 🤖`,
+                `/bind ${code}`
+              ]);
             }
+            continue;
           }
 
-          // Check if there is already an active pending code
-          const { data: pendingCode, error: pendingErr } = await supabase
-            .from('line_groups')
-            .select('*')
-            .eq('dealer_id', targetDealerId)
-            .is('is_active', false)
-            .not('binding_code', 'is', null)
-            .maybeSingle();
-
-          if (pendingCode) {
-            // Update pending code to the newly requested lottery type if different
-            if (pendingCode.lottery_type !== requestedLotteryType) {
-              await supabase
-                .from('line_groups')
-                .update({ lottery_type: requestedLotteryType, updated_at: new Date().toISOString() })
-                .eq('id', pendingCode.id);
+          // ─── COMMAND 2: /link หรือ /id หรือ /myid ───
+          if (text === '/link' || text === '/id' || text === '/myid') {
+            if (groupLink && groupLink.member_permissions?.link === false) {
+              const { data: senderProfile } = await supabase
+                .from('profiles')
+                .select('id, role')
+                .eq('line_user_id', userId)
+                .maybeSingle();
+              const targetDealerId = groupLink.dealer_id;
+              const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+              let isManagerSender = false;
+              if (!isStaffSender && targetDealerId) {
+                const { data: mgr } = await supabase
+                  .from('line_managers')
+                  .select('id')
+                  .eq('dealer_id', targetDealerId)
+                  .eq('line_user_id', userId)
+                  .eq('is_active', true)
+                  .maybeSingle();
+                isManagerSender = !!mgr;
+              }
+              if (!isStaffSender && !isManagerSender) {
+                await sendLineReply(replyToken, `❌ ดีลเลอร์ปิดการใช้งานคำสั่งนี้สำหรับสมาชิกในกลุ่มนี้`);
+                continue;
+              }
             }
 
             await sendLineReply(replyToken, [
-              `คุณมีรหัสผูกกลุ่มที่ยังไม่ได้ใช้งานอยู่แล้วค่ะ\n\nกรุณาคัดลอกรหัสและคำสั่งด้านล่าง ไปพิมพ์ในกลุ่ม LINE ที่ต้องการผูกกลุ่มแชทเข้ากับระบบค่ะ 🤖\n\n*(หากต้องการรหัสใหม่ กรุณากดลบรหัสเดิมผ่านระบบหลังบ้านบนหน้าเว็บดีลเลอร์ก่อนนะคะ)*`,
-              `/bind ${pendingCode.binding_code}`
+              `${userId}`,
+              `รหัส LINE User ID ของคุณคือข้อความด้านบนค่ะ\n(รหัสย่อ 4 ตัวท้าย: ${userId.slice(-4)})\n\nกรุณาคัดลอกรหัสในข้อความแรกเพื่อนำไปเชื่อมต่อบัญชีหรือตั้งค่าสิทธิ์ผู้จัดการบนหน้าเว็บค่ะ 🤖`
             ]);
             continue;
           }
 
-          // Generate a random 6-digit alphanumeric code: BG-XXXXXX
-          const code = 'BG-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-
-          const { error: insertErr } = await supabase
-            .from('line_groups')
-            .insert({
-              line_group_id: 'pending-' + code,
-              dealer_id: targetDealerId,
-              lottery_type: requestedLotteryType,
-              group_binding_mode: 'single_primary',
-              poy_format: 'full',
-              binding_code: code,
-              is_active: false
-            });
-
-          if (insertErr) {
-            console.error('Error inserting pending binding code from LINE Bot:', insertErr);
-            await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดทางเทคนิคในการสร้างรหัสผูกกลุ่ม กรุณาลองใหม่อีกครั้ง`);
-          } else {
-            await sendLineReply(replyToken, [
-              `✅ สร้างรหัสผูกกลุ่มใหม่สำเร็จแล้วค่ะ!✅\n\nกรุณาคัดลอกรหัสและคำสั่งด้านล่าง ไปพิมพ์ในกลุ่ม LINE ที่ต้องการผูกกลุ่มแชทเข้ากับระบบค่ะ 🤖`,
-              `/bind ${code}`
-            ]);
-          }
-          continue;
-        }
-
-        // ─── COMMAND 2: /link หรือ /id หรือ /myid ───
-        if (text === '/link' || text === '/id' || text === '/myid') {
-          if (groupLink && groupLink.member_permissions?.link === false) {
-            const { data: senderProfile } = await supabase
-              .from('profiles')
-              .select('id, role')
-              .eq('line_user_id', userId)
-              .maybeSingle();
-            const targetDealerId = groupLink.dealer_id;
-            const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-            let isManagerSender = false;
-            if (!isStaffSender && targetDealerId) {
-              const { data: mgr } = await supabase
-                .from('line_managers')
-                .select('id')
-                .eq('dealer_id', targetDealerId)
+          // ─── COMMAND 3: /bal หรือ /credit ───
+          if (text === '/bal' || text === '/credit' || text === '/ยอดเงิน') {
+            if (groupLink && groupLink.member_permissions?.link === false) {
+              const { data: senderProfile } = await supabase
+                .from('profiles')
+                .select('id, role')
                 .eq('line_user_id', userId)
-                .eq('is_active', true)
                 .maybeSingle();
-              isManagerSender = !!mgr;
+              const targetDealerId = groupLink.dealer_id;
+              const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+              let isManagerSender = false;
+              if (!isStaffSender && targetDealerId) {
+                const { data: mgr } = await supabase
+                  .from('line_managers')
+                  .select('id')
+                  .eq('dealer_id', targetDealerId)
+                  .eq('line_user_id', userId)
+                  .eq('is_active', true)
+                  .maybeSingle();
+                isManagerSender = !!mgr;
+              }
+              if (!isStaffSender && !isManagerSender) {
+                await sendLineReply(replyToken, `❌ ดีลเลอร์ปิดการใช้งานคำสั่งนี้สำหรับสมาชิกในกลุ่มนี้`);
+                continue;
+              }
             }
-            if (!isStaffSender && !isManagerSender) {
-              await sendLineReply(replyToken, `❌ ดีลเลอร์ปิดการใช้งานคำสั่งนี้สำหรับสมาชิกในกลุ่มนี้`);
+
+            const { data: profile } = await supabase
+              .from('profiles')
+              .select('id, full_name')
+              .eq('line_user_id', userId)
+              .single();
+
+            if (!profile) {
+              await sendLineReply(replyToken, `คุณยังไม่ได้เชื่อมต่อบัญชี LINE เข้ากับระบบค่ะ\n(พิมพ์ /link เพื่อคัดลอก User ID สำหรับใช้ผูกบัญชี)`);
               continue;
             }
-          }
 
-          await sendLineReply(replyToken, [
-            `${userId}`,
-            `รหัส LINE User ID ของคุณคือข้อความด้านบนค่ะ\n(รหัสย่อ 4 ตัวท้าย: ${userId.slice(-4)})\n\nกรุณาคัดลอกรหัสในข้อความแรกเพื่อนำไปเชื่อมต่อบัญชีหรือตั้งค่าสิทธิ์ผู้จัดการบนหน้าเว็บค่ะ 🤖`
-          ]);
-          continue;
-        }
-
-        // ─── COMMAND 3: /bal หรือ /credit ───
-        if (text === '/bal' || text === '/credit' || text === '/ยอดเงิน') {
-          if (groupLink && groupLink.member_permissions?.link === false) {
-            const { data: senderProfile } = await supabase
-              .from('profiles')
-              .select('id, role')
-              .eq('line_user_id', userId)
-              .maybeSingle();
-            const targetDealerId = groupLink.dealer_id;
-            const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-            let isManagerSender = false;
-            if (!isStaffSender && targetDealerId) {
-              const { data: mgr } = await supabase
-                .from('line_managers')
-                .select('id')
-                .eq('dealer_id', targetDealerId)
-                .eq('line_user_id', userId)
-                .eq('is_active', true)
-                .maybeSingle();
-              isManagerSender = !!mgr;
-            }
-            if (!isStaffSender && !isManagerSender) {
-              await sendLineReply(replyToken, `❌ ดีลเลอร์ปิดการใช้งานคำสั่งนี้สำหรับสมาชิกในกลุ่มนี้`);
-              continue;
-            }
-          }
-
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('id, full_name')
-            .eq('line_user_id', userId)
-            .single();
-
-          if (!profile) {
-            await sendLineReply(replyToken, `คุณยังไม่ได้เชื่อมต่อบัญชี LINE เข้ากับระบบค่ะ\n(พิมพ์ /link เพื่อคัดลอก User ID สำหรับใช้ผูกบัญชี)`);
-            continue;
-          }
-
-          // Fetch active memberships
-          const { data: memberships } = await supabase
-            .from('user_dealer_memberships')
-            .select(`
+            // Fetch active memberships
+            const { data: memberships } = await supabase
+              .from('user_dealer_memberships')
+              .select(`
               status,
               profiles!user_dealer_memberships_dealer_id_fkey (
                 full_name
               )
             `)
-            .eq('user_id', profile.id)
-            .eq('status', 'active');
+              .eq('user_id', profile.id)
+              .eq('status', 'active');
 
-          if (!memberships || memberships.length === 0) {
-            await sendLineReply(replyToken, `คุณ ${profile.full_name} เชื่อมต่อบัญชีแล้ว แต่ไม่มีเจ้ามือที่อนุมัติสถานะการซื้อขายในขณะนี้ค่ะ`);
-          } else {
-            const dealersStr = memberships.map((m: any) => `- ${m.profiles?.full_name || 'Dealer'}`).join('\n');
-            await sendLineReply(replyToken, `สวัสดีค่ะ คุณ ${profile.full_name} 😊\n\nสถานะการเชื่อมต่อบัญชี: อนุมัติสำเร็จ\n\nเจ้ามือของคุณที่พร้อมส่งโพย:\n${dealersStr}`);
-          }
-          continue;
-        }
-
-        // ─── COMMAND 4: /ยกเลิก หรือ /cancel ───
-        if (text.startsWith('/cancel') || text.startsWith('/ยกเลิก')) {
-          if (groupLink && groupLink.member_permissions?.cancel === false) {
-            const { data: senderProfile } = await supabase
-              .from('profiles')
-              .select('id, role')
-              .eq('line_user_id', userId)
-              .maybeSingle();
-            const targetDealerId = groupLink.dealer_id;
-            const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-            let isManagerSender = false;
-            if (!isStaffSender && targetDealerId) {
-              const { data: mgr } = await supabase
-                .from('line_managers')
-                .select('id')
-                .eq('dealer_id', targetDealerId)
-                .eq('line_user_id', userId)
-                .eq('is_active', true)
-                .maybeSingle();
-              isManagerSender = !!mgr;
+            if (!memberships || memberships.length === 0) {
+              await sendLineReply(replyToken, `คุณ ${profile.full_name} เชื่อมต่อบัญชีแล้ว แต่ไม่มีเจ้ามือที่อนุมัติสถานะการซื้อขายในขณะนี้ค่ะ`);
+            } else {
+              const dealersStr = memberships.map((m: any) => `- ${m.profiles?.full_name || 'Dealer'}`).join('\n');
+              await sendLineReply(replyToken, `สวัสดีค่ะ คุณ ${profile.full_name} 😊\n\nสถานะการเชื่อมต่อบัญชี: อนุมัติสำเร็จ\n\nเจ้ามือของคุณที่พร้อมส่งโพย:\n${dealersStr}`);
             }
-            if (!isStaffSender && !isManagerSender) {
-              await sendLineReply(replyToken, `❌ ดีลเลอร์ปิดการใช้งานยกเลิกใบโพยสำหรับสมาชิกในกลุ่มนี้`);
+            continue;
+          }
+
+          // ─── COMMAND 4: /ยกเลิก หรือ /cancel ───
+          if (text.startsWith('/cancel') || text.startsWith('/ยกเลิก')) {
+            if (groupLink && groupLink.member_permissions?.cancel === false) {
+              const { data: senderProfile } = await supabase
+                .from('profiles')
+                .select('id, role')
+                .eq('line_user_id', userId)
+                .maybeSingle();
+              const targetDealerId = groupLink.dealer_id;
+              const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+              let isManagerSender = false;
+              if (!isStaffSender && targetDealerId) {
+                const { data: mgr } = await supabase
+                  .from('line_managers')
+                  .select('id')
+                  .eq('dealer_id', targetDealerId)
+                  .eq('line_user_id', userId)
+                  .eq('is_active', true)
+                  .maybeSingle();
+                isManagerSender = !!mgr;
+              }
+              if (!isStaffSender && !isManagerSender) {
+                await sendLineReply(replyToken, `❌ ดีลเลอร์ปิดการใช้งานยกเลิกใบโพยสำหรับสมาชิกในกลุ่มนี้`);
+                continue;
+              }
+            }
+
+            let cancelCode = '';
+            if (text.startsWith('/cancel')) {
+              cancelCode = text.substring('/cancel'.length).trim().toUpperCase();
+            } else if (text.startsWith('/ยกเลิก')) {
+              cancelCode = text.substring('/ยกเลิก'.length).trim().toUpperCase();
+            }
+
+            if (!cancelCode) {
+              await sendLineReply(replyToken, `❌ กรุณาระบุเลขใบโพยที่ต้องการยกเลิก\n(เช่น /ยกเลิก 829471)`);
               continue;
             }
-          }
 
-          let cancelCode = '';
-          if (text.startsWith('/cancel')) {
-            cancelCode = text.substring('/cancel'.length).trim().toUpperCase();
-          } else if (text.startsWith('/ยกเลิก')) {
-            cancelCode = text.substring('/ยกเลิก'.length).trim().toUpperCase();
-          }
+            // 1. Find the active submissions with this bill_id
+            const { data: subs, error: fetchErr } = await supabase
+              .from('submissions')
+              .select('id, user_id, amount, round_id, submitted_by_line_user_id, created_at')
+              .eq('bill_id', cancelCode)
+              .eq('is_deleted', false);
 
-          if (!cancelCode) {
-            await sendLineReply(replyToken, `❌ กรุณาระบุเลขใบโพยที่ต้องการยกเลิก\n(เช่น /ยกเลิก 829471)`);
-            continue;
-          }
+            if (fetchErr || !subs || subs.length === 0) {
+              await sendLineReply(replyToken, `❌ ไม่พบใบโพยหมายเลข "${cancelCode}" หรือใบโพยนี้ถูกยกเลิกไปแล้ว`);
+              continue;
+            }
 
-          // 1. Find the active submissions with this bill_id
-          const { data: subs, error: fetchErr } = await supabase
-            .from('submissions')
-            .select('id, user_id, amount, round_id, submitted_by_line_user_id, created_at')
-            .eq('bill_id', cancelCode)
-            .eq('is_deleted', false);
+            const submissionUserId = subs[0].user_id;
+            const billSubmittedByLineUid = subs[0].submitted_by_line_user_id || null;
+            const targetRoundId = subs[0].round_id;
+            const billEarliestCreatedAt = subs.reduce((min: string | null, s: any) => {
+              if (!s?.created_at) return min;
+              if (!min) return s.created_at;
+              return new Date(s.created_at).getTime() < new Date(min).getTime() ? s.created_at : min;
+            }, null);
 
-          if (fetchErr || !subs || subs.length === 0) {
-            await sendLineReply(replyToken, `❌ ไม่พบใบโพยหมายเลข "${cancelCode}" หรือใบโพยนี้ถูกยกเลิกไปแล้ว`);
-            continue;
-          }
+            // Fetch round details for dealer lookup & cancel time window validation
+            const { data: roundData } = await supabase
+              .from('lottery_rounds')
+              .select('dealer_id, status, close_time, delete_after_submit_minutes, delete_before_minutes')
+              .eq('id', targetRoundId)
+              .maybeSingle();
 
-          const submissionUserId = subs[0].user_id;
-          const billSubmittedByLineUid = subs[0].submitted_by_line_user_id || null;
-          const targetRoundId = subs[0].round_id;
-          const billEarliestCreatedAt = subs.reduce((min: string | null, s: any) => {
-            if (!s?.created_at) return min;
-            if (!min) return s.created_at;
-            return new Date(s.created_at).getTime() < new Date(min).getTime() ? s.created_at : min;
-          }, null);
+            const targetDealerId = roundData?.dealer_id;
 
-          // Fetch round details for dealer lookup & cancel time window validation
-          const { data: roundData } = await supabase
-            .from('lottery_rounds')
-            .select('dealer_id, status, close_time, delete_after_submit_minutes, delete_before_minutes')
-            .eq('id', targetRoundId)
-            .maybeSingle();
-
-          const targetDealerId = roundData?.dealer_id;
-
-          // 2. Identify the sender's profile, manager role, and assistant mapping (legacy + per-group)
-          const [senderProfileRes, managerRes, cancelAssistantRes, groupAssistantCancelRes] = await Promise.all([
-            supabase
-              .from('profiles')
-              .select('id, role')
-              .eq('line_user_id', userId)
-              .maybeSingle(),
-            targetDealerId
-              ? supabase
+            // 2. Identify the sender's profile, manager role, and assistant mapping (legacy + per-group)
+            const [senderProfileRes, managerRes, cancelAssistantRes, groupAssistantCancelRes] = await Promise.all([
+              supabase
+                .from('profiles')
+                .select('id, role')
+                .eq('line_user_id', userId)
+                .maybeSingle(),
+              targetDealerId
+                ? supabase
                   .from('line_managers')
                   .select('id')
                   .eq('dealer_id', targetDealerId)
                   .eq('line_user_id', userId)
                   .eq('is_active', true)
                   .maybeSingle()
-              : Promise.resolve({ data: null }),
-            targetDealerId
-              ? supabase
+                : Promise.resolve({ data: null }),
+              targetDealerId
+                ? supabase
                   .from('member_line_assistants')
                   .select('id, profile_id')
                   .eq('dealer_id', targetDealerId)
                   .eq('line_user_id', userId)
                   .eq('is_active', true)
                   .maybeSingle()
-              : Promise.resolve({ data: null }),
-            groupLink && isSinglePrimaryGroup(groupLink) && groupLink.primary_profile_id === submissionUserId
-              ? supabase
+                : Promise.resolve({ data: null }),
+              groupLink && isSinglePrimaryGroup(groupLink) && groupLink.primary_profile_id === submissionUserId
+                ? supabase
                   .from('line_group_assistants')
                   .select('id, is_active')
                   .eq('line_group_id', groupId)
                   .eq('line_user_id', userId)
                   .maybeSingle()
-              : Promise.resolve({ data: null })
-          ]);
+                : Promise.resolve({ data: null })
+            ]);
 
-          const senderProfile = senderProfileRes.data;
-          const isMainOwner = Boolean(senderProfile && senderProfile.id === submissionUserId);
-          const isStaffOrManager = Boolean(
-            (senderProfile && (senderProfile.id === targetDealerId || senderProfile.role === 'superadmin' || senderProfile.role === 'admin')) ||
-            managerRes.data
-          );
-          const isPerGroupMatchingAssistant = Boolean(
-            groupLink &&
-            isSinglePrimaryGroup(groupLink) &&
-            groupLink.primary_profile_id === submissionUserId &&
-            groupAssistantCancelRes.data?.is_active !== false
-          );
-          const isMatchingAssistant = Boolean(
-            (cancelAssistantRes.data && cancelAssistantRes.data.profile_id === submissionUserId) ||
-            isPerGroupMatchingAssistant
-          );
+            const senderProfile = senderProfileRes.data;
+            const isMainOwner = Boolean(senderProfile && senderProfile.id === submissionUserId);
+            const isStaffOrManager = Boolean(
+              (senderProfile && (senderProfile.id === targetDealerId || senderProfile.role === 'superadmin' || senderProfile.role === 'admin')) ||
+              managerRes.data
+            );
+            const isPerGroupMatchingAssistant = Boolean(
+              groupLink &&
+              isSinglePrimaryGroup(groupLink) &&
+              groupLink.primary_profile_id === submissionUserId &&
+              groupAssistantCancelRes.data?.is_active !== false
+            );
+            const isMatchingAssistant = Boolean(
+              (cancelAssistantRes.data && cancelAssistantRes.data.profile_id === submissionUserId) ||
+              isPerGroupMatchingAssistant
+            );
 
-          const isAuthorized = canAssistantCancelBill({
-            isMainOwner,
-            isStaffOrManager,
-            isAssistant: isMatchingAssistant,
-            senderLineUserId: userId,
-            billSubmittedByLineUserId: billSubmittedByLineUid
-          });
+            const isAuthorized = canAssistantCancelBill({
+              isMainOwner,
+              isStaffOrManager,
+              isAssistant: isMatchingAssistant,
+              senderLineUserId: userId,
+              billSubmittedByLineUserId: billSubmittedByLineUid
+            });
 
-          if (!isAuthorized) {
-            if (isMatchingAssistant) {
-              await sendLineReply(replyToken, `❌ คุณสามารถยกเลิกได้เฉพาะใบโพยที่คุณเป็นผู้คีย์เองเท่านั้นค่ะ`);
+            if (!isAuthorized) {
+              if (isMatchingAssistant) {
+                await sendLineReply(replyToken, `❌ คุณสามารถยกเลิกได้เฉพาะใบโพยที่คุณเป็นผู้คีย์เองเท่านั้นค่ะ`);
+              } else {
+                await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์ในการยกเลิกใบโพยนี้ (เฉพาะผู้ส่งโพยเอง หรือผู้จัดการ/เจ้ามือของกลุ่มเท่านั้น)`);
+              }
+              continue;
+            }
+
+            // Enforce BOTH cancel time conditions for members & assistants (Staff/Managers retain override)
+            if (!isStaffOrManager) {
+              const cancelEligibility = evaluateBillCancelEligibility({
+                round: roundData,
+                billCreatedAt: billEarliestCreatedAt,
+              });
+              if (!cancelEligibility.allowed) {
+                await sendLineReply(
+                  replyToken,
+                  formatCancelDeniedMessage({
+                    billCode: cancelCode,
+                    actionLabel: 'ยกเลิกใบโพย',
+                    eligibility: cancelEligibility,
+                  })
+                );
+                continue;
+              }
+            }
+
+            // 3. Soft-delete the submissions
+            const timestamp = new Date().toISOString();
+            const { error: updateErr } = await supabase
+              .from('submissions')
+              .update({
+                is_deleted: true,
+                deleted_at: timestamp
+              })
+              .eq('bill_id', cancelCode);
+
+            if (updateErr) {
+              console.error("Failed to cancel bill:", updateErr);
+              await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดทางเทคนิคในการยกเลิกใบโพย`);
             } else {
-              await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์ในการยกเลิกใบโพยนี้ (เฉพาะผู้ส่งโพยเอง หรือผู้จัดการ/เจ้ามือของกลุ่มเท่านั้น)`);
+              // Trigger Credit pending calculation update in background
+              if (targetDealerId) {
+                updatePendingDeduction(targetDealerId).catch(err => {
+                  console.error("Failed updating credit pending:", err);
+                });
+              }
+
+              const totalCancelled = subs.reduce((sum, s) => sum + Number(s.amount || 0), 0);
+              await sendLineReply(replyToken, `✅ ยกเลิกใบโพยหมายเลข "${cancelCode}" สำเร็จเรียบร้อยแล้วค่ะ!\n(ยอดเดิมที่ถูกยกเลิก: ฿${totalCancelled.toLocaleString('th-TH')})`);
             }
             continue;
           }
 
-          // Enforce BOTH cancel time conditions for members & assistants (Staff/Managers retain override)
-          if (!isStaffOrManager) {
-            const cancelEligibility = evaluateBillCancelEligibility({
-              round: roundData,
-              billCreatedAt: billEarliestCreatedAt,
-            });
-            if (!cancelEligibility.allowed) {
-              await sendLineReply(
-                replyToken,
-                formatCancelDeniedMessage({
-                  billCode: cancelCode,
-                  actionLabel: 'ยกเลิกใบโพย',
-                  eligibility: cancelEligibility,
-                })
-              );
-              continue;
+          // ─── COMMAND 4.5: จัดการการแสดงผลโพย ───
+          const isPoySettingsCmd =
+            normText === '/โพยย่อ' || normText === '/โพยเต็ม' ||
+            normText === '/โพยปิด' || normText === '/โพยเปิด';
+
+          if (isPoySettingsCmd) {
+            try {
+              if (!groupLink) {
+                await sendLineReply(replyToken, `❌ คำสั่งนี้สามารถใช้งานได้เฉพาะในกลุ่มแชทเท่านั้นค่ะ`);
+                continue;
+              }
+
+              const dealerId = activeDealerId;
+              if (!dealerId) {
+                await sendLineReply(replyToken, `❌ ไม่พบข้อมูลเจ้ามือสำหรับกลุ่มแชทนี้`);
+                continue;
+              }
+
+              // Identify sender's profile and manager status
+              const { data: senderProfile } = await supabase
+                .from('profiles')
+                .select('id, role')
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle();
+
+              const { data: managerRecord } = await supabase
+                .from('line_managers')
+                .select('id, role')
+                .eq('dealer_id', dealerId)
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle();
+
+              const isStaff = senderProfile?.role === 'dealer' || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+              const isAdminOrDealer = isStaff || (managerRecord && managerRecord.role === 'admin');
+
+              const currentDealerPoy = groupLink.dealer_poy_display || 'normal';
+              const currentPoyDisplay = groupLink.poy_display || 'open';
+
+              if (normText === '/โพยปิด' || normText === '/โพยเปิด') {
+                if (!isAdminOrDealer) {
+                  if (currentDealerPoy === 'force_close') {
+                    await sendLineReply(replyToken, `❌ ขออภัยค่ะ ขณะนี้เจ้ามือได้ทำการปิดการแสดงผลโพยในระบบหลักทุกกลุ่มชั่วคราว สมาชิกไม่สามารถเปลี่ยนสถานะได้ค่ะ`);
+                    continue;
+                  }
+
+                  if (normText === '/โพยเปิด') {
+                    if (currentPoyDisplay === 'close') {
+                      const { error: updateErr } = await supabase
+                        .from('line_groups')
+                        .update({ poy_display: 'open' })
+                        .eq('line_group_id', groupId);
+
+                      if (updateErr) throw updateErr;
+                      groupLink.poy_display = 'open';
+                      await sendLineReply(replyToken, `✅ เปิดการแสดงผลใบโพยสำหรับกลุ่มนี้เรียบร้อยแล้วค่ะ!`);
+                    } else {
+                      await sendLineReply(replyToken, `💡 ระบบแสดงใบโพยของกลุ่มนี้เปิดใช้งานอยู่แล้วค่ะ`);
+                    }
+                  } else { // /โพยปิด
+                    const { error: updateErr } = await supabase
+                      .from('line_groups')
+                      .update({ poy_display: 'close' })
+                      .eq('line_group_id', groupId);
+
+                    if (updateErr) throw updateErr;
+                    groupLink.poy_display = 'close';
+                    await sendLineReply(replyToken, `✅ ปิดการแสดงผลใบโพยสำหรับกลุ่มนี้เรียบร้อยแล้วค่ะ!`);
+                  }
+                } else {
+                  // Admin or authorized staff can toggle immediately
+                  const targetDisplay = normText === '/โพยเปิด' ? 'open' : 'close';
+                  const { error: updateErr } = await supabase
+                    .from('line_groups')
+                    .update({ poy_display: targetDisplay })
+                    .eq('line_group_id', groupId);
+
+                  if (updateErr) throw updateErr;
+                  groupLink.poy_display = targetDisplay;
+                  const label = targetDisplay === 'open' ? 'เปิด' : 'ปิด';
+                  await sendLineReply(replyToken, `✅ ${label}การแสดงผลใบโพยสำหรับกลุ่มนี้เรียบร้อยแล้วค่ะ!`);
+                }
+              } else { // /โพยเต็ม or /โพยย่อ
+                const targetFormat = normText === '/โพยเต็ม' ? 'full' : 'short';
+                const { error: updateErr } = await supabase
+                  .from('line_groups')
+                  .update({ poy_format: targetFormat })
+                  .eq('line_group_id', groupId);
+
+                if (updateErr) throw updateErr;
+                groupLink.poy_format = targetFormat;
+                const formatLabel = targetFormat === 'full' ? 'แบบเต็ม' : 'แบบย่อ';
+                await sendLineReply(replyToken, `✅ ตั้งค่ารูปแบบใบโพยในกลุ่มนี้เป็น "${formatLabel}" เรียบร้อยแล้วค่ะ!`);
+              }
+            } catch (err: any) {
+              console.error("Error setting poy display mode:", err);
+              await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการทำรายการ: ${err.message}`);
             }
+            continue;
           }
 
-          // 3. Soft-delete the submissions
-          const timestamp = new Date().toISOString();
-          const { error: updateErr } = await supabase
-            .from('submissions')
-            .update({
-              is_deleted: true,
-              deleted_at: timestamp
-            })
-            .eq('bill_id', cancelCode);
+          // ─── HELPERS FOR LIMITS AND RATES ───
+          const mapThaiToLotteryType = (word: string): string | null => {
+            const w = word.trim().toLowerCase();
+            if (/^(ไทย|thai)$/.test(w)) return 'thai';
+            if (/^(ลาว|lao)$/.test(w)) return 'lao';
+            if (/^(ฮานอย|hanoi)$/.test(w)) return 'hanoi';
+            if (/^(หุ้น|stock)$/.test(w)) return 'stock';
+            if (/^(ยี่กี|yeekee)$/.test(w)) return 'yeekee';
+            return null;
+          };
 
-          if (updateErr) {
-            console.error("Failed to cancel bill:", updateErr);
-            await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดทางเทคนิคในการยกเลิกใบโพย`);
-          } else {
-            // Trigger Credit pending calculation update in background
-            if (targetDealerId) {
-              updatePendingDeduction(targetDealerId).catch(err => {
-                console.error("Failed updating credit pending:", err);
-              });
+          const mapThaiToBetType = (thaiWord: string, isLaoOrHanoi: boolean): string | null => {
+            const w = thaiWord.trim().replace(/\s+/g, '');
+            if (/^(ลอยบน|วิ่งบน|วิ่ง)$/.test(w)) return 'run_top';
+            if (/^(ลอยล่าง|วิ่งล่าง)$/.test(w)) return 'run_bottom';
+            if (/^(ปักบน)$/.test(w)) return 'pak_top';
+            if (/^(ปักล่าง)$/.test(w)) return 'pak_bottom';
+            if (/^(2ตัวบน|2บน|บน2)$/.test(w)) return '2_top';
+            if (/^(2ตัวหน้า|2หน้า)$/.test(w)) return '2_front';
+            if (/^(2ตัวถ่าง|2ถ่าง)$/.test(w)) return '2_center';
+            if (/^(2ตัวลอย|2ลอย)$/.test(w)) return '2_run';
+            if (/^(2ตัวล่าง|2ล่าง|ล่าง2)$/.test(w)) return '2_bottom';
+            if (/^(3ตัวบน|3บน|3ตัวตรง|3ตรง|ตรง)$/.test(w)) {
+              return isLaoOrHanoi ? '3_straight' : '3_top';
             }
+            if (/^(3ตัวโต๊ด|3โต๊ด|โต๊ด|โตด)$/.test(w)) {
+              return isLaoOrHanoi ? '3_tod_single' : '3_tod';
+            }
+            if (/^(3ตัวล่าง|3ล่าง)$/.test(w)) return '3_bottom';
+            if (/^(4ตัวลอย|4ลอย)$/.test(w)) return '4_float';
+            if (/^(5ตัวลอย|5ลอย)$/.test(w)) return '5_float';
+            if (/^(4ตัวชุด|4ชุด)$/.test(w)) return '4_set';
+            return null;
+          };
 
-            const totalCancelled = subs.reduce((sum, s) => sum + Number(s.amount || 0), 0);
-            await sendLineReply(replyToken, `✅ ยกเลิกใบโพยหมายเลข "${cancelCode}" สำเร็จเรียบร้อยแล้วค่ะ!\n(ยอดเดิมที่ถูกยกเลิก: ฿${totalCancelled.toLocaleString('th-TH')})`);
-          }
-          continue;
-        }
+          const getBetTypeThaiLabel = (betType: string, isLaoOrHanoi: boolean): string => {
+            const LABELS: Record<string, string> = {
+              'run_top': 'ลอยบน (วิ่งบน)',
+              'run_bottom': 'ลอยล่าง (วิ่งล่าง)',
+              'pak_top': 'ปักบน',
+              'pak_bottom': 'ปักล่าง',
+              '2_top': '2 ตัวบน',
+              '2_front': '2 ตัวหน้า',
+              '2_center': '2 ตัวถ่าง',
+              '2_spread': '2 ตัวถ่าง',
+              '2_tang': '2 ตัวถ่าง',
+              '2_run': '2 ตัวลอย',
+              '2_bottom': '2 ตัวล่าง',
+              '3_top': '3 ตัวบน (ตรง)',
+              '3_straight': '3 ตัวตรง',
+              '3_tod': '3 ตัวโต๊ด',
+              '3_tod_single': '3 ตัวโต๊ด',
+              '3_bottom': '3 ตัวล่าง',
+              '4_float': '4 ตัวลอย',
+              '5_float': '5 ตัวลอย',
+              '4_set': '4 ตัวชุด'
+            };
+            return LABELS[betType] || betType;
+          };
 
-        // ─── COMMAND 4.5: จัดการการแสดงผลโพย ───
-        const isPoySettingsCmd = 
-          normText === '/โพยย่อ' || normText === '/โพยเต็ม' || 
-          normText === '/โพยปิด' || normText === '/โพยเปิด';
+          const getDefaultSettingsObject = (lotteryType: string): any => {
+            const defaults: Record<string, any> = {
+              thai: {
+                bonusEnabled: false,
+                returnExcessOnOverflow: false,
+                'run_top': { commission: 10, payout: 3, bonus: 0 },
+                'run_bottom': { commission: 10, payout: 4, bonus: 0 },
+                'pak_top': { commission: 15, payout: 8, bonus: 0 },
+                'pak_bottom': { commission: 15, payout: 6, bonus: 0 },
+                '2_top': { commission: 15, payout: 65, bonus: 0 },
+                '2_front': { commission: 15, payout: 65, bonus: 0 },
+                '2_center': { commission: 15, payout: 65, bonus: 0 },
+                '2_run': { commission: 15, payout: 10, bonus: 0 },
+                '2_bottom': { commission: 15, payout: 65, bonus: 0 },
+                '3_top': { commission: 30, payout: 550, bonus: 0 },
+                '3_tod': { commission: 15, payout: 100, bonus: 0 },
+                '3_bottom': { commission: 15, payout: 135, bonus: 0 },
+                '4_float': { commission: 15, payout: 20, bonus: 0 },
+                '5_float': { commission: 15, payout: 10, bonus: 0 }
+              },
+              lao: {
+                bonusEnabled: false,
+                returnExcessOnOverflow: false,
+                '4_set': {
+                  commission: 25,
+                  setPrice: 120,
+                  isSet: true,
+                  prizes: {
+                    '4_straight_set': 100000,
+                    '4_tod_set': 4000,
+                    '3_straight_set': 30000,
+                    '3_tod_set': 3000,
+                    '2_front_set': 1000,
+                    '2_back_set': 1000
+                  }
+                },
+                'run_top': { commission: 10, payout: 3, bonus: 0 },
+                'run_bottom': { commission: 10, payout: 4, bonus: 0 },
+                'pak_top': { commission: 20, payout: 8, bonus: 0 },
+                'pak_bottom': { commission: 20, payout: 6, bonus: 0 },
+                '2_top': { commission: 20, payout: 70, bonus: 0 },
+                '2_front': { commission: 20, payout: 70, bonus: 0 },
+                '2_center': { commission: 20, payout: 70, bonus: 0 },
+                '2_run': { commission: 20, payout: 10, bonus: 0 },
+                '2_bottom': { commission: 20, payout: 70, bonus: 0 },
+                '3_straight': { commission: 20, payout: 550, bonus: 0 },
+                '3_tod_single': { commission: 20, payout: 100, bonus: 0 },
+                '4_float': { commission: 20, payout: 20, bonus: 0 },
+                '5_float': { commission: 20, payout: 10, bonus: 0 }
+              },
+              hanoi: {
+                bonusEnabled: false,
+                returnExcessOnOverflow: false,
+                '4_set': {
+                  commission: 25,
+                  setPrice: 120,
+                  isSet: true,
+                  prizes: {
+                    '4_straight_set': 100000,
+                    '4_tod_set': 4000,
+                    '3_straight_set': 30000,
+                    '3_tod_set': 3000,
+                    '2_front_set': 1000,
+                    '2_back_set': 1000
+                  }
+                },
+                'run_top': { commission: 10, payout: 3, bonus: 0 },
+                'run_bottom': { commission: 10, payout: 4, bonus: 0 },
+                'pak_top': { commission: 20, payout: 8, bonus: 0 },
+                'pak_bottom': { commission: 20, payout: 6, bonus: 0 },
+                '2_top': { commission: 20, payout: 70, bonus: 0 },
+                '2_front': { commission: 20, payout: 70, bonus: 0 },
+                '2_center': { commission: 20, payout: 70, bonus: 0 },
+                '2_run': { commission: 20, payout: 10, bonus: 0 },
+                '2_bottom': { commission: 20, payout: 70, bonus: 0 },
+                '3_straight': { commission: 20, payout: 550, bonus: 0 },
+                '3_tod_single': { commission: 20, payout: 100, bonus: 0 },
+                '4_float': { commission: 20, payout: 20, bonus: 0 },
+                '5_float': { commission: 20, payout: 10, bonus: 0 }
+              },
+              stock: {
+                bonusEnabled: false,
+                returnExcessOnOverflow: false,
+                '2_top': { commission: 15, payout: 65, bonus: 0 },
+                '2_bottom': { commission: 15, payout: 65, bonus: 0 }
+              }
+            };
+            return defaults[lotteryType] || defaults['thai'];
+          };
 
-        if (isPoySettingsCmd) {
-          try {
+          // ─── COMMAND: /ดูอั้นเฉพาะ หรือ /ดูอั้นเฉพาะเลข ───
+          if (text === '/ดูอั้นเฉพาะ' || text === '/ดูอั้นเฉพาะเลข') {
+            // 1. Group check
             if (!groupLink) {
-              await sendLineReply(replyToken, `❌ คำสั่งนี้สามารถใช้งานได้เฉพาะในกลุ่มแชทเท่านั้นค่ะ`);
+              await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถเรียกดูข้อมูลยอดอั้นเฉพาะเลขได้`);
               continue;
             }
+            const listDealerId = groupLink.dealer_id;
+            const listLotteryType = groupLink.lottery_type;
 
-            const dealerId = activeDealerId;
-            if (!dealerId) {
-              await sendLineReply(replyToken, `❌ ไม่พบข้อมูลเจ้ามือสำหรับกลุ่มแชทนี้`);
-              continue;
-            }
-
-            // Identify sender's profile and manager status
+            // 2. Sender profile check
             const { data: senderProfile } = await supabase
               .from('profiles')
               .select('id, role')
@@ -18911,613 +19321,393 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               .eq('is_active', true)
               .maybeSingle();
 
-            const { data: managerRecord } = await supabase
-              .from('line_managers')
-              .select('id, role')
-              .eq('dealer_id', dealerId)
-              .eq('line_user_id', userId)
-              .eq('is_active', true)
-              .maybeSingle();
-
-            const isStaff = senderProfile?.role === 'dealer' || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-            const isAdminOrDealer = isStaff || (managerRecord && managerRecord.role === 'admin');
-
-            const currentDealerPoy = groupLink.dealer_poy_display || 'normal';
-            const currentPoyDisplay = groupLink.poy_display || 'open';
-
-            if (normText === '/โพยปิด' || normText === '/โพยเปิด') {
-              if (!isAdminOrDealer) {
-                if (currentDealerPoy === 'force_close') {
-                  await sendLineReply(replyToken, `❌ ขออภัยค่ะ ขณะนี้เจ้ามือได้ทำการปิดการแสดงผลโพยในระบบหลักทุกกลุ่มชั่วคราว สมาชิกไม่สามารถเปลี่ยนสถานะได้ค่ะ`);
-                  continue;
-                }
-
-                if (normText === '/โพยเปิด') {
-                  if (currentPoyDisplay === 'close') {
-                    const { error: updateErr } = await supabase
-                      .from('line_groups')
-                      .update({ poy_display: 'open' })
-                      .eq('line_group_id', groupId);
-
-                    if (updateErr) throw updateErr;
-                    groupLink.poy_display = 'open';
-                    await sendLineReply(replyToken, `✅ เปิดการแสดงผลใบโพยสำหรับกลุ่มนี้เรียบร้อยแล้วค่ะ!`);
-                  } else {
-                    await sendLineReply(replyToken, `💡 ระบบแสดงใบโพยของกลุ่มนี้เปิดใช้งานอยู่แล้วค่ะ`);
-                  }
-                } else { // /โพยปิด
-                  const { error: updateErr } = await supabase
-                    .from('line_groups')
-                    .update({ poy_display: 'close' })
-                    .eq('line_group_id', groupId);
-
-                  if (updateErr) throw updateErr;
-                  groupLink.poy_display = 'close';
-                  await sendLineReply(replyToken, `✅ ปิดการแสดงผลใบโพยสำหรับกลุ่มนี้เรียบร้อยแล้วค่ะ!`);
-                }
-              } else {
-                // Admin or authorized staff can toggle immediately
-                const targetDisplay = normText === '/โพยเปิด' ? 'open' : 'close';
-                const { error: updateErr } = await supabase
-                  .from('line_groups')
-                  .update({ poy_display: targetDisplay })
-                  .eq('line_group_id', groupId);
-
-                if (updateErr) throw updateErr;
-                groupLink.poy_display = targetDisplay;
-                const label = targetDisplay === 'open' ? 'เปิด' : 'ปิด';
-                await sendLineReply(replyToken, `✅ ${label}การแสดงผลใบโพยสำหรับกลุ่มนี้เรียบร้อยแล้วค่ะ!`);
-              }
-            } else { // /โพยเต็ม or /โพยย่อ
-              const targetFormat = normText === '/โพยเต็ม' ? 'full' : 'short';
-              const { error: updateErr } = await supabase
-                .from('line_groups')
-                .update({ poy_format: targetFormat })
-                .eq('line_group_id', groupId);
-
-              if (updateErr) throw updateErr;
-              groupLink.poy_format = targetFormat;
-              const formatLabel = targetFormat === 'full' ? 'แบบเต็ม' : 'แบบย่อ';
-              await sendLineReply(replyToken, `✅ ตั้งค่ารูปแบบใบโพยในกลุ่มนี้เป็น "${formatLabel}" เรียบร้อยแล้วค่ะ!`);
+            if (!senderProfile) {
+              await sendLineReply(replyToken, [
+                `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
+                userId
+              ]);
+              continue;
             }
-          } catch (err: any) {
-            console.error("Error setting poy display mode:", err);
-            await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการทำรายการ: ${err.message}`);
-          }
-          continue;
-        }
 
-        // ─── HELPERS FOR LIMITS AND RATES ───
-        const mapThaiToLotteryType = (word: string): string | null => {
-          const w = word.trim().toLowerCase();
-          if (/^(ไทย|thai)$/.test(w)) return 'thai';
-          if (/^(ลาว|lao)$/.test(w)) return 'lao';
-          if (/^(ฮานอย|hanoi)$/.test(w)) return 'hanoi';
-          if (/^(หุ้น|stock)$/.test(w)) return 'stock';
-          if (/^(ยี่กี|yeekee)$/.test(w)) return 'yeekee';
-          return null;
-        };
-
-        const mapThaiToBetType = (thaiWord: string, isLaoOrHanoi: boolean): string | null => {
-          const w = thaiWord.trim().replace(/\s+/g, '');
-          if (/^(ลอยบน|วิ่งบน|วิ่ง)$/.test(w)) return 'run_top';
-          if (/^(ลอยล่าง|วิ่งล่าง)$/.test(w)) return 'run_bottom';
-          if (/^(ปักบน)$/.test(w)) return 'pak_top';
-          if (/^(ปักล่าง)$/.test(w)) return 'pak_bottom';
-          if (/^(2ตัวบน|2บน|บน2)$/.test(w)) return '2_top';
-          if (/^(2ตัวหน้า|2หน้า)$/.test(w)) return '2_front';
-          if (/^(2ตัวถ่าง|2ถ่าง)$/.test(w)) return '2_center';
-          if (/^(2ตัวลอย|2ลอย)$/.test(w)) return '2_run';
-          if (/^(2ตัวล่าง|2ล่าง|ล่าง2)$/.test(w)) return '2_bottom';
-          if (/^(3ตัวบน|3บน|3ตัวตรง|3ตรง|ตรง)$/.test(w)) {
-            return isLaoOrHanoi ? '3_straight' : '3_top';
-          }
-          if (/^(3ตัวโต๊ด|3โต๊ด|โต๊ด|โตด)$/.test(w)) {
-            return isLaoOrHanoi ? '3_tod_single' : '3_tod';
-          }
-          if (/^(3ตัวล่าง|3ล่าง)$/.test(w)) return '3_bottom';
-          if (/^(4ตัวลอย|4ลอย)$/.test(w)) return '4_float';
-          if (/^(5ตัวลอย|5ลอย)$/.test(w)) return '5_float';
-          if (/^(4ตัวชุด|4ชุด)$/.test(w)) return '4_set';
-          return null;
-        };
-
-        const getBetTypeThaiLabel = (betType: string, isLaoOrHanoi: boolean): string => {
-          const LABELS: Record<string, string> = {
-            'run_top': 'ลอยบน (วิ่งบน)',
-            'run_bottom': 'ลอยล่าง (วิ่งล่าง)',
-            'pak_top': 'ปักบน',
-            'pak_bottom': 'ปักล่าง',
-            '2_top': '2 ตัวบน',
-            '2_front': '2 ตัวหน้า',
-            '2_center': '2 ตัวถ่าง',
-            '2_spread': '2 ตัวถ่าง',
-            '2_tang': '2 ตัวถ่าง',
-            '2_run': '2 ตัวลอย',
-            '2_bottom': '2 ตัวล่าง',
-            '3_top': '3 ตัวบน (ตรง)',
-            '3_straight': '3 ตัวตรง',
-            '3_tod': '3 ตัวโต๊ด',
-            '3_tod_single': '3 ตัวโต๊ด',
-            '3_bottom': '3 ตัวล่าง',
-            '4_float': '4 ตัวลอย',
-            '5_float': '5 ตัวลอย',
-            '4_set': '4 ตัวชุด'
-          };
-          return LABELS[betType] || betType;
-        };
-
-        const getDefaultSettingsObject = (lotteryType: string): any => {
-          const defaults: Record<string, any> = {
-            thai: {
-              bonusEnabled: false,
-              returnExcessOnOverflow: false,
-              'run_top': { commission: 10, payout: 3, bonus: 0 },
-              'run_bottom': { commission: 10, payout: 4, bonus: 0 },
-              'pak_top': { commission: 15, payout: 8, bonus: 0 },
-              'pak_bottom': { commission: 15, payout: 6, bonus: 0 },
-              '2_top': { commission: 15, payout: 65, bonus: 0 },
-              '2_front': { commission: 15, payout: 65, bonus: 0 },
-              '2_center': { commission: 15, payout: 65, bonus: 0 },
-              '2_run': { commission: 15, payout: 10, bonus: 0 },
-              '2_bottom': { commission: 15, payout: 65, bonus: 0 },
-              '3_top': { commission: 30, payout: 550, bonus: 0 },
-              '3_tod': { commission: 15, payout: 100, bonus: 0 },
-              '3_bottom': { commission: 15, payout: 135, bonus: 0 },
-              '4_float': { commission: 15, payout: 20, bonus: 0 },
-              '5_float': { commission: 15, payout: 10, bonus: 0 }
-            },
-            lao: {
-              bonusEnabled: false,
-              returnExcessOnOverflow: false,
-              '4_set': {
-                commission: 25,
-                setPrice: 120,
-                isSet: true,
-                prizes: {
-                  '4_straight_set': 100000,
-                  '4_tod_set': 4000,
-                  '3_straight_set': 30000,
-                  '3_tod_set': 3000,
-                  '2_front_set': 1000,
-                  '2_back_set': 1000
-                }
-              },
-              'run_top': { commission: 10, payout: 3, bonus: 0 },
-              'run_bottom': { commission: 10, payout: 4, bonus: 0 },
-              'pak_top': { commission: 20, payout: 8, bonus: 0 },
-              'pak_bottom': { commission: 20, payout: 6, bonus: 0 },
-              '2_top': { commission: 20, payout: 70, bonus: 0 },
-              '2_front': { commission: 20, payout: 70, bonus: 0 },
-              '2_center': { commission: 20, payout: 70, bonus: 0 },
-              '2_run': { commission: 20, payout: 10, bonus: 0 },
-              '2_bottom': { commission: 20, payout: 70, bonus: 0 },
-              '3_straight': { commission: 20, payout: 550, bonus: 0 },
-              '3_tod_single': { commission: 20, payout: 100, bonus: 0 },
-              '4_float': { commission: 20, payout: 20, bonus: 0 },
-              '5_float': { commission: 20, payout: 10, bonus: 0 }
-            },
-            hanoi: {
-              bonusEnabled: false,
-              returnExcessOnOverflow: false,
-              '4_set': {
-                commission: 25,
-                setPrice: 120,
-                isSet: true,
-                prizes: {
-                  '4_straight_set': 100000,
-                  '4_tod_set': 4000,
-                  '3_straight_set': 30000,
-                  '3_tod_set': 3000,
-                  '2_front_set': 1000,
-                  '2_back_set': 1000
-                }
-              },
-              'run_top': { commission: 10, payout: 3, bonus: 0 },
-              'run_bottom': { commission: 10, payout: 4, bonus: 0 },
-              'pak_top': { commission: 20, payout: 8, bonus: 0 },
-              'pak_bottom': { commission: 20, payout: 6, bonus: 0 },
-              '2_top': { commission: 20, payout: 70, bonus: 0 },
-              '2_front': { commission: 20, payout: 70, bonus: 0 },
-              '2_center': { commission: 20, payout: 70, bonus: 0 },
-              '2_run': { commission: 20, payout: 10, bonus: 0 },
-              '2_bottom': { commission: 20, payout: 70, bonus: 0 },
-              '3_straight': { commission: 20, payout: 550, bonus: 0 },
-              '3_tod_single': { commission: 20, payout: 100, bonus: 0 },
-              '4_float': { commission: 20, payout: 20, bonus: 0 },
-              '5_float': { commission: 20, payout: 10, bonus: 0 }
-            },
-            stock: {
-              bonusEnabled: false,
-              returnExcessOnOverflow: false,
-              '2_top': { commission: 15, payout: 65, bonus: 0 },
-              '2_bottom': { commission: 15, payout: 65, bonus: 0 }
+            // Check if sender has authority
+            const targetDealerId = listDealerId;
+            const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+            let isManagerSender = false;
+            if (!isStaffSender && targetDealerId) {
+              const { data: mgr } = await supabase
+                .from('line_managers')
+                .select('id')
+                .eq('dealer_id', targetDealerId)
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle();
+              isManagerSender = !!mgr;
             }
-          };
-          return defaults[lotteryType] || defaults['thai'];
-        };
+            const isAuthorized = isStaffSender || isManagerSender;
 
-        // ─── COMMAND: /ดูอั้นเฉพาะ หรือ /ดูอั้นเฉพาะเลข ───
-        if (text === '/ดูอั้นเฉพาะ' || text === '/ดูอั้นเฉพาะเลข') {
-          // 1. Group check
-          if (!groupLink) {
-            await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถเรียกดูข้อมูลยอดอั้นเฉพาะเลขได้`);
-            continue;
-          }
-          const listDealerId = groupLink.dealer_id;
-          const listLotteryType = groupLink.lottery_type;
+            if (!isAuthorized) {
+              await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตรวจสอบยอดอั้นเฉพาะเลขได้`);
+              continue;
+            }
+            if (!isPrivateChat && !groupLink.is_admin_group) {
+              await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+              continue;
+            }
 
-          // 2. Sender profile check
-          const { data: senderProfile } = await supabase
-            .from('profiles')
-            .select('id, role')
-            .eq('line_user_id', userId)
-            .eq('is_active', true)
-            .maybeSingle();
+            // Find the active round
+            const { data: targetRounds } = await supabase
+              .from('lottery_rounds')
+              .select('*')
+              .eq('dealer_id', listDealerId)
+              .eq('lottery_type', listLotteryType)
+              .in('status', ['open', 'closed'])
+              .is('dealer_deleted_at', null)
+              .is('audit_locked_at', null)
+              .order('close_time', { ascending: false })
+              .limit(1);
 
-          if (!senderProfile) {
-            await sendLineReply(replyToken, [
-              `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
-              userId
-            ]);
-            continue;
-          }
+            const activeRound = targetRounds?.[0];
+            if (!activeRound) {
+              await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่เปิดรับแทงค่ะ`);
+              continue;
+            }
 
-          // Check if sender has authority
-          const targetDealerId = listDealerId;
-          const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-          let isManagerSender = false;
-          if (!isStaffSender && targetDealerId) {
-            const { data: mgr } = await supabase
-              .from('line_managers')
-              .select('id')
-              .eq('dealer_id', targetDealerId)
-              .eq('line_user_id', userId)
+            // Fetch specific number limits for this round
+            const { data: numberLimits, error: nlErr } = await supabase
+              .from('number_limits')
+              .select('*')
+              .eq('round_id', activeRound.id)
               .eq('is_active', true)
-              .maybeSingle();
-            isManagerSender = !!mgr;
-          }
-          const isAuthorized = isStaffSender || isManagerSender;
+              .order('numbers', { ascending: true });
 
-          if (!isAuthorized) {
-            await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตรวจสอบยอดอั้นเฉพาะเลขได้`);
-            continue;
-          }
-          if (!isPrivateChat && !groupLink.is_admin_group) {
-            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
-            continue;
-          }
+            if (nlErr) {
+              await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการดึงข้อมูลเลขอั้นเฉพาะเลข`);
+              continue;
+            }
 
-          // Find the active round
-          const { data: targetRounds } = await supabase
-            .from('lottery_rounds')
-            .select('*')
-            .eq('dealer_id', listDealerId)
-            .eq('lottery_type', listLotteryType)
-            .in('status', ['open', 'closed'])
-            .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
-            .order('close_time', { ascending: false })
-            .limit(1);
+            const lotteryNameThai = {
+              thai: 'หวยไทย',
+              lao: 'หวยลาว',
+              hanoi: 'หวยฮานอย',
+              stock: 'หวยหุ้น',
+              yeekee: 'หวยยี่กี'
+            }[listLotteryType] || listLotteryType.toUpperCase();
 
-          const activeRound = targetRounds?.[0];
-          if (!activeRound) {
-            await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่เปิดรับแทงค่ะ`);
-            continue;
-          }
+            const roundDateStr = getRoundDisplayDate(activeRound, false);
+            let out = `📋 รายการตั้งอั้นเฉพาะเลข ${lotteryNameThai}\n`;
+            out += `งวดวันที่: ${roundDateStr}\n`;
+            out += `----------------------\n`;
 
-          // Fetch specific number limits for this round
-          const { data: numberLimits, error: nlErr } = await supabase
-            .from('number_limits')
-            .select('*')
-            .eq('round_id', activeRound.id)
-            .eq('is_active', true)
-            .order('numbers', { ascending: true });
+            if (!numberLimits || numberLimits.length === 0) {
+              out += `ℹ️ ยังไม่มีการตั้งอั้นเฉพาะเลขในงวดนี้ค่ะ\n`;
+            } else {
+              const setPrice = activeRound.set_prices?.['4_top'] || 120;
+              // Group specific limits by number & limit type to display them nicely
+              const grouped = new Map<string, {
+                numbers: string;
+                limitType: 'limited' | 'blocked';
+                maxAmount: number;
+                payoutPercent: number;
+                includeReversed: boolean;
+                betTypes: string[];
+              }>();
 
-          if (nlErr) {
-            await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการดึงข้อมูลเลขอั้นเฉพาะเลข`);
-            continue;
-          }
-
-          const lotteryNameThai = {
-            thai: 'หวยไทย',
-            lao: 'หวยลาว',
-            hanoi: 'หวยฮานอย',
-            stock: 'หวยหุ้น',
-            yeekee: 'หวยยี่กี'
-          }[listLotteryType] || listLotteryType.toUpperCase();
-
-          const roundDateStr = getRoundDisplayDate(activeRound, false);
-          let out = `📋 รายการตั้งอั้นเฉพาะเลข ${lotteryNameThai}\n`;
-          out += `งวดวันที่: ${roundDateStr}\n`;
-          out += `----------------------\n`;
-
-          if (!numberLimits || numberLimits.length === 0) {
-            out += `ℹ️ ยังไม่มีการตั้งอั้นเฉพาะเลขในงวดนี้ค่ะ\n`;
-          } else {
-            const setPrice = activeRound.set_prices?.['4_top'] || 120;
-            // Group specific limits by number & limit type to display them nicely
-            const grouped = new Map<string, {
-              numbers: string;
-              limitType: 'limited' | 'blocked';
-              maxAmount: number;
-              payoutPercent: number;
-              includeReversed: boolean;
-              betTypes: string[];
-            }>();
-
-            numberLimits.forEach((nl: any) => {
-              const key = `${nl.numbers}|${nl.limit_type}|${nl.max_amount}|${nl.payout_percent}|${nl.include_reversed}`;
-              if (!grouped.has(key)) {
-                grouped.set(key, {
-                  numbers: nl.numbers,
-                  limitType: nl.limit_type,
-                  maxAmount: Number(nl.max_amount),
-                  payoutPercent: Number(nl.payout_percent),
-                  includeReversed: !!nl.include_reversed,
-                  betTypes: []
-                });
-              }
-              grouped.get(key)!.betTypes.push(nl.bet_type);
-            });
-
-            for (const item of grouped.values()) {
-              // Translate bet types to Thai labels
-              const betTypeLabels = item.betTypes.map(bt => {
-                if (bt === 'run_top') return 'ลอยบน';
-                if (bt === 'run_bottom') return 'ลอยล่าง';
-                if (bt === 'pak_top') return 'ปักบน';
-                if (bt === 'pak_bottom') return 'ปักล่าง';
-                if (bt === '2_top') return 'บน';
-                if (bt === '2_bottom') return 'ล่าง';
-                if (bt === '2_front') return 'หน้า';
-                if (bt === '2_center') return 'ถ่าง';
-                if (bt === '2_run') return '2ตัวลอย';
-                if (bt === '3_top') return listLotteryType === 'thai' ? 'บน' : 'ตรง';
-                if (bt === '3_tod') return 'โต๊ด';
-                if (bt === '3_bottom') return 'ล่าง';
-                if (bt === '4_set') return '4ตัวชุด';
-                if (bt === '3_set') return '3ตรงชุด';
-                if (bt === '4_float') return 'ลอยแพ';
-                if (bt === '5_float') return '5ลอยแพ';
-                return bt;
+              numberLimits.forEach((nl: any) => {
+                const key = `${nl.numbers}|${nl.limit_type}|${nl.max_amount}|${nl.payout_percent}|${nl.include_reversed}`;
+                if (!grouped.has(key)) {
+                  grouped.set(key, {
+                    numbers: nl.numbers,
+                    limitType: nl.limit_type,
+                    maxAmount: Number(nl.max_amount),
+                    payoutPercent: Number(nl.payout_percent),
+                    includeReversed: !!nl.include_reversed,
+                    betTypes: []
+                  });
+                }
+                grouped.get(key)!.betTypes.push(nl.bet_type);
               });
 
-              const typeStr = betTypeLabels.join(', ');
-              const reverseSuffix = item.includeReversed ? ' (กลับ)' : '';
-              
-              if (item.limitType === 'blocked') {
-                out += `🚫 ${item.numbers} (${typeStr}): ปิดรับ${reverseSuffix}\n`;
-              } else {
-                const isSetType = item.betTypes.includes('4_set') || item.betTypes.includes('3_set');
-                let amountLabel = '';
-                if (isSetType) {
-                  const sets = Math.round(item.maxAmount / setPrice);
-                  amountLabel = `${sets.toLocaleString('th-TH')} ชุด`;
+              for (const item of grouped.values()) {
+                // Translate bet types to Thai labels
+                const betTypeLabels = item.betTypes.map(bt => {
+                  if (bt === 'run_top') return 'ลอยบน';
+                  if (bt === 'run_bottom') return 'ลอยล่าง';
+                  if (bt === 'pak_top') return 'ปักบน';
+                  if (bt === 'pak_bottom') return 'ปักล่าง';
+                  if (bt === '2_top') return 'บน';
+                  if (bt === '2_bottom') return 'ล่าง';
+                  if (bt === '2_front') return 'หน้า';
+                  if (bt === '2_center') return 'ถ่าง';
+                  if (bt === '2_run') return '2ตัวลอย';
+                  if (bt === '3_top') return listLotteryType === 'thai' ? 'บน' : 'ตรง';
+                  if (bt === '3_tod') return 'โต๊ด';
+                  if (bt === '3_bottom') return 'ล่าง';
+                  if (bt === '4_set') return '4ตัวชุด';
+                  if (bt === '3_set') return '3ตรงชุด';
+                  if (bt === '4_float') return 'ลอยแพ';
+                  if (bt === '5_float') return '5ลอยแพ';
+                  return bt;
+                });
+
+                const typeStr = betTypeLabels.join(', ');
+                const reverseSuffix = item.includeReversed ? ' (กลับ)' : '';
+
+                if (item.limitType === 'blocked') {
+                  out += `🚫 ${item.numbers} (${typeStr}): ปิดรับ${reverseSuffix}\n`;
                 } else {
-                  amountLabel = `฿${item.maxAmount.toLocaleString('th-TH')}`;
+                  const isSetType = item.betTypes.includes('4_set') || item.betTypes.includes('3_set');
+                  let amountLabel = '';
+                  if (isSetType) {
+                    const sets = Math.round(item.maxAmount / setPrice);
+                    amountLabel = `${sets.toLocaleString('th-TH')} ชุด`;
+                  } else {
+                    amountLabel = `฿${item.maxAmount.toLocaleString('th-TH')}`;
+                  }
+                  const payLabel = item.payoutPercent !== 100 ? ` จ่าย ${item.payoutPercent}%` : '';
+                  out += `⚠️ ${item.numbers} (${typeStr}): ${amountLabel}${payLabel}${reverseSuffix}\n`;
                 }
-                const payLabel = item.payoutPercent !== 100 ? ` จ่าย ${item.payoutPercent}%` : '';
-                out += `⚠️ ${item.numbers} (${typeStr}): ${amountLabel}${payLabel}${reverseSuffix}\n`;
               }
             }
-          }
-          out += `----------------------`;
-          await sendLineReply(replyToken, out);
-          continue;
-        }
-
-        // ─── COMMAND: /ตั้งอั้นเฉพาะ หรือ /ตั้งอั้นเฉพาะเลข ───
-        if (text.startsWith('/ตั้งอั้นเฉพาะ') || text.startsWith('/ตั้งอั้นเฉพาะเลข')) {
-          // 1. Group check
-          if (!groupLink) {
-            await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถตั้งอั้นเฉพาะเลขได้`);
-            continue;
-          }
-          const listDealerId = groupLink.dealer_id;
-          const listLotteryType = groupLink.lottery_type;
-
-          // 2. Sender profile check
-          const { data: senderProfile } = await supabase
-            .from('profiles')
-            .select('id, role')
-            .eq('line_user_id', userId)
-            .eq('is_active', true)
-            .maybeSingle();
-
-          if (!senderProfile) {
-            await sendLineReply(replyToken, [
-              `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
-              userId
-            ]);
+            out += `----------------------`;
+            await sendLineReply(replyToken, out);
             continue;
           }
 
-          // Check if sender has authority
-          const targetDealerId = listDealerId;
-          const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-          let isManagerSender = false;
-          if (!isStaffSender && targetDealerId) {
-            const { data: mgr } = await supabase
-              .from('line_managers')
-              .select('id')
-              .eq('dealer_id', targetDealerId)
+          // ─── COMMAND: /ตั้งอั้นเฉพาะ หรือ /ตั้งอั้นเฉพาะเลข ───
+          if (text.startsWith('/ตั้งอั้นเฉพาะ') || text.startsWith('/ตั้งอั้นเฉพาะเลข')) {
+            // 1. Group check
+            if (!groupLink) {
+              await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถตั้งอั้นเฉพาะเลขได้`);
+              continue;
+            }
+            const listDealerId = groupLink.dealer_id;
+            const listLotteryType = groupLink.lottery_type;
+
+            // 2. Sender profile check
+            const { data: senderProfile } = await supabase
+              .from('profiles')
+              .select('id, role')
               .eq('line_user_id', userId)
               .eq('is_active', true)
               .maybeSingle();
-            isManagerSender = !!mgr;
-          }
-          const isAuthorized = isStaffSender || isManagerSender;
 
-          if (!isAuthorized) {
-            await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตั้งค่าอั้นเฉพาะเลขได้`);
-            continue;
-          }
-          if (!isPrivateChat && !groupLink.is_admin_group) {
-            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
-            continue;
-          }
-
-          // Find the active round
-          const { data: targetRounds } = await supabase
-            .from('lottery_rounds')
-            .select('*')
-            .eq('dealer_id', listDealerId)
-            .eq('lottery_type', listLotteryType)
-            .in('status', ['open', 'closed'])
-            .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
-            .order('close_time', { ascending: false })
-            .limit(1);
-
-          const activeRound = targetRounds?.[0];
-          if (!activeRound) {
-            await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่เปิดอยู่สำหรับการตั้งอั้นเฉพาะเลข`);
-            continue;
-          }
-
-          // Split input by newlines
-          const lines = text.split('\n').map(l => l.trim()).filter(l => l);
-          if (lines.length === 0) continue;
-
-          // Extract commands list (skip command header if standalone line)
-          let rawLines = lines;
-          const firstLine = lines[0];
-          if (firstLine.startsWith('/ตั้งอั้นเฉพาะ') || firstLine.startsWith('/ตั้งอั้นเฉพาะเลข')) {
-            const restOfFirstLine = firstLine.replace(/^\/ตั้งอั้นเฉพาะ(เลข)?/, '').trim();
-            if (restOfFirstLine) {
-              rawLines = [restOfFirstLine, ...lines.slice(1)];
-            } else {
-              rawLines = lines.slice(1);
+            if (!senderProfile) {
+              await sendLineReply(replyToken, [
+                `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
+                userId
+              ]);
+              continue;
             }
-          }
 
-          if (rawLines.length === 0) {
-            await sendLineReply(replyToken, `❌ กรุณาระบุเลขและเงื่อนไขการอั้นเฉพาะ เช่น\n/ตั้งอั้นเฉพาะ 12 5000 50% ก\n/ตั้งอั้นเฉพาะ 99 บน ปิด`);
-            continue;
-          }
+            // Check if sender has authority
+            const targetDealerId = listDealerId;
+            const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+            let isManagerSender = false;
+            if (!isStaffSender && targetDealerId) {
+              const { data: mgr } = await supabase
+                .from('line_managers')
+                .select('id')
+                .eq('dealer_id', targetDealerId)
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle();
+              isManagerSender = !!mgr;
+            }
+            const isAuthorized = isStaffSender || isManagerSender;
 
-          // Expand comma-separated numbers in lines
-          const expandedRawLines: string[] = [];
-          for (const line of rawLines) {
-            const cleanCommasLine = line.replace(/\s*,\s*/g, ',');
-            const cleanLine = cleanCommasLine.trim().replace(/\s+/g, ' ');
-            if (!cleanLine) continue;
+            if (!isAuthorized) {
+              await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตั้งค่าอั้นเฉพาะเลขได้`);
+              continue;
+            }
+            if (!isPrivateChat && !groupLink.is_admin_group) {
+              await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+              continue;
+            }
 
-            const firstSpaceIndex = cleanLine.indexOf(' ');
-            const firstToken = firstSpaceIndex !== -1 ? cleanLine.slice(0, firstSpaceIndex) : cleanLine;
+            // Find the active round
+            const { data: targetRounds } = await supabase
+              .from('lottery_rounds')
+              .select('*')
+              .eq('dealer_id', listDealerId)
+              .eq('lottery_type', listLotteryType)
+              .in('status', ['open', 'closed'])
+              .is('dealer_deleted_at', null)
+              .is('audit_locked_at', null)
+              .order('close_time', { ascending: false })
+              .limit(1);
 
-            if (firstToken.includes(',')) {
-              const parts = firstToken.split(',').map(p => p.trim()).filter(p => /^\d+$/.test(p));
-              if (parts.length > 0) {
-                const remainingLine = firstSpaceIndex !== -1 ? cleanLine.slice(firstSpaceIndex) : '';
-                for (const part of parts) {
-                  expandedRawLines.push(part + remainingLine);
+            const activeRound = targetRounds?.[0];
+            if (!activeRound) {
+              await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่เปิดอยู่สำหรับการตั้งอั้นเฉพาะเลข`);
+              continue;
+            }
+
+            // Split input by newlines
+            const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+            if (lines.length === 0) continue;
+
+            // Extract commands list (skip command header if standalone line)
+            let rawLines = lines;
+            const firstLine = lines[0];
+            if (firstLine.startsWith('/ตั้งอั้นเฉพาะ') || firstLine.startsWith('/ตั้งอั้นเฉพาะเลข')) {
+              const restOfFirstLine = firstLine.replace(/^\/ตั้งอั้นเฉพาะ(เลข)?/, '').trim();
+              if (restOfFirstLine) {
+                rawLines = [restOfFirstLine, ...lines.slice(1)];
+              } else {
+                rawLines = lines.slice(1);
+              }
+            }
+
+            if (rawLines.length === 0) {
+              await sendLineReply(replyToken, `❌ กรุณาระบุเลขและเงื่อนไขการอั้นเฉพาะ เช่น\n/ตั้งอั้นเฉพาะ 12 5000 50% ก\n/ตั้งอั้นเฉพาะ 99 บน ปิด`);
+              continue;
+            }
+
+            // Expand comma-separated numbers in lines
+            const expandedRawLines: string[] = [];
+            for (const line of rawLines) {
+              const cleanCommasLine = line.replace(/\s*,\s*/g, ',');
+              const cleanLine = cleanCommasLine.trim().replace(/\s+/g, ' ');
+              if (!cleanLine) continue;
+
+              const firstSpaceIndex = cleanLine.indexOf(' ');
+              const firstToken = firstSpaceIndex !== -1 ? cleanLine.slice(0, firstSpaceIndex) : cleanLine;
+
+              if (firstToken.includes(',')) {
+                const parts = firstToken.split(',').map(p => p.trim()).filter(p => /^\d+$/.test(p));
+                if (parts.length > 0) {
+                  const remainingLine = firstSpaceIndex !== -1 ? cleanLine.slice(firstSpaceIndex) : '';
+                  for (const part of parts) {
+                    expandedRawLines.push(part + remainingLine);
+                  }
+                } else {
+                  expandedRawLines.push(line);
                 }
               } else {
                 expandedRawLines.push(line);
               }
-            } else {
-              expandedRawLines.push(line);
-            }
-          }
-
-          const setPrice = activeRound.set_prices?.['4_top'] || 120;
-          let successCount = 0;
-          let failCount = 0;
-          const successDetails: string[] = [];
-
-          for (const line of expandedRawLines) {
-            const parsed = parseSpecificLimitLine(line, listLotteryType, setPrice);
-            if (!parsed) {
-              failCount++;
-              continue;
             }
 
-            const { numbers, betTypes, maxAmount, payoutPercent, limitType, includeReversed, isDelete, combinations3 } = parsed;
+            const setPrice = activeRound.set_prices?.['4_top'] || 120;
+            let successCount = 0;
+            let failCount = 0;
+            const successDetails: string[] = [];
 
-            if (isDelete) {
-              // 1. Fetch active limits for the round and bet types to conditionally update/delete
-              const { data: activeLimits } = await supabase
-                .from('number_limits')
-                .select('*')
-                .eq('round_id', activeRound.id)
-                .in('bet_type', betTypes);
-
-              let targets = [numbers];
-              if (combinations3 && combinations3.length > 0) {
-                targets = combinations3;
-              } else if (includeReversed) {
-                targets = [numbers, ...getPermutations(numbers)];
+            for (const line of expandedRawLines) {
+              const parsed = parseSpecificLimitLine(line, listLotteryType, setPrice);
+              if (!parsed) {
+                failCount++;
+                continue;
               }
-              targets = Array.from(new Set(targets));
 
-              if (activeLimits && activeLimits.length > 0) {
-                for (const targetNum of targets) {
-                  for (const bt of betTypes) {
-                    const matchingRows = activeLimits.filter(nl => 
-                      nl.bet_type === bt && 
-                      (nl.numbers === targetNum || (nl.reversed_numbers && nl.reversed_numbers.includes(targetNum)))
-                    );
+              const { numbers, betTypes, maxAmount, payoutPercent, limitType, includeReversed, isDelete, combinations3 } = parsed;
 
-                    for (const row of matchingRows) {
-                      if (includeReversed) {
-                        // Delete entire row
-                        await supabase
-                          .from('number_limits')
-                          .delete()
-                          .eq('id', row.id);
-                      } else {
-                        if (row.numbers === targetNum) {
-                          if (row.include_reversed && row.reversed_numbers && row.reversed_numbers.length > 0) {
-                            const newMain = row.reversed_numbers[0];
-                            const newReverses = row.reversed_numbers.slice(1);
+              if (isDelete) {
+                // 1. Fetch active limits for the round and bet types to conditionally update/delete
+                const { data: activeLimits } = await supabase
+                  .from('number_limits')
+                  .select('*')
+                  .eq('round_id', activeRound.id)
+                  .in('bet_type', betTypes);
+
+                let targets = [numbers];
+                if (combinations3 && combinations3.length > 0) {
+                  targets = combinations3;
+                } else if (includeReversed) {
+                  targets = [numbers, ...getPermutations(numbers)];
+                }
+                targets = Array.from(new Set(targets));
+
+                if (activeLimits && activeLimits.length > 0) {
+                  for (const targetNum of targets) {
+                    for (const bt of betTypes) {
+                      const matchingRows = activeLimits.filter(nl =>
+                        nl.bet_type === bt &&
+                        (nl.numbers === targetNum || (nl.reversed_numbers && nl.reversed_numbers.includes(targetNum)))
+                      );
+
+                      for (const row of matchingRows) {
+                        if (includeReversed) {
+                          // Delete entire row
+                          await supabase
+                            .from('number_limits')
+                            .delete()
+                            .eq('id', row.id);
+                        } else {
+                          if (row.numbers === targetNum) {
+                            if (row.include_reversed && row.reversed_numbers && row.reversed_numbers.length > 0) {
+                              const newMain = row.reversed_numbers[0];
+                              const newReverses = row.reversed_numbers.slice(1);
+                              await supabase
+                                .from('number_limits')
+                                .update({
+                                  numbers: newMain,
+                                  include_reversed: newReverses.length > 0,
+                                  reversed_numbers: newReverses,
+                                  updated_at: new Date().toISOString()
+                                })
+                                .eq('id', row.id);
+                            } else {
+                              await supabase
+                                .from('number_limits')
+                                .delete()
+                                .eq('id', row.id);
+                            }
+                          } else {
+                            const newReverses = row.reversed_numbers.filter((rn: string) => rn !== targetNum);
                             await supabase
                               .from('number_limits')
                               .update({
-                                numbers: newMain,
                                 include_reversed: newReverses.length > 0,
                                 reversed_numbers: newReverses,
                                 updated_at: new Date().toISOString()
                               })
                               .eq('id', row.id);
-                          } else {
-                            await supabase
-                              .from('number_limits')
-                              .delete()
-                              .eq('id', row.id);
                           }
-                        } else {
-                          const newReverses = row.reversed_numbers.filter((rn: string) => rn !== targetNum);
-                          await supabase
-                            .from('number_limits')
-                            .update({
-                              include_reversed: newReverses.length > 0,
-                              reversed_numbers: newReverses,
-                              updated_at: new Date().toISOString()
-                            })
-                            .eq('id', row.id);
                         }
                       }
                     }
                   }
                 }
-              }
 
-              const revSuffix = includeReversed ? ' และตัวกลับ' : '';
-              successDetails.push(`ลบอั้นเลข ${numbers}${revSuffix}`);
-              successCount++;
-            } else {
-              // Upsert records
-              if (combinations3 && combinations3.length > 0) {
-                // Upsert for combinations of 3 digits
-                for (const combo of combinations3) {
-                  const reversedNumbers = includeReversed ? getPermutations(combo).filter(p => p !== combo) : [];
+                const revSuffix = includeReversed ? ' และตัวกลับ' : '';
+                successDetails.push(`ลบอั้นเลข ${numbers}${revSuffix}`);
+                successCount++;
+              } else {
+                // Upsert records
+                if (combinations3 && combinations3.length > 0) {
+                  // Upsert for combinations of 3 digits
+                  for (const combo of combinations3) {
+                    const reversedNumbers = includeReversed ? getPermutations(combo).filter(p => p !== combo) : [];
+                    for (const bt of betTypes) {
+                      const record = {
+                        round_id: activeRound.id,
+                        bet_type: bt,
+                        numbers: combo,
+                        max_amount: maxAmount,
+                        limit_type: limitType,
+                        payout_percent: payoutPercent,
+                        include_reversed: includeReversed,
+                        reversed_numbers: reversedNumbers,
+                        is_active: true,
+                        updated_at: new Date().toISOString()
+                      };
+                      await supabase
+                        .from('number_limits')
+                        .upsert(record, { onConflict: 'round_id,bet_type,numbers' });
+                    }
+                  }
+                  const label = limitType === 'blocked' ? 'ปิดรับ' : `อั้น ${maxAmount.toLocaleString()} จ่าย ${payoutPercent}%`;
+                  const revLabel = includeReversed ? ' (กลับ)' : '';
+                  successDetails.push(`${numbers}: ตั้งเลขชุด ${label}${revLabel}`);
+                } else {
+                  // Single number
+                  const reversedNumbers = includeReversed ? getPermutations(numbers).filter(p => p !== numbers) : [];
                   for (const bt of betTypes) {
                     const record = {
                       round_id: activeRound.id,
                       bet_type: bt,
-                      numbers: combo,
+                      numbers: numbers,
                       max_amount: maxAmount,
                       limit_type: limitType,
                       payout_percent: payoutPercent,
@@ -19530,340 +19720,371 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                       .from('number_limits')
                       .upsert(record, { onConflict: 'round_id,bet_type,numbers' });
                   }
+                  const label = limitType === 'blocked' ? 'ปิดรับ' : `อั้น ${parsed.isSetLimit ? (maxAmount / setPrice) + ' ชุด' : '฿' + maxAmount.toLocaleString()} จ่าย ${payoutPercent}%`;
+                  const revLabel = includeReversed ? ' (กลับ)' : '';
+                  let typeLabel = '';
+                  if (parsed.specifiedBetTypes && parsed.specifiedBetTypes.length > 0) {
+                    const labels = parsed.specifiedBetTypes.map(bt => getThaiBetTypeLabel(bt, listLotteryType));
+                    typeLabel = ` (${labels.join(', ')})`;
+                  }
+                  successDetails.push(`${numbers}${typeLabel}: ${label}${revLabel}`);
                 }
-                const label = limitType === 'blocked' ? 'ปิดรับ' : `อั้น ${maxAmount.toLocaleString()} จ่าย ${payoutPercent}%`;
-                const revLabel = includeReversed ? ' (กลับ)' : '';
-                successDetails.push(`${numbers}: ตั้งเลขชุด ${label}${revLabel}`);
-              } else {
-                // Single number
-                const reversedNumbers = includeReversed ? getPermutations(numbers).filter(p => p !== numbers) : [];
-                for (const bt of betTypes) {
-                  const record = {
-                    round_id: activeRound.id,
-                    bet_type: bt,
-                    numbers: numbers,
-                    max_amount: maxAmount,
-                    limit_type: limitType,
-                    payout_percent: payoutPercent,
-                    include_reversed: includeReversed,
-                    reversed_numbers: reversedNumbers,
-                    is_active: true,
-                    updated_at: new Date().toISOString()
-                    };
-                  await supabase
-                    .from('number_limits')
-                    .upsert(record, { onConflict: 'round_id,bet_type,numbers' });
-                }
-                const label = limitType === 'blocked' ? 'ปิดรับ' : `อั้น ${parsed.isSetLimit ? (maxAmount/setPrice) + ' ชุด' : '฿' + maxAmount.toLocaleString()} จ่าย ${payoutPercent}%`;
-                const revLabel = includeReversed ? ' (กลับ)' : '';
-                let typeLabel = '';
-                if (parsed.specifiedBetTypes && parsed.specifiedBetTypes.length > 0) {
-                  const labels = parsed.specifiedBetTypes.map(bt => getThaiBetTypeLabel(bt, listLotteryType));
-                  typeLabel = ` (${labels.join(', ')})`;
-                }
-                successDetails.push(`${numbers}${typeLabel}: ${label}${revLabel}`);
+                successCount++;
               }
-              successCount++;
             }
-          }
 
-          let responseText = `✅ ตั้งอั้นเฉพาะเลขเสร็จเรียบร้อยแล้วค่ะ\n`;
-          responseText += `สำเร็จ: ${successCount} รายการ\n`;
-          if (failCount > 0) {
-            responseText += `ล้มเหลว: ${failCount} รายการ (รูปแบบไม่ถูกต้อง)\n`;
-          }
-          if (successDetails.length > 0) {
-            responseText += `----------------------\n`;
-            responseText += successDetails.join('\n');
-          }
+            let responseText = `✅ ตั้งอั้นเฉพาะเลขเสร็จเรียบร้อยแล้วค่ะ\n`;
+            responseText += `สำเร็จ: ${successCount} รายการ\n`;
+            if (failCount > 0) {
+              responseText += `ล้มเหลว: ${failCount} รายการ (รูปแบบไม่ถูกต้อง)\n`;
+            }
+            if (successDetails.length > 0) {
+              responseText += `----------------------\n`;
+              responseText += successDetails.join('\n');
+            }
 
-          await sendLineReply(replyToken, responseText);
-          continue;
-        }
-
-        // ─── COMMAND: /ดูอั้น ───
-        if (text === '/ดูอั้น' || text === '/limits') {
-          // 1. Group check
-          if (!groupLink) {
-            await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถเรียกดูข้อมูลยอดอั้นได้`);
-            continue;
-          }
-          const listDealerId = groupLink.dealer_id;
-          const listLotteryType = groupLink.lottery_type;
-
-          // 2. Sender profile check
-          const { data: senderProfile } = await supabase
-            .from('profiles')
-            .select('id, role')
-            .eq('line_user_id', userId)
-            .eq('is_active', true)
-            .maybeSingle();
-
-          if (!senderProfile) {
-            await sendLineReply(replyToken, [
-              `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
-              userId
-            ]);
+            await sendLineReply(replyToken, responseText);
             continue;
           }
 
-          // Check if sender has authority
-          const targetDealerId = listDealerId;
-          const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-          let isManagerSender = false;
-          if (!isStaffSender && targetDealerId) {
-            const { data: mgr } = await supabase
-              .from('line_managers')
-              .select('id')
-              .eq('dealer_id', targetDealerId)
+          // ─── COMMAND: /ดูอั้น ───
+          if (text === '/ดูอั้น' || text === '/limits') {
+            // 1. Group check
+            if (!groupLink) {
+              await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถเรียกดูข้อมูลยอดอั้นได้`);
+              continue;
+            }
+            const listDealerId = groupLink.dealer_id;
+            const listLotteryType = groupLink.lottery_type;
+
+            // 2. Sender profile check
+            const { data: senderProfile } = await supabase
+              .from('profiles')
+              .select('id, role')
               .eq('line_user_id', userId)
               .eq('is_active', true)
               .maybeSingle();
-            isManagerSender = !!mgr;
-          }
-          const isAuthorized = isStaffSender || isManagerSender;
 
-          if (!isAuthorized) {
-            await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตรวจสอบยอดอั้นหลักได้`);
-            continue;
-          }
-          if (!isPrivateChat && !groupLink.is_admin_group) {
-            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
-            continue;
-          }
+            if (!senderProfile) {
+              await sendLineReply(replyToken, [
+                `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
+                userId
+              ]);
+              continue;
+            }
 
-          // Find the active round
-          const { data: targetRounds } = await supabase
-            .from('lottery_rounds')
-            .select('*')
-            .eq('dealer_id', listDealerId)
-            .eq('lottery_type', listLotteryType)
-            .in('status', ['open', 'closed'])
-            .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
-            .order('close_time', { ascending: false })
-            .limit(1);
+            // Check if sender has authority
+            const targetDealerId = listDealerId;
+            const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+            let isManagerSender = false;
+            if (!isStaffSender && targetDealerId) {
+              const { data: mgr } = await supabase
+                .from('line_managers')
+                .select('id')
+                .eq('dealer_id', targetDealerId)
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle();
+              isManagerSender = !!mgr;
+            }
+            const isAuthorized = isStaffSender || isManagerSender;
 
-          const activeRound = targetRounds?.[0];
-          if (!activeRound) {
-            await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่เปิดรับแทงค่ะ`);
-            continue;
-          }
+            if (!isAuthorized) {
+              await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตรวจสอบยอดอั้นหลักได้`);
+              continue;
+            }
+            if (!isPrivateChat && !groupLink.is_admin_group) {
+              await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+              continue;
+            }
 
-          // Fetch type limits
-          const { data: typeLimits } = await supabase
-            .from('type_limits')
-            .select('bet_type, max_per_number')
-            .eq('round_id', activeRound.id);
+            // Find the active round
+            const { data: targetRounds } = await supabase
+              .from('lottery_rounds')
+              .select('*')
+              .eq('dealer_id', listDealerId)
+              .eq('lottery_type', listLotteryType)
+              .in('status', ['open', 'closed'])
+              .is('dealer_deleted_at', null)
+              .is('audit_locked_at', null)
+              .order('close_time', { ascending: false })
+              .limit(1);
 
-          const typeLimitsMap = new Map<string, number>();
-          typeLimits?.forEach(tl => {
-            typeLimitsMap.set(tl.bet_type, Number(tl.max_per_number));
-          });
+            const activeRound = targetRounds?.[0];
+            if (!activeRound) {
+              await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่เปิดรับแทงค่ะ`);
+              continue;
+            }
 
-          const isLaoOrHanoi = ['lao', 'hanoi'].includes(listLotteryType);
-          const defaultTabSettings = getDefaultSettingsObject(listLotteryType);
-          const allKeys = Object.keys(defaultTabSettings);
+            // Fetch type limits
+            const { data: typeLimits } = await supabase
+              .from('type_limits')
+              .select('bet_type, max_per_number')
+              .eq('round_id', activeRound.id);
 
-          const roundDateStr = getRoundDisplayDate(activeRound, false);
-          const lotteryNameThai = {
-            thai: 'หวยไทย',
-            lao: 'หวยลาว',
-            hanoi: 'หวยฮานอย',
-            stock: 'หวยหุ้น',
-            yeekee: 'หวยยี่กี'
-          }[listLotteryType] || listLotteryType.toUpperCase();
-
-          let out = `📋 ค่าอั้นตามประเภทเลข ${lotteryNameThai}\n`;
-          out += `งวดวันที่: ${roundDateStr}\n`;
-          out += `----------------------\n`;
-
-          if (isLaoOrHanoi) {
-            // Display set limits first in the top section
-            const setKeys = ['4_set', '3_set'];
-            const setLabels: Record<string, string> = {
-              '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
-              '3_set': '3 ตัวตรงชุด'
-            };
-            setKeys.forEach(k => {
-              const val = typeLimitsMap.has(k) ? typeLimitsMap.get(k)! : 999999999;
-              const limitLabel = val === 999999999 ? 'ไม่อั้น' : `${val.toLocaleString('th-TH')} ชุด`;
-              out += `${setLabels[k]}: ${limitLabel}\n`;
+            const typeLimitsMap = new Map<string, number>();
+            typeLimits?.forEach(tl => {
+              typeLimitsMap.set(tl.bet_type, Number(tl.max_per_number));
             });
+
+            const isLaoOrHanoi = ['lao', 'hanoi'].includes(listLotteryType);
+            const defaultTabSettings = getDefaultSettingsObject(listLotteryType);
+            const allKeys = Object.keys(defaultTabSettings);
+
+            const roundDateStr = getRoundDisplayDate(activeRound, false);
+            const lotteryNameThai = {
+              thai: 'หวยไทย',
+              lao: 'หวยลาว',
+              hanoi: 'หวยฮานอย',
+              stock: 'หวยหุ้น',
+              yeekee: 'หวยยี่กี'
+            }[listLotteryType] || listLotteryType.toUpperCase();
+
+            let out = `📋 ค่าอั้นตามประเภทเลข ${lotteryNameThai}\n`;
+            out += `งวดวันที่: ${roundDateStr}\n`;
             out += `----------------------\n`;
-          }
 
-          let displayKeys: string[] = [];
-          let labelsMap: Record<string, string> = {};
+            if (isLaoOrHanoi) {
+              // Display set limits first in the top section
+              const setKeys = ['4_set', '3_set'];
+              const setLabels: Record<string, string> = {
+                '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
+                '3_set': '3 ตัวตรงชุด'
+              };
+              setKeys.forEach(k => {
+                const val = typeLimitsMap.has(k) ? typeLimitsMap.get(k)! : 999999999;
+                const limitLabel = val === 999999999 ? 'ไม่อั้น' : `${val.toLocaleString('th-TH')} ชุด`;
+                out += `${setLabels[k]}: ${limitLabel}\n`;
+              });
+              out += `----------------------\n`;
+            }
 
-          if (listLotteryType === 'thai') {
-            displayKeys = [
-              'run_top', 'run_bottom', 'pak_top', 'pak_bottom',
-              '2_top', '2_front', '2_center', '2_run', '2_bottom',
-              '3_top', '3_tod', '3_bottom', '4_float', '5_float'
-            ];
-            labelsMap = {
-              run_top: 'ลอยบน:',
-              run_bottom: 'ลอยล่าง:',
-              pak_top: 'ปักบน:',
-              pak_bottom: 'ปักล่าง:',
-              '2_top': '2 ตัวบน:',
-              '2_front': '2 ตัวหน้า:',
-              '2_center': '2 ตัวถ่าง:',
-              '2_run': '2 ตัวลอย:',
-              '2_bottom': '2 ตัวล่าง:',
-              '3_top': '3 ตัวบน:',
-              '3_tod': '3 ตัวโต๊ด:',
-              '3_bottom': '3 ตัวล่าง:',
-              '4_float': '4 ตัวลอย:',
-              '5_float': '5 ตัวลอย:'
+            let displayKeys: string[] = [];
+            let labelsMap: Record<string, string> = {};
+
+            if (listLotteryType === 'thai') {
+              displayKeys = [
+                'run_top', 'run_bottom', 'pak_top', 'pak_bottom',
+                '2_top', '2_front', '2_center', '2_run', '2_bottom',
+                '3_top', '3_tod', '3_bottom', '4_float', '5_float'
+              ];
+              labelsMap = {
+                run_top: 'ลอยบน:',
+                run_bottom: 'ลอยล่าง:',
+                pak_top: 'ปักบน:',
+                pak_bottom: 'ปักล่าง:',
+                '2_top': '2 ตัวบน:',
+                '2_front': '2 ตัวหน้า:',
+                '2_center': '2 ตัวถ่าง:',
+                '2_run': '2 ตัวลอย:',
+                '2_bottom': '2 ตัวล่าง:',
+                '3_top': '3 ตัวบน:',
+                '3_tod': '3 ตัวโต๊ด:',
+                '3_bottom': '3 ตัวล่าง:',
+                '4_float': '4 ตัวลอย:',
+                '5_float': '5 ตัวลอย:'
+              };
+            } else if (isLaoOrHanoi) {
+              displayKeys = [
+                'run_top', 'run_bottom', 'pak_top', 'pak_bottom',
+                '2_top', '2_front', '2_center', '2_run', '2_bottom',
+                '3_top', '3_tod', '4_float', '5_float'
+              ];
+              labelsMap = {
+                run_top: 'ลอยบน:',
+                run_bottom: 'ลอยล่าง:',
+                pak_top: 'ปักบน:',
+                pak_bottom: 'ปักล่าง:',
+                '2_top': '2 ตัวบน:',
+                '2_front': '2 ตัวหน้า:',
+                '2_center': '2 ตัวถ่าง:',
+                '2_run': '2 ตัวลอย:',
+                '2_bottom': '2 ตัวล่าง:',
+                '3_top': '3 ตัวตรง:',
+                '3_tod': '3 ตัวโต๊ด:',
+                '4_float': '4 ตัวลอย:',
+                '5_float': '5 ตัวลอย:'
+              };
+            } else {
+              displayKeys = Object.keys(defaultTabSettings).filter(k => k !== 'bonusEnabled' && k !== 'returnExcessOnOverflow' && k !== '4_set' && k !== '3_set');
+              displayKeys.forEach(k => {
+                labelsMap[k] = getBetTypeThaiLabel(k, false) + ':';
+              });
+            }
+
+            // Helper to get length of Thai string without zero-width marks
+            const getThaiDisplayLength = (s: string): number => {
+              return s.replace(/[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g, '').length;
             };
-          } else if (isLaoOrHanoi) {
-            displayKeys = [
-              'run_top', 'run_bottom', 'pak_top', 'pak_bottom',
-              '2_top', '2_front', '2_center', '2_run', '2_bottom',
-              '3_top', '3_tod', '4_float', '5_float'
-            ];
-            labelsMap = {
-              run_top: 'ลอยบน:',
-              run_bottom: 'ลอยล่าง:',
-              pak_top: 'ปักบน:',
-              pak_bottom: 'ปักล่าง:',
-              '2_top': '2 ตัวบน:',
-              '2_front': '2 ตัวหน้า:',
-              '2_center': '2 ตัวถ่าง:',
-              '2_run': '2 ตัวลอย:',
-              '2_bottom': '2 ตัวล่าง:',
-              '3_top': '3 ตัวตรง:',
-              '3_tod': '3 ตัวโต๊ด:',
-              '4_float': '4 ตัวลอย:',
-              '5_float': '5 ตัวลอย:'
-            };
-          } else {
-            displayKeys = Object.keys(defaultTabSettings).filter(k => k !== 'bonusEnabled' && k !== 'returnExcessOnOverflow' && k !== '4_set' && k !== '3_set');
+
             displayKeys.forEach(k => {
-              labelsMap[k] = getBetTypeThaiLabel(k, false) + ':';
+              const label = labelsMap[k] || k;
+              const val = typeLimitsMap.has(k) ? typeLimitsMap.get(k)! : 999999999;
+              const limitLabel = val === 999999999 ? 'ไม่อั้น' : `${val.toLocaleString('th-TH')} บาท`;
+
+              const visibleLen = getThaiDisplayLength(label);
+              const pad = ' '.repeat(Math.max(0, 11 - visibleLen));
+              out += `${label}${pad}${limitLabel}\n`;
             });
-          }
 
-          // Helper to get length of Thai string without zero-width marks
-          const getThaiDisplayLength = (s: string): number => {
-            return s.replace(/[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g, '').length;
-          };
-
-          displayKeys.forEach(k => {
-            const label = labelsMap[k] || k;
-            const val = typeLimitsMap.has(k) ? typeLimitsMap.get(k)! : 999999999;
-            const limitLabel = val === 999999999 ? 'ไม่อั้น' : `${val.toLocaleString('th-TH')} บาท`;
-            
-            const visibleLen = getThaiDisplayLength(label);
-            const pad = ' '.repeat(Math.max(0, 11 - visibleLen));
-            out += `${label}${pad}${limitLabel}\n`;
-          });
-
-          await sendLineReply(replyToken, out);
-          continue;
-        }
-
-        // ─── COMMAND: /ตั้งอั้น ───
-        if (text.startsWith('/ตั้งอั้น')) {
-          // 1. Group check
-          if (!groupLink) {
-            await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถตั้งค่าอั้นได้`);
-            continue;
-          }
-          const listDealerId = groupLink.dealer_id;
-          const listLotteryType = groupLink.lottery_type;
-
-          // 2. Sender profile check
-          const { data: senderProfile } = await supabase
-            .from('profiles')
-            .select('id, role')
-            .eq('line_user_id', userId)
-            .eq('is_active', true)
-            .maybeSingle();
-
-          if (!senderProfile) {
-            await sendLineReply(replyToken, [
-              `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
-              userId
-            ]);
+            await sendLineReply(replyToken, out);
             continue;
           }
 
-          // Check if sender has authority
-          const targetDealerId = listDealerId;
-          const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-          let isManagerSender = false;
-          if (!isStaffSender && targetDealerId) {
-            const { data: mgr } = await supabase
-              .from('line_managers')
-              .select('id')
-              .eq('dealer_id', targetDealerId)
+          // ─── COMMAND: /ตั้งอั้น ───
+          if (text.startsWith('/ตั้งอั้น')) {
+            // 1. Group check
+            if (!groupLink) {
+              await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถตั้งค่าอั้นได้`);
+              continue;
+            }
+            const listDealerId = groupLink.dealer_id;
+            const listLotteryType = groupLink.lottery_type;
+
+            // 2. Sender profile check
+            const { data: senderProfile } = await supabase
+              .from('profiles')
+              .select('id, role')
               .eq('line_user_id', userId)
               .eq('is_active', true)
               .maybeSingle();
-            isManagerSender = !!mgr;
-          }
-          const isAuthorized = isStaffSender || isManagerSender;
 
-          if (!isAuthorized) {
-            await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตั้งค่าอั้นได้`);
-            continue;
-          }
-          if (!isPrivateChat && !groupLink.is_admin_group) {
-            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
-            continue;
-          }
+            if (!senderProfile) {
+              await sendLineReply(replyToken, [
+                `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
+                userId
+              ]);
+              continue;
+            }
 
-          // Find the active round
-          const { data: targetRounds } = await supabase
-            .from('lottery_rounds')
-            .select('*')
-            .eq('dealer_id', listDealerId)
-            .eq('lottery_type', listLotteryType)
-            .in('status', ['open', 'closed'])
-            .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
-            .order('close_time', { ascending: false })
-            .limit(1);
+            // Check if sender has authority
+            const targetDealerId = listDealerId;
+            const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+            let isManagerSender = false;
+            if (!isStaffSender && targetDealerId) {
+              const { data: mgr } = await supabase
+                .from('line_managers')
+                .select('id')
+                .eq('dealer_id', targetDealerId)
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle();
+              isManagerSender = !!mgr;
+            }
+            const isAuthorized = isStaffSender || isManagerSender;
 
-          const activeRound = targetRounds?.[0];
-          if (!activeRound) {
-            await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่เปิดอยู่สำหรับการตั้งค่าอั้น`);
-            continue;
-          }
+            if (!isAuthorized) {
+              await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตั้งค่าอั้นได้`);
+              continue;
+            }
+            if (!isPrivateChat && !groupLink.is_admin_group) {
+              await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+              continue;
+            }
 
-          const lines = text.split('\n').map(l => l.trim()).filter(l => l);
-          if (lines.length === 0) continue;
+            // Find the active round
+            const { data: targetRounds } = await supabase
+              .from('lottery_rounds')
+              .select('*')
+              .eq('dealer_id', listDealerId)
+              .eq('lottery_type', listLotteryType)
+              .in('status', ['open', 'closed'])
+              .is('dealer_deleted_at', null)
+              .is('audit_locked_at', null)
+              .order('close_time', { ascending: false })
+              .limit(1);
 
-          const isLaoOrHanoi = ['lao', 'hanoi'].includes(listLotteryType);
-          const defaultTabSettings = getDefaultSettingsObject(listLotteryType);
-          const allKeys = Object.keys(defaultTabSettings).filter(k => k !== 'bonusEnabled' && k !== 'returnExcessOnOverflow');
-          // For type_limits table, map 3_straight->3_top and 3_tod_single->3_tod to match Web UI
-          const limitsKeys = allKeys.map(k => {
-            if (k === '3_straight') return '3_top';
-            if (k === '3_tod_single') return '3_tod';
-            return k;
-          });
-          // Web UI creates 3_set separately for lao/hanoi but it's not in defaultTabSettings
-          if (isLaoOrHanoi && !limitsKeys.includes('3_set')) {
-            limitsKeys.push('3_set');
-          }
+            const activeRound = targetRounds?.[0];
+            if (!activeRound) {
+              await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่เปิดอยู่สำหรับการตั้งค่าอั้น`);
+              continue;
+            }
 
-          // Check if it's format B (e.g. "/ตั้งอั้น 1000" or "/ตั้งอั้น 0")
-          const firstLine = lines[0];
-          const param = firstLine.substring('/ตั้งอั้น'.length).trim();
+            const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+            if (lines.length === 0) continue;
 
-          if (lines.length === 1 && param && !isNaN(Number(param))) {
-            const targetLimit = parseFloat(param);
-            const upsertRows = limitsKeys.map(k => {
-              return {
-                round_id: activeRound.id,
-                bet_type: k,
-                max_per_number: targetLimit
-              };
+            const isLaoOrHanoi = ['lao', 'hanoi'].includes(listLotteryType);
+            const defaultTabSettings = getDefaultSettingsObject(listLotteryType);
+            const allKeys = Object.keys(defaultTabSettings).filter(k => k !== 'bonusEnabled' && k !== 'returnExcessOnOverflow');
+            // For type_limits table, map 3_straight->3_top and 3_tod_single->3_tod to match Web UI
+            const limitsKeys = allKeys.map(k => {
+              if (k === '3_straight') return '3_top';
+              if (k === '3_tod_single') return '3_tod';
+              return k;
             });
+            // Web UI creates 3_set separately for lao/hanoi but it's not in defaultTabSettings
+            if (isLaoOrHanoi && !limitsKeys.includes('3_set')) {
+              limitsKeys.push('3_set');
+            }
+
+            // Check if it's format B (e.g. "/ตั้งอั้น 1000" or "/ตั้งอั้น 0")
+            const firstLine = lines[0];
+            const param = firstLine.substring('/ตั้งอั้น'.length).trim();
+
+            if (lines.length === 1 && param && !isNaN(Number(param))) {
+              const targetLimit = parseFloat(param);
+              const upsertRows = limitsKeys.map(k => {
+                return {
+                  round_id: activeRound.id,
+                  bet_type: k,
+                  max_per_number: targetLimit
+                };
+              });
+
+              // Fetch existing type_limits to preserve payout rates
+              const { data: existingLimits } = await supabase
+                .from('type_limits')
+                .select('bet_type, payout_rate')
+                .eq('round_id', activeRound.id);
+
+              const existingPayoutMap = new Map<string, number>();
+              existingLimits?.forEach(el => {
+                existingPayoutMap.set(el.bet_type, Number(el.payout_rate));
+              });
+
+              const rowsWithPayout = upsertRows.map(row => {
+                const existingPayout = existingPayoutMap.get(row.bet_type);
+                const settingsKey = isLaoOrHanoi
+                  ? (row.bet_type === '3_top' ? '3_straight' : (row.bet_type === '3_tod' ? '3_tod_single' : row.bet_type))
+                  : row.bet_type;
+                const defaultPayout = defaultTabSettings[settingsKey]?.payout || 1;
+                return {
+                  ...row,
+                  payout_rate: existingPayout !== undefined ? existingPayout : defaultPayout
+                };
+              });
+
+              const { error: upsertErr } = await supabase
+                .from('type_limits')
+                .upsert(rowsWithPayout, { onConflict: 'round_id,bet_type' });
+
+              if (upsertErr) {
+                console.error("Failed to set all limits:", upsertErr);
+                await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการตั้งค่าอั้นเหมาทุกประเภท`);
+              } else {
+                await sendLineReply(replyToken, `✅ ตั้งค่าอั้นทุกประเภทเลขของงวดนี้เป็น ฿${targetLimit.toLocaleString('th-TH')} เรียบร้อยแล้วค่ะ!`);
+              }
+              continue;
+            }
+
+            // Otherwise, it's format A (multi-line list)
+            const customLines = lines.slice(0);
+            let linesToParse = customLines;
+            if (firstLine.trim() === '/ตั้งอั้น') {
+              linesToParse = lines.slice(1);
+            } else {
+              const firstLineParsed = firstLine.substring('/ตั้งอั้น'.length).trim();
+              if (firstLineParsed) {
+                linesToParse = [firstLineParsed, ...lines.slice(1)];
+              } else {
+                linesToParse = lines.slice(1);
+              }
+            }
+
+            if (linesToParse.length === 0) {
+              await sendLineReply(replyToken, `❌ กรุณาระบุรายการประเภทหวยและยอดอั้นด้วยค่ะ\nตัวอย่าง:\n/ตั้งอั้น\n2 ตัวบน 1000\n3 ตัวบน 500`);
+              continue;
+            }
 
             // Fetch existing type_limits to preserve payout rates
             const { data: existingLimits } = await supabase
@@ -19876,229 +20097,416 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               existingPayoutMap.set(el.bet_type, Number(el.payout_rate));
             });
 
-            const rowsWithPayout = upsertRows.map(row => {
-              const existingPayout = existingPayoutMap.get(row.bet_type);
-              const settingsKey = isLaoOrHanoi
-                ? (row.bet_type === '3_top' ? '3_straight' : (row.bet_type === '3_tod' ? '3_tod_single' : row.bet_type))
-                : row.bet_type;
-              const defaultPayout = defaultTabSettings[settingsKey]?.payout || 1;
-              return {
-                ...row,
-                payout_rate: existingPayout !== undefined ? existingPayout : defaultPayout
-              };
-            });
+            const rowsToUpsert: any[] = [];
+            let successCount = 0;
+            let failCount = 0;
+            const updatedLabels: string[] = [];
 
-            const { error: upsertErr } = await supabase
-              .from('type_limits')
-              .upsert(rowsWithPayout, { onConflict: 'round_id,bet_type' });
+            linesToParse.forEach(line => {
+              const cleanLine = line.trim();
+              if (!cleanLine || cleanLine.startsWith('---') || cleanLine.startsWith('___')) return;
 
-            if (upsertErr) {
-              console.error("Failed to set all limits:", upsertErr);
-              await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการตั้งค่าอั้นเหมาทุกประเภท`);
-            } else {
-              await sendLineReply(replyToken, `✅ ตั้งค่าอั้นทุกประเภทเลขของงวดนี้เป็น ฿${targetLimit.toLocaleString('th-TH')} เรียบร้อยแล้วค่ะ!`);
-            }
-            continue;
-          }
+              let keyName = '';
+              let valStr = '';
 
-          // Otherwise, it's format A (multi-line list)
-          const customLines = lines.slice(0);
-          let linesToParse = customLines;
-          if (firstLine.trim() === '/ตั้งอั้น') {
-            linesToParse = lines.slice(1);
-          } else {
-            const firstLineParsed = firstLine.substring('/ตั้งอั้น'.length).trim();
-            if (firstLineParsed) {
-              linesToParse = [firstLineParsed, ...lines.slice(1)];
-            } else {
-              linesToParse = lines.slice(1);
-            }
-          }
-
-          if (linesToParse.length === 0) {
-            await sendLineReply(replyToken, `❌ กรุณาระบุรายการประเภทหวยและยอดอั้นด้วยค่ะ\nตัวอย่าง:\n/ตั้งอั้น\n2 ตัวบน 1000\n3 ตัวบน 500`);
-            continue;
-          }
-
-          // Fetch existing type_limits to preserve payout rates
-          const { data: existingLimits } = await supabase
-            .from('type_limits')
-            .select('bet_type, payout_rate')
-            .eq('round_id', activeRound.id);
-
-          const existingPayoutMap = new Map<string, number>();
-          existingLimits?.forEach(el => {
-            existingPayoutMap.set(el.bet_type, Number(el.payout_rate));
-          });
-
-          const rowsToUpsert: any[] = [];
-          let successCount = 0;
-          let failCount = 0;
-          const updatedLabels: string[] = [];
-
-           linesToParse.forEach(line => {
-            const cleanLine = line.trim();
-            if (!cleanLine || cleanLine.startsWith('---') || cleanLine.startsWith('___')) return;
-
-            let keyName = '';
-            let valStr = '';
-
-            // Check if line contains a colon ':'
-            if (cleanLine.includes(':')) {
-              const parts = cleanLine.split(':');
-              keyName = parts[0].trim();
-              valStr = parts.slice(1).join(':').trim();
-            } else {
-              // Fallback to space-separated split (old format: e.g. "2 ตัวบน 1000")
-              const parts = cleanLine.split(/\s+/).filter(p => p);
-              if (parts.length >= 2) {
-                valStr = parts[parts.length - 1];
-                keyName = parts.slice(0, parts.length - 1).join(' ').trim();
+              // Check if line contains a colon ':'
+              if (cleanLine.includes(':')) {
+                const parts = cleanLine.split(':');
+                keyName = parts[0].trim();
+                valStr = parts.slice(1).join(':').trim();
               } else {
+                // Fallback to space-separated split (old format: e.g. "2 ตัวบน 1000")
+                const parts = cleanLine.split(/\s+/).filter(p => p);
+                if (parts.length >= 2) {
+                  valStr = parts[parts.length - 1];
+                  keyName = parts.slice(0, parts.length - 1).join(' ').trim();
+                } else {
+                  failCount++;
+                  return;
+                }
+              }
+
+              // Clean up the value (remove commas, spaces, units like บาท or ชุด, or Baht symbol)
+              const cleanedValStr = valStr.replace(/(บาท|ชุด|฿|,|\s)/g, '').trim();
+
+              let limitVal = parseFloat(cleanedValStr);
+              if (cleanedValStr === 'ไม่อั้น' || cleanedValStr === 'ไมอน' || cleanedValStr === 'ไม่อน') {
+                limitVal = 999999999;
+              }
+
+              if (isNaN(limitVal)) {
                 failCount++;
                 return;
               }
-            }
 
-            // Clean up the value (remove commas, spaces, units like บาท or ชุด, or Baht symbol)
-            const cleanedValStr = valStr.replace(/(บาท|ชุด|฿|,|\s)/g, '').trim();
+              // Map key name to bet_type key
+              let betTypeKey: string | null = null;
+              const w = keyName.replace(/\s+/g, '');
+              if (/^(4ตัวชุด|4ชุด)$/.test(w)) {
+                betTypeKey = '4_set';
+              } else if (/^(3ตัวตรงชุด|3ตรงชุด|3ชุด)$/.test(w)) {
+                betTypeKey = '3_set';
+              } else if (/^(3ตัวตรง|3ตรง|ตรง)$/.test(w)) {
+                // For limits, we map "3 ตัวตรง" to "3_top" across all lotteries
+                betTypeKey = '3_top';
+              } else if (/^(3ตัวโต๊ด|3โต๊ด|โต๊ด|โตด)$/.test(w)) {
+                // For limits, we map "3 ตัวโต๊ด" to "3_tod" across all lotteries
+                betTypeKey = '3_tod';
+              } else {
+                betTypeKey = mapThaiToBetType(keyName, isLaoOrHanoi);
+              }
 
-            let limitVal = parseFloat(cleanedValStr);
-            if (cleanedValStr === 'ไม่อั้น' || cleanedValStr === 'ไมอน' || cleanedValStr === 'ไม่อน') {
-              limitVal = 999999999;
-            }
+              if (!betTypeKey) {
+                failCount++;
+                return;
+              }
 
-            if (isNaN(limitVal)) {
-              failCount++;
-              return;
-            }
+              const existingPayout = existingPayoutMap.get(betTypeKey);
+              const settingsKey = isLaoOrHanoi
+                ? (betTypeKey === '3_top' ? '3_straight' : (betTypeKey === '3_tod' ? '3_tod_single' : betTypeKey))
+                : betTypeKey;
+              const defaultPayout = defaultTabSettings[settingsKey]?.payout || 1;
 
-            // Map key name to bet_type key
-            let betTypeKey: string | null = null;
-            const w = keyName.replace(/\s+/g, '');
-            if (/^(4ตัวชุด|4ชุด)$/.test(w)) {
-              betTypeKey = '4_set';
-            } else if (/^(3ตัวตรงชุด|3ตรงชุด|3ชุด)$/.test(w)) {
-              betTypeKey = '3_set';
-            } else if (/^(3ตัวตรง|3ตรง|ตรง)$/.test(w)) {
-              // For limits, we map "3 ตัวตรง" to "3_top" across all lotteries
-              betTypeKey = '3_top';
-            } else if (/^(3ตัวโต๊ด|3โต๊ด|โต๊ด|โตด)$/.test(w)) {
-              // For limits, we map "3 ตัวโต๊ด" to "3_tod" across all lotteries
-              betTypeKey = '3_tod';
-            } else {
-              betTypeKey = mapThaiToBetType(keyName, isLaoOrHanoi);
-            }
+              rowsToUpsert.push({
+                round_id: activeRound.id,
+                bet_type: betTypeKey,
+                max_per_number: limitVal,
+                payout_rate: existingPayout !== undefined ? existingPayout : defaultPayout
+              });
 
-            if (!betTypeKey) {
-              failCount++;
-              return;
-            }
+              // Format correct label for confirmation message
+              let displayLabel = '';
+              let limitLabel = '';
 
-            const existingPayout = existingPayoutMap.get(betTypeKey);
-            const settingsKey = isLaoOrHanoi
-              ? (betTypeKey === '3_top' ? '3_straight' : (betTypeKey === '3_tod' ? '3_tod_single' : betTypeKey))
-              : betTypeKey;
-            const defaultPayout = defaultTabSettings[settingsKey]?.payout || 1;
+              if (betTypeKey === '4_set' || betTypeKey === '3_set') {
+                displayLabel = betTypeKey === '4_set' ? '4 ตัวชุด' : '3 ตัวตรงชุด';
+                limitLabel = limitVal === 999999999 ? 'ไม่อั้น' : `${limitVal.toLocaleString('th-TH')} ชุด`;
+              } else {
+                displayLabel = getBetTypeThaiLabel(betTypeKey, isLaoOrHanoi);
+                limitLabel = limitVal === 999999999 ? 'ไม่อั้น' : `฿${limitVal.toLocaleString('th-TH')}`;
+              }
 
-            rowsToUpsert.push({
-              round_id: activeRound.id,
-              bet_type: betTypeKey,
-              max_per_number: limitVal,
-              payout_rate: existingPayout !== undefined ? existingPayout : defaultPayout
+              updatedLabels.push(`${displayLabel}: อั้น ${limitLabel}`);
+              successCount++;
             });
 
-            // Format correct label for confirmation message
-            let displayLabel = '';
-            let limitLabel = '';
+            if (successCount > 0) {
+              const { error: upsertErr } = await supabase
+                .from('type_limits')
+                .upsert(rowsToUpsert, { onConflict: 'round_id,bet_type' });
 
-            if (betTypeKey === '4_set' || betTypeKey === '3_set') {
-              displayLabel = betTypeKey === '4_set' ? '4 ตัวชุด' : '3 ตัวตรงชุด';
-              limitLabel = limitVal === 999999999 ? 'ไม่อั้น' : `${limitVal.toLocaleString('th-TH')} ชุด`;
-            } else {
-              displayLabel = getBetTypeThaiLabel(betTypeKey, isLaoOrHanoi);
-              limitLabel = limitVal === 999999999 ? 'ไม่อั้น' : `฿${limitVal.toLocaleString('th-TH')}`;
-            }
-
-            updatedLabels.push(`${displayLabel}: อั้น ${limitLabel}`);
-            successCount++;
-          });
-
-          if (successCount > 0) {
-            const { error: upsertErr } = await supabase
-              .from('type_limits')
-              .upsert(rowsToUpsert, { onConflict: 'round_id,bet_type' });
-
-            if (upsertErr) {
-              console.error("Failed to update type limits:", upsertErr);
-              await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการบันทึกค่าอั้นลงฐานข้อมูล`);
-            } else {
-              let resStr = `✅ ตั้งค่าอั้นของงวดนี้สำเร็จ ${successCount} รายการ:\n`;
-              resStr += updatedLabels.join('\n');
-              if (failCount > 0) {
-                resStr += `\n⚠️ ข้ามรายการที่รูปแบบไม่ถูกต้อง ${failCount} รายการ`;
+              if (upsertErr) {
+                console.error("Failed to update type limits:", upsertErr);
+                await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการบันทึกค่าอั้นลงฐานข้อมูล`);
+              } else {
+                let resStr = `✅ ตั้งค่าอั้นของงวดนี้สำเร็จ ${successCount} รายการ:\n`;
+                resStr += updatedLabels.join('\n');
+                if (failCount > 0) {
+                  resStr += `\n⚠️ ข้ามรายการที่รูปแบบไม่ถูกต้อง ${failCount} รายการ`;
+                }
+                await sendLineReply(replyToken, resStr);
               }
-              await sendLineReply(replyToken, resStr);
+            } else {
+              await sendLineReply(replyToken, `❌ ไม่พบรายการตั้งค่าอั้นที่ถูกต้อง กรุณาพิมพ์ประเภทเลขพร้อมระบุยอดอั้นแยกด้วยช่องว่าง เช่น:\n2 ตัวบน 1000`);
             }
-          } else {
-            await sendLineReply(replyToken, `❌ ไม่พบรายการตั้งค่าอั้นที่ถูกต้อง กรุณาพิมพ์ประเภทเลขพร้อมระบุยอดอั้นแยกด้วยช่องว่าง เช่น:\n2 ตัวบน 1000`);
-          }
-          continue;
-        }
-
-        // ─── COMMAND: /ดูอัตรา ───
-        if (text.startsWith('/ดูอัตรา')) {
-          // 1. Group check
-          if (!groupLink) {
-            await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถเรียกดูข้อมูลอัตราได้`);
-            continue;
-          }
-          const listDealerId = groupLink.dealer_id;
-          const listLotteryType = groupLink.lottery_type;
-
-          // 2. Sender profile check
-          const { data: senderProfile } = await supabase
-            .from('profiles')
-            .select('id, full_name, role')
-            .eq('line_user_id', userId)
-            .eq('is_active', true)
-            .maybeSingle();
-
-          if (!senderProfile) {
-            await sendLineReply(replyToken, [
-              `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
-              userId
-            ]);
             continue;
           }
 
-          // Check if sender has authority
-          const targetDealerId = listDealerId;
-          const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-          let isManagerSender = false;
-          if (!isStaffSender && targetDealerId) {
-            const { data: mgr } = await supabase
-              .from('line_managers')
-              .select('id')
-              .eq('dealer_id', targetDealerId)
+          // ─── COMMAND: /ดูอัตรา ───
+          if (text.startsWith('/ดูอัตรา')) {
+            // 1. Group check
+            if (!groupLink) {
+              await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถเรียกดูข้อมูลอัตราได้`);
+              continue;
+            }
+            const listDealerId = groupLink.dealer_id;
+            const listLotteryType = groupLink.lottery_type;
+
+            // 2. Sender profile check
+            const { data: senderProfile } = await supabase
+              .from('profiles')
+              .select('id, full_name, role')
               .eq('line_user_id', userId)
               .eq('is_active', true)
               .maybeSingle();
-            isManagerSender = !!mgr;
-          }
-          const isAuthorized = isStaffSender || isManagerSender;
 
-          if (isAuthorized && !isPrivateChat && !groupLink.is_admin_group) {
-            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+            if (!senderProfile) {
+              await sendLineReply(replyToken, [
+                `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
+                userId
+              ]);
+              continue;
+            }
+
+            // Check if sender has authority
+            const targetDealerId = listDealerId;
+            const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+            let isManagerSender = false;
+            if (!isStaffSender && targetDealerId) {
+              const { data: mgr } = await supabase
+                .from('line_managers')
+                .select('id')
+                .eq('dealer_id', targetDealerId)
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle();
+              isManagerSender = !!mgr;
+            }
+            const isAuthorized = isStaffSender || isManagerSender;
+
+            if (isAuthorized && !isPrivateChat && !groupLink.is_admin_group) {
+              await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+              continue;
+            }
+
+            const rawSearchKey = text.substring('/ดูอัตรา'.length).trim();
+            let targetLotteryType = listLotteryType;
+            let searchKey = rawSearchKey;
+
+            if (rawSearchKey) {
+              const parts = rawSearchKey.split(/\s+/);
+              if (parts.length > 0) {
+                const lastPart = parts[parts.length - 1];
+                const matchedType = mapThaiToLotteryType(lastPart);
+                if (matchedType) {
+                  targetLotteryType = matchedType;
+                  searchKey = parts.slice(0, parts.length - 1).join(' ').trim();
+                }
+              }
+            }
+
+            let targetMemberId = senderProfile.id;
+            let targetMemberName = senderProfile.full_name;
+
+            if (searchKey) {
+              // Authorized view of other member
+              if (!isAuthorized) {
+                await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่สามารถเรียกดูอัตราจ่ายของสมาชิกท่านอื่นได้`);
+                continue;
+              }
+
+              // Search member in profiles
+              const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(searchKey);
+              let query = supabase.from('profiles').select('id, full_name');
+              if (isUUID) {
+                query = query.or(`full_name.ilike.%${searchKey}%,id.eq.${searchKey}`);
+              } else {
+                query = query.ilike('full_name', `%${searchKey}%`);
+              }
+              const { data: profiles } = await query;
+
+              if (!profiles || profiles.length === 0) {
+                await sendLineReply(replyToken, `❌ ไม่พบสมาชิกที่ตรงกับ "${searchKey}"`);
+                continue;
+              }
+
+              let matchedProfile = profiles[0];
+              if (profiles.length > 1) {
+                const exactMatch = profiles.find(p => p.full_name?.trim() === searchKey);
+                if (exactMatch) {
+                  matchedProfile = exactMatch;
+                } else {
+                  const matchedList = profiles.map(p => `- ${p.full_name} (ID: ${p.id})`).join('\n');
+                  await sendLineReply(replyToken, `⚠️ พบสมาชิกมากกว่า 1 คนตรงกับ "${searchKey}" กรุณาระบุชื่อให้เจาะจงขึ้น หรือใช้ ID:\n${matchedList}`);
+                  continue;
+                }
+              }
+
+              targetMemberId = matchedProfile.id;
+              targetMemberName = matchedProfile.full_name;
+            }
+
+            // Fetch member's user_settings
+            const { data: memberSettings } = await supabase
+              .from('user_settings')
+              .select('lottery_settings')
+              .eq('user_id', targetMemberId)
+              .eq('dealer_id', listDealerId)
+              .maybeSingle();
+
+            const activeTabSettings = memberSettings?.lottery_settings?.[targetLotteryType] || {};
+            const defaultTabSettings = getDefaultSettingsObject(targetLotteryType);
+
+            // 3. Render output in requested table format
+            const lotteryNameThai = {
+              thai: 'หวยไทย',
+              lao: 'หวยลาว',
+              hanoi: 'หวยฮานอย',
+              stock: 'หวยหุ้น',
+              yeekee: 'หวยยี่กี'
+            }[targetLotteryType] || targetLotteryType.toUpperCase();
+
+            let out = `📋 ค่าคอมและอัตราจ่ายของ: คุณ ${targetMemberName}\n`;
+            out += `ประเภทหวย: ${lotteryNameThai}\n`;
+            out += `----------------------\n`;
+
+            const isLaoOrHanoi = ['lao', 'hanoi'].includes(targetLotteryType);
+
+            if (isLaoOrHanoi) {
+              // Render 4_set first
+              const setSettings = activeTabSettings['4_set'] || defaultTabSettings['4_set'] || {};
+              const setPrice = setSettings.setPrice || 120;
+              const comm = setSettings.commission !== undefined ? setSettings.commission : 25;
+              const prizes = setSettings.prizes || {};
+
+              out += `4 ตัวชุด | ค่าคอม | อัตราจ่าย\n`;
+              out += `ราคาขายชุดละ ${setPrice}  ค่าคอม ${comm} บาท\n`;
+              out += `ประเภทรางวัล\tเงินรางวัล (บาท/ชุด)\n`;
+              out += `4 ตัวตรงชุด  | ${prizes['4_straight_set'] || 100000}\n`;
+              out += `4 ตัวโต๊ดชุด | ${prizes['4_tod_set'] || 4000}\n`;
+              out += `3 ตัวตรงชุด  | ${prizes['3_straight_set'] || 30000}\n`;
+              out += `3 ตัวโต๊ดชุด | ${prizes['3_tod_set'] || 3000}\n`;
+              out += `2 ตัวหน้าชุด | ${prizes['2_front_set'] || 1000}\n`;
+              out += `2 ตัวหลังชุด | ${prizes['2_back_set'] || 1000}\n`;
+              out += `------------------------\n`;
+            }
+
+            out += `ประเภทเลข | ค่าคอม % | อัตราจ่าย (เท่า)\n`;
+
+            let displayKeys: string[] = [];
+            let labelsMap: Record<string, string> = {};
+
+            if (targetLotteryType === 'thai') {
+              displayKeys = [
+                'run_top', 'run_bottom', 'pak_top', 'pak_bottom',
+                '2_top', '2_front', '2_center', '2_run', '2_bottom',
+                '3_top', '3_tod', '3_bottom', '4_float', '5_float'
+              ];
+              labelsMap = {
+                run_top: 'ลอยบน:',
+                run_bottom: 'ลอยล่าง:',
+                pak_top: 'ปักบน:',
+                pak_bottom: 'ปักล่าง:',
+                '2_top': '2 ตัวบน:',
+                '2_front': '2 ตัวหน้า:',
+                '2_center': '2 ตัวถ่าง:',
+                '2_run': '2 ตัวลอย:',
+                '2_bottom': '2 ตัวล่าง:',
+                '3_top': '3 ตัวบน:',
+                '3_tod': '3 ตัวโต๊ด:',
+                '3_bottom': '3 ตัวล่าง',
+                '4_float': '4 ตัวลอย:',
+                '5_float': '5 ตัวลอย:'
+              };
+            } else if (isLaoOrHanoi) {
+              displayKeys = [
+                'run_top', 'run_bottom', 'pak_top', 'pak_bottom',
+                '2_top', '2_front', '2_center', '2_run', '2_bottom',
+                '3_straight', '3_tod_single', '4_float', '5_float'
+              ];
+              labelsMap = {
+                run_top: 'ลอยบน:',
+                run_bottom: 'ลอยล่าง:',
+                pak_top: 'ปักบน:',
+                pak_bottom: 'ปักล่าง:',
+                '2_top': '2 ตัวบน:',
+                '2_front': '2 ตัวหน้า:',
+                '2_center': '2 ตัวถ่าง:',
+                '2_run': '2 ตัวลอย:',
+                '2_bottom': '2 ตัวล่าง:',
+                '3_straight': '3 ตัวตรง:',
+                '3_tod_single': '3 ตัวโต๊ด:',
+                '4_float': '4 ตัวลอย:',
+                '5_float': '5 ตัวลอย:'
+              };
+            } else {
+              // General display for other lotteries
+              displayKeys = Object.keys(defaultTabSettings).filter(k => k !== 'bonusEnabled' && k !== 'returnExcessOnOverflow' && k !== '4_set');
+              displayKeys.forEach(k => {
+                labelsMap[k] = getBetTypeThaiLabel(k, false) + ':';
+              });
+            }
+
+            // Helper to get length of Thai string without zero-width marks
+            const getThaiDisplayLength = (s: string): number => {
+              return s.replace(/[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g, '').length;
+            };
+
+            displayKeys.forEach(k => {
+              const currentVal = activeTabSettings[k] || defaultTabSettings[k] || {};
+              const comm = currentVal.commission !== undefined ? currentVal.commission : 0;
+              const payout = currentVal.payout !== undefined ? currentVal.payout : 0;
+              const label = labelsMap[k] || k;
+
+              const visibleLen = getThaiDisplayLength(label);
+              const pad = ' '.repeat(Math.max(0, 10 - visibleLen));
+              out += `${label}${pad} | ${comm} | ${payout}\n`;
+            });
+
+            await sendLineReply(replyToken, out);
             continue;
           }
 
-          const rawSearchKey = text.substring('/ดูอัตรา'.length).trim();
-          let targetLotteryType = listLotteryType;
-          let searchKey = rawSearchKey;
+          // ─── COMMAND: /ตั้งอัตรา ───
+          if (text.startsWith('/ตั้งอัตรา')) {
+            // 1. Group check
+            if (!groupLink) {
+              await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถตั้งค่าอัตราได้`);
+              continue;
+            }
+            const listDealerId = groupLink.dealer_id;
+            const listLotteryType = groupLink.lottery_type;
 
-          if (rawSearchKey) {
-            const parts = rawSearchKey.split(/\s+/);
+            // 2. Sender profile check
+            const { data: senderProfile } = await supabase
+              .from('profiles')
+              .select('id, role')
+              .eq('line_user_id', userId)
+              .eq('is_active', true)
+              .maybeSingle();
+
+            if (!senderProfile) {
+              await sendLineReply(replyToken, [
+                `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
+                userId
+              ]);
+              continue;
+            }
+
+            // Check if sender has authority
+            const targetDealerId = listDealerId;
+            const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+            let isManagerSender = false;
+            if (!isStaffSender && targetDealerId) {
+              const { data: mgr } = await supabase
+                .from('line_managers')
+                .select('id')
+                .eq('dealer_id', targetDealerId)
+                .eq('line_user_id', userId)
+                .eq('is_active', true)
+                .maybeSingle();
+              isManagerSender = !!mgr;
+            }
+            const isAuthorized = isStaffSender || isManagerSender;
+
+            if (!isAuthorized) {
+              await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตั้งค่าเรทสมาชิกได้`);
+              continue;
+            }
+            if (!isPrivateChat && !groupLink.is_admin_group) {
+              await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+              continue;
+            }
+
+            // Parse the lines
+            const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+            if (lines.length === 0) continue;
+
+            const firstLine = lines[0];
+            const rawSearchKey = firstLine.substring('/ตั้งอัตรา'.length).trim();
+
+            if (!rawSearchKey) {
+              await sendLineReply(replyToken, `❌ กรุณาระบุชื่อหรือ ID ของสมาชิกที่ต้องการตั้งค่า\nตัวอย่าง:\n/ตั้งอัตรา น้องน้ำ ไทย\n2 ตัวบน 15 65`);
+              continue;
+            }
+
+            const isResetDefault = rawSearchKey.includes('ค่าเริ่มต้น');
+            let cleanedRawSearchKey = rawSearchKey.replace('ค่าเริ่มต้น', '').trim();
+
+            let targetLotteryType = listLotteryType;
+            let searchKey = cleanedRawSearchKey;
+
+            const parts = cleanedRawSearchKey.split(/\s+/);
             if (parts.length > 0) {
               const lastPart = parts[parts.length - 1];
               const matchedType = mapThaiToLotteryType(lastPart);
@@ -20107,19 +20515,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 searchKey = parts.slice(0, parts.length - 1).join(' ').trim();
               }
             }
-          }
 
-          let targetMemberId = senderProfile.id;
-          let targetMemberName = senderProfile.full_name;
-
-          if (searchKey) {
-            // Authorized view of other member
-            if (!isAuthorized) {
-              await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่สามารถเรียกดูอัตราจ่ายของสมาชิกท่านอื่นได้`);
-              continue;
-            }
-
-            // Search member in profiles
+            // Search member
             const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(searchKey);
             let query = supabase.from('profiles').select('id, full_name');
             if (isUUID) {
@@ -20133,7 +20530,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               await sendLineReply(replyToken, `❌ ไม่พบสมาชิกที่ตรงกับ "${searchKey}"`);
               continue;
             }
-            
+
             let matchedProfile = profiles[0];
             if (profiles.length > 1) {
               const exactMatch = profiles.find(p => p.full_name?.trim() === searchKey);
@@ -20146,367 +20543,172 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               }
             }
 
-            targetMemberId = matchedProfile.id;
-            targetMemberName = matchedProfile.full_name;
-          }
+            const targetMemberId = matchedProfile.id;
+            const targetMemberName = matchedProfile.full_name;
 
-          // Fetch member's user_settings
-          const { data: memberSettings } = await supabase
-            .from('user_settings')
-            .select('lottery_settings')
-            .eq('user_id', targetMemberId)
-            .eq('dealer_id', listDealerId)
-            .maybeSingle();
-
-          const activeTabSettings = memberSettings?.lottery_settings?.[targetLotteryType] || {};
-          const defaultTabSettings = getDefaultSettingsObject(targetLotteryType);
-          
-          // 3. Render output in requested table format
-          const lotteryNameThai = {
-            thai: 'หวยไทย',
-            lao: 'หวยลาว',
-            hanoi: 'หวยฮานอย',
-            stock: 'หวยหุ้น',
-            yeekee: 'หวยยี่กี'
-          }[targetLotteryType] || targetLotteryType.toUpperCase();
-
-          let out = `📋 ค่าคอมและอัตราจ่ายของ: คุณ ${targetMemberName}\n`;
-          out += `ประเภทหวย: ${lotteryNameThai}\n`;
-          out += `----------------------\n`;
-
-          const isLaoOrHanoi = ['lao', 'hanoi'].includes(targetLotteryType);
-
-          if (isLaoOrHanoi) {
-            // Render 4_set first
-            const setSettings = activeTabSettings['4_set'] || defaultTabSettings['4_set'] || {};
-            const setPrice = setSettings.setPrice || 120;
-            const comm = setSettings.commission !== undefined ? setSettings.commission : 25;
-            const prizes = setSettings.prizes || {};
-
-            out += `4 ตัวชุด | ค่าคอม | อัตราจ่าย\n`;
-            out += `ราคาขายชุดละ ${setPrice}  ค่าคอม ${comm} บาท\n`;
-            out += `ประเภทรางวัล\tเงินรางวัล (บาท/ชุด)\n`;
-            out += `4 ตัวตรงชุด  | ${prizes['4_straight_set'] || 100000}\n`;
-            out += `4 ตัวโต๊ดชุด | ${prizes['4_tod_set'] || 4000}\n`;
-            out += `3 ตัวตรงชุด  | ${prizes['3_straight_set'] || 30000}\n`;
-            out += `3 ตัวโต๊ดชุด | ${prizes['3_tod_set'] || 3000}\n`;
-            out += `2 ตัวหน้าชุด | ${prizes['2_front_set'] || 1000}\n`;
-            out += `2 ตัวหลังชุด | ${prizes['2_back_set'] || 1000}\n`;
-            out += `------------------------\n`;
-          }
-
-          out += `ประเภทเลข | ค่าคอม % | อัตราจ่าย (เท่า)\n`;
-
-          let displayKeys: string[] = [];
-          let labelsMap: Record<string, string> = {};
-
-          if (targetLotteryType === 'thai') {
-            displayKeys = [
-              'run_top', 'run_bottom', 'pak_top', 'pak_bottom',
-              '2_top', '2_front', '2_center', '2_run', '2_bottom',
-              '3_top', '3_tod', '3_bottom', '4_float', '5_float'
-            ];
-            labelsMap = {
-              run_top: 'ลอยบน:',
-              run_bottom: 'ลอยล่าง:',
-              pak_top: 'ปักบน:',
-              pak_bottom: 'ปักล่าง:',
-              '2_top': '2 ตัวบน:',
-              '2_front': '2 ตัวหน้า:',
-              '2_center': '2 ตัวถ่าง:',
-              '2_run': '2 ตัวลอย:',
-              '2_bottom': '2 ตัวล่าง:',
-              '3_top': '3 ตัวบน:',
-              '3_tod': '3 ตัวโต๊ด:',
-              '3_bottom': '3 ตัวล่าง',
-              '4_float': '4 ตัวลอย:',
-              '5_float': '5 ตัวลอย:'
-            };
-          } else if (isLaoOrHanoi) {
-            displayKeys = [
-              'run_top', 'run_bottom', 'pak_top', 'pak_bottom',
-              '2_top', '2_front', '2_center', '2_run', '2_bottom',
-              '3_straight', '3_tod_single', '4_float', '5_float'
-            ];
-            labelsMap = {
-              run_top: 'ลอยบน:',
-              run_bottom: 'ลอยล่าง:',
-              pak_top: 'ปักบน:',
-              pak_bottom: 'ปักล่าง:',
-              '2_top': '2 ตัวบน:',
-              '2_front': '2 ตัวหน้า:',
-              '2_center': '2 ตัวถ่าง:',
-              '2_run': '2 ตัวลอย:',
-              '2_bottom': '2 ตัวล่าง:',
-              '3_straight': '3 ตัวตรง:',
-              '3_tod_single': '3 ตัวโต๊ด:',
-              '4_float': '4 ตัวลอย:',
-              '5_float': '5 ตัวลอย:'
-            };
-          } else {
-            // General display for other lotteries
-            displayKeys = Object.keys(defaultTabSettings).filter(k => k !== 'bonusEnabled' && k !== 'returnExcessOnOverflow' && k !== '4_set');
-            displayKeys.forEach(k => {
-              labelsMap[k] = getBetTypeThaiLabel(k, false) + ':';
-            });
-          }
-
-          // Helper to get length of Thai string without zero-width marks
-          const getThaiDisplayLength = (s: string): number => {
-            return s.replace(/[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g, '').length;
-          };
-
-          displayKeys.forEach(k => {
-            const currentVal = activeTabSettings[k] || defaultTabSettings[k] || {};
-            const comm = currentVal.commission !== undefined ? currentVal.commission : 0;
-            const payout = currentVal.payout !== undefined ? currentVal.payout : 0;
-            const label = labelsMap[k] || k;
-            
-            const visibleLen = getThaiDisplayLength(label);
-            const pad = ' '.repeat(Math.max(0, 10 - visibleLen));
-            out += `${label}${pad} | ${comm} | ${payout}\n`;
-          });
-
-          await sendLineReply(replyToken, out);
-          continue;
-        }
-
-        // ─── COMMAND: /ตั้งอัตรา ───
-        if (text.startsWith('/ตั้งอัตรา')) {
-          // 1. Group check
-          if (!groupLink) {
-            await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ ไม่สามารถตั้งค่าอัตราได้`);
-            continue;
-          }
-          const listDealerId = groupLink.dealer_id;
-          const listLotteryType = groupLink.lottery_type;
-
-          // 2. Sender profile check
-          const { data: senderProfile } = await supabase
-            .from('profiles')
-            .select('id, role')
-            .eq('line_user_id', userId)
-            .eq('is_active', true)
-            .maybeSingle();
-
-          if (!senderProfile) {
-            await sendLineReply(replyToken, [
-              `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto`,
-              userId
-            ]);
-            continue;
-          }
-
-          // Check if sender has authority
-          const targetDealerId = listDealerId;
-          const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-          let isManagerSender = false;
-          if (!isStaffSender && targetDealerId) {
-            const { data: mgr } = await supabase
-              .from('line_managers')
-              .select('id')
-              .eq('dealer_id', targetDealerId)
-              .eq('line_user_id', userId)
-              .eq('is_active', true)
+            // Fetch current user settings
+            const { data: userSettings } = await supabase
+              .from('user_settings')
+              .select('lottery_settings')
+              .eq('user_id', targetMemberId)
+              .eq('dealer_id', listDealerId)
               .maybeSingle();
-            isManagerSender = !!mgr;
-          }
-          const isAuthorized = isStaffSender || isManagerSender;
 
-          if (!isAuthorized) {
-            await sendLineReply(replyToken, `❌ ขออภัยค่ะ เฉพาะเจ้ามือหรือผู้จัดการกลุ่มเท่านั้นที่มีสิทธิ์ตั้งค่าเรทสมาชิกได้`);
-            continue;
-          }
-          if (!isPrivateChat && !groupLink.is_admin_group) {
-            await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
-            continue;
-          }
+            const existingLotterySettings = userSettings?.lottery_settings || {};
+            let targetTabSettings = { ...(existingLotterySettings[targetLotteryType] || {}) };
 
-          // Parse the lines
-          const lines = text.split('\n').map(l => l.trim()).filter(l => l);
-          if (lines.length === 0) continue;
+            const isLaoOrHanoi = ['lao', 'hanoi'].includes(targetLotteryType);
+            const defaultTabSettings = getDefaultSettingsObject(targetLotteryType);
 
-          const firstLine = lines[0];
-          const rawSearchKey = firstLine.substring('/ตั้งอัตรา'.length).trim();
+            if (isResetDefault) {
+              targetTabSettings = { ...defaultTabSettings };
+              existingLotterySettings[targetLotteryType] = targetTabSettings;
 
-          if (!rawSearchKey) {
-            await sendLineReply(replyToken, `❌ กรุณาระบุชื่อหรือ ID ของสมาชิกที่ต้องการตั้งค่า\nตัวอย่าง:\n/ตั้งอัตรา น้องน้ำ ไทย\n2 ตัวบน 15 65`);
-            continue;
-          }
+              const { error: upsertErr } = await supabase
+                .from('user_settings')
+                .upsert({
+                  user_id: targetMemberId,
+                  dealer_id: listDealerId,
+                  lottery_settings: existingLotterySettings,
+                  updated_at: new Date().toISOString()
+                }, { onConflict: 'user_id,dealer_id' });
 
-          const isResetDefault = rawSearchKey.includes('ค่าเริ่มต้น');
-          let cleanedRawSearchKey = rawSearchKey.replace('ค่าเริ่มต้น', '').trim();
-
-          let targetLotteryType = listLotteryType;
-          let searchKey = cleanedRawSearchKey;
-
-          const parts = cleanedRawSearchKey.split(/\s+/);
-          if (parts.length > 0) {
-            const lastPart = parts[parts.length - 1];
-            const matchedType = mapThaiToLotteryType(lastPart);
-            if (matchedType) {
-              targetLotteryType = matchedType;
-              searchKey = parts.slice(0, parts.length - 1).join(' ').trim();
-            }
-          }
-
-          // Search member
-          const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(searchKey);
-          let query = supabase.from('profiles').select('id, full_name');
-          if (isUUID) {
-            query = query.or(`full_name.ilike.%${searchKey}%,id.eq.${searchKey}`);
-          } else {
-            query = query.ilike('full_name', `%${searchKey}%`);
-          }
-          const { data: profiles } = await query;
-
-          if (!profiles || profiles.length === 0) {
-            await sendLineReply(replyToken, `❌ ไม่พบสมาชิกที่ตรงกับ "${searchKey}"`);
-            continue;
-          }
-
-          let matchedProfile = profiles[0];
-          if (profiles.length > 1) {
-            const exactMatch = profiles.find(p => p.full_name?.trim() === searchKey);
-            if (exactMatch) {
-              matchedProfile = exactMatch;
-            } else {
-              const matchedList = profiles.map(p => `- ${p.full_name} (ID: ${p.id})`).join('\n');
-              await sendLineReply(replyToken, `⚠️ พบสมาชิกมากกว่า 1 คนตรงกับ "${searchKey}" กรุณาระบุชื่อให้เจาะจงขึ้น หรือใช้ ID:\n${matchedList}`);
+              if (upsertErr) {
+                console.error("Failed to reset user settings to default:", upsertErr);
+                await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการตั้งค่าเรทเริ่มต้นสำหรับคุณ ${targetMemberName} (${targetLotteryType.toUpperCase()})`);
+              } else {
+                await sendLineReply(replyToken, `✅ ตั้งค่าอัตราจ่ายและคอมมิชชันของคุณ ${targetMemberName} ของหวยประเภท ${targetLotteryType.toUpperCase()} กลับสู่ "ค่าเริ่มต้น" สำเร็จแล้วค่ะ!`);
+              }
               continue;
             }
-          }
 
-          const targetMemberId = matchedProfile.id;
-          const targetMemberName = matchedProfile.full_name;
-
-          // Fetch current user settings
-          const { data: userSettings } = await supabase
-            .from('user_settings')
-            .select('lottery_settings')
-            .eq('user_id', targetMemberId)
-            .eq('dealer_id', listDealerId)
-            .maybeSingle();
-
-          const existingLotterySettings = userSettings?.lottery_settings || {};
-          let targetTabSettings = { ...(existingLotterySettings[targetLotteryType] || {}) };
-
-          const isLaoOrHanoi = ['lao', 'hanoi'].includes(targetLotteryType);
-          const defaultTabSettings = getDefaultSettingsObject(targetLotteryType);
-
-          if (isResetDefault) {
-            targetTabSettings = { ...defaultTabSettings };
-            existingLotterySettings[targetLotteryType] = targetTabSettings;
-
-            const { error: upsertErr } = await supabase
-              .from('user_settings')
-              .upsert({
-                user_id: targetMemberId,
-                dealer_id: listDealerId,
-                lottery_settings: existingLotterySettings,
-                updated_at: new Date().toISOString()
-              }, { onConflict: 'user_id,dealer_id' });
-
-            if (upsertErr) {
-              console.error("Failed to reset user settings to default:", upsertErr);
-              await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการตั้งค่าเรทเริ่มต้นสำหรับคุณ ${targetMemberName} (${targetLotteryType.toUpperCase()})`);
-            } else {
-              await sendLineReply(replyToken, `✅ ตั้งค่าอัตราจ่ายและคอมมิชชันของคุณ ${targetMemberName} ของหวยประเภท ${targetLotteryType.toUpperCase()} กลับสู่ "ค่าเริ่มต้น" สำเร็จแล้วค่ะ!`);
+            const customLines = lines.slice(1);
+            if (customLines.length === 0) {
+              await sendLineReply(replyToken, `❌ กรุณาระบุรายการเรทที่ต้องการตั้งค่าถัดจากบรรทัดแรก\nตัวอย่าง:\n/ตั้งอัตรา ${targetMemberName} ${targetLotteryType.toUpperCase()}\n2 ตัวบน 15 65\n3 ตัวบน 30 550`);
+              continue;
             }
-            continue;
-          }
 
-          const customLines = lines.slice(1);
-          if (customLines.length === 0) {
-            await sendLineReply(replyToken, `❌ กรุณาระบุรายการเรทที่ต้องการตั้งค่าถัดจากบรรทัดแรก\nตัวอย่าง:\n/ตั้งอัตรา ${targetMemberName} ${targetLotteryType.toUpperCase()}\n2 ตัวบน 15 65\n3 ตัวบน 30 550`);
-            continue;
-          }
+            let successCount = 0;
+            let failCount = 0;
+            const updatedLabels: string[] = [];
 
-          let successCount = 0;
-          let failCount = 0;
-          const updatedLabels: string[] = [];
+            // Helper to map prize name of set to key
+            const mapPrizeNameToKey = (name: string): string | null => {
+              const w = name.trim().replace(/\s+/g, '').replace('ชุด', '');
+              if (/^(4ตัวตรง|4ตรง)$/.test(w)) return '4_straight_set';
+              if (/^(4ตัวโต๊ด|4โต๊ด|4โตด)$/.test(w)) return '4_tod_set';
+              if (/^(3ตัวตรง|3ตรง)$/.test(w)) return '3_straight_set';
+              if (/^(3ตัวโต๊ด|3โต๊ด|3โตด)$/.test(w)) return '3_tod_set';
+              if (/^(2ตัวหน้า|2หน้า)$/.test(w)) return '2_front_set';
+              if (/^(2ตัวหลัง|2หลัง)$/.test(w)) return '2_back_set';
+              return null;
+            };
 
-          // Helper to map prize name of set to key
-          const mapPrizeNameToKey = (name: string): string | null => {
-            const w = name.trim().replace(/\s+/g, '').replace('ชุด', '');
-            if (/^(4ตัวตรง|4ตรง)$/.test(w)) return '4_straight_set';
-            if (/^(4ตัวโต๊ด|4โต๊ด|4โตด)$/.test(w)) return '4_tod_set';
-            if (/^(3ตัวตรง|3ตรง)$/.test(w)) return '3_straight_set';
-            if (/^(3ตัวโต๊ด|3โต๊ด|3โตด)$/.test(w)) return '3_tod_set';
-            if (/^(2ตัวหน้า|2หน้า)$/.test(w)) return '2_front_set';
-            if (/^(2ตัวหลัง|2หลัง)$/.test(w)) return '2_back_set';
-            return null;
-          };
+            customLines.forEach(line => {
+              const cleanLine = line.trim();
+              if (!cleanLine || cleanLine.startsWith('---') || cleanLine.startsWith('___')) return;
 
-          customLines.forEach(line => {
-            const cleanLine = line.trim();
-            if (!cleanLine || cleanLine.startsWith('---') || cleanLine.startsWith('___')) return;
-
-            // 1. Check if it matches: ราคาขายชุดละ 120  ค่าคอม 25 บาท
-            const matchPriceComm = cleanLine.match(/ราคาขายชุดละ\s*([\d.]+)\s*ค่าคอม\s*([\d.]+)\s*บาท/);
-            if (matchPriceComm) {
-              const setPrice = parseFloat(matchPriceComm[1]);
-              const comm = parseFloat(matchPriceComm[2]);
-              if (!isNaN(setPrice) && !isNaN(comm)) {
-                if (!targetTabSettings['4_set']) {
-                  targetTabSettings['4_set'] = { prizes: {} };
+              // 1. Check if it matches: ราคาขายชุดละ 120  ค่าคอม 25 บาท
+              const matchPriceComm = cleanLine.match(/ราคาขายชุดละ\s*([\d.]+)\s*ค่าคอม\s*([\d.]+)\s*บาท/);
+              if (matchPriceComm) {
+                const setPrice = parseFloat(matchPriceComm[1]);
+                const comm = parseFloat(matchPriceComm[2]);
+                if (!isNaN(setPrice) && !isNaN(comm)) {
+                  if (!targetTabSettings['4_set']) {
+                    targetTabSettings['4_set'] = { prizes: {} };
+                  }
+                  targetTabSettings['4_set'].setPrice = setPrice;
+                  targetTabSettings['4_set'].commission = comm;
+                  updatedLabels.push(`4 ตัวชุด: ราคาชุดละ ฿${setPrice} ค่าคอม ${comm} บาท`);
+                  successCount++;
+                  return;
                 }
-                targetTabSettings['4_set'].setPrice = setPrice;
-                targetTabSettings['4_set'].commission = comm;
-                updatedLabels.push(`4 ตัวชุด: ราคาชุดละ ฿${setPrice} ค่าคอม ${comm} บาท`);
-                successCount++;
-                return;
               }
-            }
 
-            // 2. Check if the line contains a pipe '|'
-            if (cleanLine.includes('|')) {
-              const parts = cleanLine.split('|').map(p => p.trim());
-              
-              if (parts.length === 2) {
-                // Could be a prize config: e.g. "4 ตัวตรงชุด | 100000"
-                const prizeKey = mapPrizeNameToKey(parts[0]);
-                if (prizeKey) {
-                  const val = parseFloat(parts[1]);
-                  if (!isNaN(val)) {
-                    if (!targetTabSettings['4_set']) {
-                      targetTabSettings['4_set'] = { prizes: {} };
+              // 2. Check if the line contains a pipe '|'
+              if (cleanLine.includes('|')) {
+                const parts = cleanLine.split('|').map(p => p.trim());
+
+                if (parts.length === 2) {
+                  // Could be a prize config: e.g. "4 ตัวตรงชุด | 100000"
+                  const prizeKey = mapPrizeNameToKey(parts[0]);
+                  if (prizeKey) {
+                    const val = parseFloat(parts[1]);
+                    if (!isNaN(val)) {
+                      if (!targetTabSettings['4_set']) {
+                        targetTabSettings['4_set'] = { prizes: {} };
+                      }
+                      if (!targetTabSettings['4_set'].prizes) {
+                        targetTabSettings['4_set'].prizes = {};
+                      }
+                      targetTabSettings['4_set'].prizes[prizeKey] = val;
+
+                      const labelMap: Record<string, string> = {
+                        '4_straight_set': '4 ตัวตรงชุด',
+                        '4_tod_set': '4 ตัวโต๊ดชุด',
+                        '3_straight_set': '3 ตัวตรงชุด',
+                        '3_tod_set': '3 ตัวโต๊ดชุด',
+                        '2_front_set': '2 ตัวหน้าชุด',
+                        '2_back_set': '2 ตัวหลังชุด'
+                      };
+                      const displayLabel = labelMap[prizeKey] || prizeKey;
+                      updatedLabels.push(`${displayLabel}: ฿${val.toLocaleString('th-TH')}`);
+                      successCount++;
+                      return;
                     }
-                    if (!targetTabSettings['4_set'].prizes) {
-                      targetTabSettings['4_set'].prizes = {};
-                    }
-                    targetTabSettings['4_set'].prizes[prizeKey] = val;
-                    
-                    const labelMap: Record<string, string> = {
-                      '4_straight_set': '4 ตัวตรงชุด',
-                      '4_tod_set': '4 ตัวโต๊ดชุด',
-                      '3_straight_set': '3 ตัวตรงชุด',
-                      '3_tod_set': '3 ตัวโต๊ดชุด',
-                      '2_front_set': '2 ตัวหน้าชุด',
-                      '2_back_set': '2 ตัวหลังชุด'
-                    };
-                    const displayLabel = labelMap[prizeKey] || prizeKey;
-                    updatedLabels.push(`${displayLabel}: ฿${val.toLocaleString('th-TH')}`);
-                    successCount++;
+                  }
+
+                  failCount++;
+                  return;
+                }
+
+                if (parts.length >= 3) {
+                  // General rate line: e.g. "ลอยบน: | 10 | 3"
+                  const typeName = parts[0].replace(':', '').trim();
+                  const betTypeKey = mapThaiToBetType(typeName, isLaoOrHanoi);
+                  if (!betTypeKey) {
+                    failCount++;
                     return;
                   }
+
+                  const comm = parseFloat(parts[1]);
+                  const payout = parseFloat(parts[2]);
+
+                  if (isNaN(comm) || isNaN(payout)) {
+                    failCount++;
+                    return;
+                  }
+
+                  if (!targetTabSettings[betTypeKey]) {
+                    targetTabSettings[betTypeKey] = {};
+                  }
+                  targetTabSettings[betTypeKey].commission = comm;
+                  targetTabSettings[betTypeKey].payout = payout;
+
+                  updatedLabels.push(`${getBetTypeThaiLabel(betTypeKey, isLaoOrHanoi)}: คอม ${comm}% จ่าย ${payout} เท่า`);
+                  successCount++;
+                  return;
                 }
-                
+
                 failCount++;
                 return;
               }
 
+              // 3. Fallback to space-separated values (old format): e.g. "2 ตัวบน 15 65"
+              const parts = cleanLine.split(/\s+/).filter(p => p);
               if (parts.length >= 3) {
-                // General rate line: e.g. "ลอยบน: | 10 | 3"
-                const typeName = parts[0].replace(':', '').trim();
+                const payoutRateStr = parts[parts.length - 1];
+                const commissionStr = parts[parts.length - 2];
+                const typeName = parts.slice(0, parts.length - 2).join(' ').replace(':', '').trim();
+
                 const betTypeKey = mapThaiToBetType(typeName, isLaoOrHanoi);
                 if (!betTypeKey) {
                   failCount++;
                   return;
                 }
 
-                const comm = parseFloat(parts[1]);
-                const payout = parseFloat(parts[2]);
+                const comm = parseFloat(commissionStr);
+                const payout = parseFloat(payoutRateStr);
 
                 if (isNaN(comm) || isNaN(payout)) {
                   failCount++;
@@ -20525,151 +20727,49 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               }
 
               failCount++;
-              return;
-            }
+            });
 
-            // 3. Fallback to space-separated values (old format): e.g. "2 ตัวบน 15 65"
-            const parts = cleanLine.split(/\s+/).filter(p => p);
-            if (parts.length >= 3) {
-              const payoutRateStr = parts[parts.length - 1];
-              const commissionStr = parts[parts.length - 2];
-              const typeName = parts.slice(0, parts.length - 2).join(' ').replace(':', '').trim();
+            if (successCount > 0) {
+              existingLotterySettings[targetLotteryType] = targetTabSettings;
 
-              const betTypeKey = mapThaiToBetType(typeName, isLaoOrHanoi);
-              if (!betTypeKey) {
-                failCount++;
-                return;
+              const { error: upsertErr } = await supabase
+                .from('user_settings')
+                .upsert({
+                  user_id: targetMemberId,
+                  dealer_id: listDealerId,
+                  lottery_settings: existingLotterySettings,
+                  updated_at: new Date().toISOString()
+                }, { onConflict: 'user_id,dealer_id' });
+
+              if (upsertErr) {
+                console.error("Failed to update user settings:", upsertErr);
+                await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในระบบฐานข้อมูลขณะบันทึกเรท`);
+              } else {
+                let resStr = `✅ ตั้งค่าเรทหวยประเภท ${targetLotteryType.toUpperCase()} ให้คุณ ${targetMemberName} สำเร็จ ${successCount} รายการ:\n`;
+                resStr += updatedLabels.join('\n');
+                if (failCount > 0) {
+                  resStr += `\n⚠️ ข้ามรายการที่รูปแบบไม่ถูกต้อง ${failCount} รายการ`;
+                }
+                await sendLineReply(replyToken, resStr);
               }
-
-              const comm = parseFloat(commissionStr);
-              const payout = parseFloat(payoutRateStr);
-
-              if (isNaN(comm) || isNaN(payout)) {
-                failCount++;
-                return;
-              }
-
-              if (!targetTabSettings[betTypeKey]) {
-                targetTabSettings[betTypeKey] = {};
-              }
-              targetTabSettings[betTypeKey].commission = comm;
-              targetTabSettings[betTypeKey].payout = payout;
-
-              updatedLabels.push(`${getBetTypeThaiLabel(betTypeKey, isLaoOrHanoi)}: คอม ${comm}% จ่าย ${payout} เท่า`);
-              successCount++;
-              return;
-            }
-
-            failCount++;
-          });
-
-          if (successCount > 0) {
-            existingLotterySettings[targetLotteryType] = targetTabSettings;
-
-            const { error: upsertErr } = await supabase
-              .from('user_settings')
-              .upsert({
-                user_id: targetMemberId,
-                dealer_id: listDealerId,
-                lottery_settings: existingLotterySettings,
-                updated_at: new Date().toISOString()
-              }, { onConflict: 'user_id,dealer_id' });
-
-            if (upsertErr) {
-              console.error("Failed to update user settings:", upsertErr);
-              await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในระบบฐานข้อมูลขณะบันทึกเรท`);
             } else {
-              let resStr = `✅ ตั้งค่าเรทหวยประเภท ${targetLotteryType.toUpperCase()} ให้คุณ ${targetMemberName} สำเร็จ ${successCount} รายการ:\n`;
-              resStr += updatedLabels.join('\n');
-              if (failCount > 0) {
-                resStr += `\n⚠️ ข้ามรายการที่รูปแบบไม่ถูกต้อง ${failCount} รายการ`;
-              }
-              await sendLineReply(replyToken, resStr);
+              await sendLineReply(replyToken, `❌ ไม่พบรายการตั้งค่าที่ถูกต้อง กรุณาพิมพ์ประเภทเลขพร้อมระบุค่าคอมและราคาจ่ายแยกด้วยช่องว่าง เช่น:\n2 ตัวบน 15 65`);
             }
-          } else {
-            await sendLineReply(replyToken, `❌ ไม่พบรายการตั้งค่าที่ถูกต้อง กรุณาพิมพ์ประเภทเลขพร้อมระบุค่าคอมและราคาจ่ายแยกด้วยช่องว่าง เช่น:\n2 ตัวบน 15 65`);
-          }
-          continue;
-        }
-
-        // ─── COMMAND 5: /โพย หรือ /bill ───
-        if (text.startsWith('/bill') || text.startsWith('/โพย')) {
-          if (groupLink && groupLink.member_permissions?.bill === false) {
-            const { data: senderProfile } = await supabase
-              .from('profiles')
-              .select('id, role')
-              .eq('line_user_id', userId)
-              .maybeSingle();
-            const targetDealerId = groupLink.dealer_id;
-            const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-            let isManagerSender = false;
-            if (!isStaffSender && targetDealerId) {
-              const { data: mgr } = await supabase
-                .from('line_managers')
-                .select('id')
-                .eq('dealer_id', targetDealerId)
-                .eq('line_user_id', userId)
-                .eq('is_active', true)
-                .maybeSingle();
-              isManagerSender = !!mgr;
-            }
-            if (!isStaffSender && !isManagerSender) {
-              await sendLineReply(replyToken, `❌ ดีลเลอร์ปิดการใช้งานเรียกดูใบโพยสำหรับสมาชิกในกลุ่มนี้`);
-              continue;
-            }
+            continue;
           }
 
-          let billCode = '';
-          try {
-            if (text.startsWith('/bill')) {
-              billCode = text.substring('/bill'.length).trim();
-            } else if (text.startsWith('/โพย')) {
-              billCode = text.substring('/โพย'.length).trim();
-            }
-
-            const winMatch = billCode.match(/^(?:ถูก|win|won)(?:\s+(.+)|(\d.*))?$/i);
-            const isWinningAny = !!winMatch;
-            const rawWinArg = (winMatch?.[1] || winMatch?.[2])?.trim() || '';
-            const parsedWinParam = parseMemberAndRoundDateParam(rawWinArg);
-            const requestedWinRoundDate = parsedWinParam?.dateStr || null;
-            const rawWinDateParam = parsedWinParam?.rawDate || '';
-            const targetMemberId = parsedWinParam?.memberParam || null;
-            const requestedWinSession = parsedWinParam?.sessionNumber || null;
-            const isWinningMemberQuery = isWinningAny && !!targetMemberId;
-            const isWinningQuery = isWinningAny && !targetMemberId;
-
-            if (isWinningQuery || isWinningMemberQuery) {
-              let listDealerId = null;
-              let listLotteryType = null;
-              let hasAccess = false;
-
-              if (groupLink) {
-                listDealerId = groupLink.dealer_id;
-                listLotteryType = groupLink.lottery_type;
-                hasAccess = true;
-              } else if (privateSession) {
-                listDealerId = privateSession.dealer_id;
-                listLotteryType = privateSession.lottery_type;
-                hasAccess = true;
-              }
-
-              if (!hasAccess) {
-                await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ หรือท่านยังไม่ได้เชื่อมต่อระบบส่งโพยส่วนตัวค่ะ`);
-                continue;
-              }
-
-              // 2. Identify the sender's linked profile (or assistant mapping)
-              let { data: senderProfile } = await supabase
+          // ─── COMMAND 5: /โพย หรือ /bill ───
+          if (text.startsWith('/bill') || text.startsWith('/โพย')) {
+            if (groupLink && groupLink.member_permissions?.bill === false) {
+              const { data: senderProfile } = await supabase
                 .from('profiles')
-                .select('id, full_name, role')
+                .select('id, role')
                 .eq('line_user_id', userId)
-                .eq('is_active', true)
                 .maybeSingle();
-
-              const targetDealerId = listDealerId;
-              const isDirectStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+              const targetDealerId = groupLink.dealer_id;
+              const isStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
               let isManagerSender = false;
-              if (!isDirectStaffSender && targetDealerId) {
+              if (!isStaffSender && targetDealerId) {
                 const { data: mgr } = await supabase
                   .from('line_managers')
                   .select('id')
@@ -20679,316 +20779,1062 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   .maybeSingle();
                 isManagerSender = !!mgr;
               }
-              const isStaffSender = isDirectStaffSender;
-              let winAssistantUidFilter: string | null = null;
-              let winDisplaySenderName = senderProfile?.full_name || 'สมาชิก';
+              if (!isStaffSender && !isManagerSender) {
+                await sendLineReply(replyToken, `❌ ดีลเลอร์ปิดการใช้งานเรียกดูใบโพยสำหรับสมาชิกในกลุ่มนี้`);
+                continue;
+              }
+            }
 
-              if (!isStaffSender && !isManagerSender && targetDealerId) {
-                if (groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink)) {
-                  const { data: gpWinAsst } = await supabase
-                    .from('line_group_assistants')
-                    .select('id, assistant_name, can_view_summary, is_active')
-                    .eq('line_group_id', groupId)
-                    .eq('line_user_id', userId)
-                    .maybeSingle();
+            let billCode = '';
+            try {
+              if (text.startsWith('/bill')) {
+                billCode = text.substring('/bill'.length).trim();
+              } else if (text.startsWith('/โพย')) {
+                billCode = text.substring('/โพย'.length).trim();
+              }
 
-                  const resolvedWin = resolveSinglePrimarySender({
-                    groupLink,
-                    senderProfile,
-                    senderLineUserId: userId,
-                    isStaffOrManager: false,
-                    groupAssistant: gpWinAsst as GroupAssistantMeta | null,
-                  });
+              const winMatch = billCode.match(/^(?:ถูก|win|won)(?:\s+(.+)|(\d.*))?$/i);
+              const isWinningAny = !!winMatch;
+              const rawWinArg = (winMatch?.[1] || winMatch?.[2])?.trim() || '';
+              const parsedWinParam = parseMemberAndRoundDateParam(rawWinArg);
+              const requestedWinRoundDate = parsedWinParam?.dateStr || null;
+              const rawWinDateParam = parsedWinParam?.rawDate || '';
+              const targetMemberId = parsedWinParam?.memberParam || null;
+              const requestedWinSession = parsedWinParam?.sessionNumber || null;
+              const isWinningMemberQuery = isWinningAny && !!targetMemberId;
+              const isWinningQuery = isWinningAny && !targetMemberId;
 
-                  if (resolvedWin.mode === 'blocked_assistant') {
-                    await sendLineReply(replyToken, `❌ สิทธิ์การใช้งานของคุณในกลุ่มนี้ถูกปิดไว้ชั่วคราวค่ะ`);
-                    continue;
-                  }
-                  if (resolvedWin.mode === 'group_assistant') {
-                    if (!resolvedWin.canViewSummary) {
-                      await sendLineReply(
-                        replyToken,
-                        `❌ บัญชีผู้ช่วยคีย์ของคุณยังไม่ได้รับอนุญาตให้ดูโพยถูกค่ะ กรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ในหน้าตั้งค่า LINE Bot`
-                      );
-                      continue;
-                    }
-                    const { data: primaryProf } = await supabase
-                      .from('profiles')
-                      .select('id, full_name, role')
-                      .eq('id', resolvedWin.targetProfileId)
-                      .eq('is_active', true)
-                      .maybeSingle();
-                    if (primaryProf) {
-                      senderProfile = primaryProf;
-                      winAssistantUidFilter = userId;
-                      winDisplaySenderName = resolvedWin.assistantDisplayName;
-                    }
-                  }
-                } else {
-                  const { data: winAssistant } = await supabase
-                    .from('member_line_assistants')
-                    .select('id, profile_id, assistant_name, can_view_summary')
+              if (isWinningQuery || isWinningMemberQuery) {
+                let listDealerId = null;
+                let listLotteryType = null;
+                let hasAccess = false;
+
+                if (groupLink) {
+                  listDealerId = groupLink.dealer_id;
+                  listLotteryType = groupLink.lottery_type;
+                  hasAccess = true;
+                } else if (privateSession) {
+                  listDealerId = privateSession.dealer_id;
+                  listLotteryType = privateSession.lottery_type;
+                  hasAccess = true;
+                }
+
+                if (!hasAccess) {
+                  await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ หรือท่านยังไม่ได้เชื่อมต่อระบบส่งโพยส่วนตัวค่ะ`);
+                  continue;
+                }
+
+                // 2. Identify the sender's linked profile (or assistant mapping)
+                let { data: senderProfile } = await supabase
+                  .from('profiles')
+                  .select('id, full_name, role')
+                  .eq('line_user_id', userId)
+                  .eq('is_active', true)
+                  .maybeSingle();
+
+                const targetDealerId = listDealerId;
+                const isDirectStaffSender = senderProfile?.id === targetDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+                let isManagerSender = false;
+                if (!isDirectStaffSender && targetDealerId) {
+                  const { data: mgr } = await supabase
+                    .from('line_managers')
+                    .select('id')
                     .eq('dealer_id', targetDealerId)
                     .eq('line_user_id', userId)
                     .eq('is_active', true)
                     .maybeSingle();
+                  isManagerSender = !!mgr;
+                }
+                const isStaffSender = isDirectStaffSender;
+                let winAssistantUidFilter: string | null = null;
+                let winDisplaySenderName = senderProfile?.full_name || 'สมาชิก';
 
-                  if (winAssistant) {
-                    if (!canAssistantRunCommand(winAssistant, 'summary')) {
-                      await sendLineReply(
-                        replyToken,
-                        `❌ บัญชีผู้ช่วยคีย์ของคุณเปิดสิทธิ์ไว้สำหรับคีย์โพยเท่านั้น หากต้องการดูโพยถูกกรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ค่ะ`
-                      );
+                if (!isStaffSender && !isManagerSender && targetDealerId) {
+                  if (groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink)) {
+                    const { data: gpWinAsst } = await supabase
+                      .from('line_group_assistants')
+                      .select('id, assistant_name, can_view_summary, is_active')
+                      .eq('line_group_id', groupId)
+                      .eq('line_user_id', userId)
+                      .maybeSingle();
+
+                    const resolvedWin = resolveSinglePrimarySender({
+                      groupLink,
+                      senderProfile,
+                      senderLineUserId: userId,
+                      isStaffOrManager: false,
+                      groupAssistant: gpWinAsst as GroupAssistantMeta | null,
+                    });
+
+                    if (resolvedWin.mode === 'blocked_assistant') {
+                      await sendLineReply(replyToken, `❌ สิทธิ์การใช้งานของคุณในกลุ่มนี้ถูกปิดไว้ชั่วคราวค่ะ`);
                       continue;
                     }
-                    const { data: primaryProf } = await supabase
-                      .from('profiles')
-                      .select('id, full_name, role')
-                      .eq('id', winAssistant.profile_id)
+                    if (resolvedWin.mode === 'group_assistant') {
+                      if (!resolvedWin.canViewSummary) {
+                        await sendLineReply(
+                          replyToken,
+                          `❌ บัญชีผู้ช่วยคีย์ของคุณยังไม่ได้รับอนุญาตให้ดูโพยถูกค่ะ กรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ในหน้าตั้งค่า LINE Bot`
+                        );
+                        continue;
+                      }
+                      const { data: primaryProf } = await supabase
+                        .from('profiles')
+                        .select('id, full_name, role')
+                        .eq('id', resolvedWin.targetProfileId)
+                        .eq('is_active', true)
+                        .maybeSingle();
+                      if (primaryProf) {
+                        senderProfile = primaryProf;
+                        winAssistantUidFilter = userId;
+                        winDisplaySenderName = resolvedWin.assistantDisplayName;
+                      }
+                    }
+                  } else {
+                    const { data: winAssistant } = await supabase
+                      .from('member_line_assistants')
+                      .select('id, profile_id, assistant_name, can_view_summary')
+                      .eq('dealer_id', targetDealerId)
+                      .eq('line_user_id', userId)
                       .eq('is_active', true)
                       .maybeSingle();
-                    if (primaryProf) {
-                      senderProfile = primaryProf;
-                      winAssistantUidFilter = userId;
-                      winDisplaySenderName = winAssistant.assistant_name || senderProfile?.full_name || 'ผู้ช่วยคีย์';
+
+                    if (winAssistant) {
+                      if (!canAssistantRunCommand(winAssistant, 'summary')) {
+                        await sendLineReply(
+                          replyToken,
+                          `❌ บัญชีผู้ช่วยคีย์ของคุณเปิดสิทธิ์ไว้สำหรับคีย์โพยเท่านั้น หากต้องการดูโพยถูกกรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ค่ะ`
+                        );
+                        continue;
+                      }
+                      const { data: primaryProf } = await supabase
+                        .from('profiles')
+                        .select('id, full_name, role')
+                        .eq('id', winAssistant.profile_id)
+                        .eq('is_active', true)
+                        .maybeSingle();
+                      if (primaryProf) {
+                        senderProfile = primaryProf;
+                        winAssistantUidFilter = userId;
+                        winDisplaySenderName = winAssistant.assistant_name || senderProfile?.full_name || 'ผู้ช่วยคีย์';
+                      }
                     }
                   }
                 }
-              }
 
-              if (!senderProfile) {
-                await sendLineReply(replyToken, [
-                  `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto\nกรุณานำ LINE User ID ด้านล่างไปใส่ในเมนูโปรไฟล์บนเว็บเพื่อเชื่อมต่อ`,
-                  userId
-                ]);
-                continue;
-              }
-
-              // 3. Check sender permissions (Authorized roles: superadmin, admin, dealer, manager)
-              const isAuthorized = isStaffSender || isManagerSender;
-
-              // In member groups (!is_admin_group), block admin/manager from dumping all-member winners
-              // unless they explicitly target a specific member [id] (e.g. /โพยถูก 10028 or /โพยถูก 10028 01-12-69)
-              if (isAuthorized && !isPrivateChat && !groupLink?.is_admin_group && !isWinningBillsCommandAllowedInMemberGroup(rawWinArg)) {
-                await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
-                continue;
-              }
-
-              // Non-admin trying to query another member's winning slips
-              if (isWinningMemberQuery && targetMemberId && !isAuthorized) {
-                await sendLineReply(replyToken, `❌ คำสั่งดูโพยถูกของสมาชิกเฉพาะเจาะจง ใช้ได้เฉพาะแอดมิน/เจ้ามือ/ผู้จัดการ เท่านั้นค่ะ\n💡 หากต้องการดูโพยถูกของตัวเอง พิมพ์ /โพย ถูก`);
-                continue;
-              }
-
-              // Admin querying a specific member: Resolve target profile FIRST before fetching submissions
-              let targetProfile: any = null;
-              if (isWinningMemberQuery && targetMemberId && isAuthorized) {
-                const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetMemberId);
-                let targetQuery = supabase.from('profiles').select('id, full_name, member_code');
-                if (isUuid) {
-                  targetQuery = targetQuery.eq('id', targetMemberId);
-                } else {
-                  targetQuery = targetQuery.eq('member_code', targetMemberId);
+                if (!senderProfile) {
+                  await sendLineReply(replyToken, [
+                    `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto\nกรุณานำ LINE User ID ด้านล่างไปใส่ในเมนูโปรไฟล์บนเว็บเพื่อเชื่อมต่อ`,
+                    userId
+                  ]);
+                  continue;
                 }
-                const { data: foundProfile } = await targetQuery.maybeSingle();
-                if (foundProfile) {
-                  targetProfile = foundProfile;
-                } else if (!isUuid && listDealerId) {
-                  // Fallback to active membership name search when not matched by member_code
-                  const { data: dealerMemberships } = await supabase
-                    .from('user_dealer_memberships')
-                    .select('user_id, profiles:user_id (id, full_name, member_code)')
-                    .eq('dealer_id', listDealerId)
-                    .eq('status', 'active');
-                  const searchLower = targetMemberId.trim().toLowerCase();
-                  const nameMatches = (dealerMemberships || [])
-                    .map((m: any) => m.profiles)
-                    .filter((p: any) => p && (p.full_name || '').toLowerCase().includes(searchLower));
-                  if (nameMatches.length === 1) {
-                    targetProfile = nameMatches[0];
-                  } else if (nameMatches.length > 1) {
-                    const namesList = nameMatches.map((p: any) => `- คุณ ${p.full_name || 'ไม่ทราบชื่อ'} (รหัส: ${p.member_code || '-'})`).join('\n');
-                    await sendLineReply(replyToken, `⚠️ พบสมาชิกมากกว่า 1 คนที่ตรงกับ "${targetMemberId}":\n${namesList}\nกรุณาระบุรหัสสมาชิกแทนค่ะ`);
+
+                // 3. Check sender permissions (Authorized roles: superadmin, admin, dealer, manager)
+                const isAuthorized = isStaffSender || isManagerSender;
+
+                // In member groups (!is_admin_group), block admin/manager from dumping all-member winners
+                // unless they explicitly target a specific member [id] (e.g. /โพยถูก 10028 or /โพยถูก 10028 01-12-69)
+                if (isAuthorized && !isPrivateChat && !groupLink?.is_admin_group && !isWinningBillsCommandAllowedInMemberGroup(rawWinArg)) {
+                  await sendLineReply(replyToken, ADMIN_GROUP_ONLY_MESSAGE);
+                  continue;
+                }
+
+                // Non-admin trying to query another member's winning slips
+                if (isWinningMemberQuery && targetMemberId && !isAuthorized) {
+                  await sendLineReply(replyToken, `❌ คำสั่งดูโพยถูกของสมาชิกเฉพาะเจาะจง ใช้ได้เฉพาะแอดมิน/เจ้ามือ/ผู้จัดการ เท่านั้นค่ะ\n💡 หากต้องการดูโพยถูกของตัวเอง พิมพ์ /โพย ถูก`);
+                  continue;
+                }
+
+                // Admin querying a specific member: Resolve target profile FIRST before fetching submissions
+                let targetProfile: any = null;
+                if (isWinningMemberQuery && targetMemberId && isAuthorized) {
+                  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetMemberId);
+                  let targetQuery = supabase.from('profiles').select('id, full_name, member_code');
+                  if (isUuid) {
+                    targetQuery = targetQuery.eq('id', targetMemberId);
+                  } else {
+                    targetQuery = targetQuery.eq('member_code', targetMemberId);
+                  }
+                  const { data: foundProfile } = await targetQuery.maybeSingle();
+                  if (foundProfile) {
+                    targetProfile = foundProfile;
+                  } else if (!isUuid && listDealerId) {
+                    // Fallback to active membership name search when not matched by member_code
+                    const { data: dealerMemberships } = await supabase
+                      .from('user_dealer_memberships')
+                      .select('user_id, profiles:user_id (id, full_name, member_code)')
+                      .eq('dealer_id', listDealerId)
+                      .eq('status', 'active');
+                    const searchLower = targetMemberId.trim().toLowerCase();
+                    const nameMatches = (dealerMemberships || [])
+                      .map((m: any) => m.profiles)
+                      .filter((p: any) => p && (p.full_name || '').toLowerCase().includes(searchLower));
+                    if (nameMatches.length === 1) {
+                      targetProfile = nameMatches[0];
+                    } else if (nameMatches.length > 1) {
+                      const namesList = nameMatches.map((p: any) => `- คุณ ${p.full_name || 'ไม่ทราบชื่อ'} (รหัส: ${p.member_code || '-'})`).join('\n');
+                      await sendLineReply(replyToken, `⚠️ พบสมาชิกมากกว่า 1 คนที่ตรงกับ "${targetMemberId}":\n${namesList}\nกรุณาระบุรหัสสมาชิกแทนค่ะ`);
+                      continue;
+                    }
+                  }
+                  if (!targetProfile) {
+                    await sendLineReply(replyToken, `❌ ไม่พบสมาชิกที่มีรหัสหรือชื่อ "${targetMemberId}" ในระบบค่ะ`);
                     continue;
                   }
                 }
-                if (!targetProfile) {
-                  await sendLineReply(replyToken, `❌ ไม่พบสมาชิกที่มีรหัสหรือชื่อ "${targetMemberId}" ในระบบค่ะ`);
+
+                // 4. Find the target announced round (by requested date/session if provided, else latest announced)
+                let activeRound: any = null;
+                let sameDayWinRounds: any[] = [];
+                if (requestedWinRoundDate || requestedWinSession) {
+                  const { data: recentAnnouncedRounds } = await supabase
+                    .from('lottery_rounds')
+                    .select('*')
+                    .eq('dealer_id', listDealerId)
+                    .eq('lottery_type', listLotteryType)
+                    .eq('is_result_announced', true)
+                    .is('dealer_deleted_at', null)
+                    .is('audit_locked_at', null)
+                    .order('close_time', { ascending: false })
+                    .limit(100);
+
+                  const targetWinDate = requestedWinRoundDate || getRoundBkkDateStr((recentAnnouncedRounds || [])[0]) || getRoundBkkDateStr({ close_time: new Date().toISOString() })!;
+                  sameDayWinRounds = findRoundsByDate(recentAnnouncedRounds || [], targetWinDate);
+                  activeRound = findRoundByDate(recentAnnouncedRounds || [], targetWinDate, requestedWinSession);
+                  if (!activeRound) {
+                    const sessionHint = requestedWinSession ? ` รอบที่ ${requestedWinSession}` : '';
+                    await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${listLotteryType.toUpperCase()} ที่ประกาศผลแล้วของวันที่ ${rawWinDateParam || targetWinDate}${sessionHint}`);
+                    continue;
+                  }
+                } else {
+                  const { data: targetRounds } = await supabase
+                    .from('lottery_rounds')
+                    .select('*')
+                    .eq('dealer_id', listDealerId)
+                    .eq('lottery_type', listLotteryType)
+                    .eq('is_result_announced', true)
+                    .is('dealer_deleted_at', null)
+                    .is('audit_locked_at', null)
+                    .order('close_time', { ascending: false })
+                    .limit(20);
+
+                  activeRound = targetRounds?.[0];
+                  if (!activeRound) {
+                    await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่ประกาศผลรางวัลค่ะ`);
+                    continue;
+                  }
+                  const latestWinDate = getRoundBkkDateStr(activeRound);
+                  if (latestWinDate) {
+                    sameDayWinRounds = findRoundsByDate(targetRounds || [], latestWinDate);
+                  }
+                }
+
+                // Determine user filter for query:
+                // - Admin querying specific member -> targetProfile.id
+                // - Member querying own winning slips -> senderProfile.id
+                // - Admin querying all round winners -> null (all members)
+                let queryUserId: string | null = null;
+                if (targetProfile) {
+                  queryUserId = targetProfile.id;
+                } else if (!isAuthorized) {
+                  queryUserId = senderProfile.id;
+                }
+
+                // 5. Fetch winning submissions with pagination (Domain Rule #2)
+                let winningSubs: any[] = [];
+                let fetchErr: any = null;
+                try {
+                  winningSubs = await fetchAllWinningSubmissions(
+                    activeRound.id,
+                    queryUserId,
+                    true,
+                    targetProfile ? null : winAssistantUidFilter
+                  );
+                } catch (err) {
+                  fetchErr = err;
+                }
+
+                if (fetchErr) {
+                  console.error("Error fetching winning submissions:", fetchErr);
+                  await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการดึงข้อมูลใบโพยที่ถูกรางวัล`);
+                  continue;
+                }
+
+                // Fetch user_settings and active number_limits in parallel for member custom payout calculation
+                const memberSettingsMap: Record<string, any> = {};
+                const relevantUserIds = queryUserId ? [queryUserId] : [...new Set(winningSubs.map((s: any) => s.user_id))];
+                const fetchSettingsPromise = (async () => {
+                  if (relevantUserIds.length === 0) return;
+                  const roundDealerId = activeRound.dealer_id || listDealerId;
+                  let settingsQuery = supabase
+                    .from('user_settings')
+                    .select('*')
+                    .in('user_id', relevantUserIds);
+                  if (roundDealerId) {
+                    settingsQuery = settingsQuery.eq('dealer_id', roundDealerId);
+                  }
+                  const { data: memberSettings } = await settingsQuery;
+                  (memberSettings || []).forEach((s: any) => {
+                    memberSettingsMap[s.user_id] = s;
+                  });
+                })();
+
+                const [_, roundNumberLimits] = await Promise.all([
+                  fetchSettingsPromise,
+                  fetchActiveNumberLimits(activeRound.id)
+                ]);
+
+                const roundDateStr = getRoundDisplayDate(activeRound, false);
+                const setPrice = activeRound.set_prices?.['4_top'] || 120;
+
+                const calculatePayout = (sub: any) => {
+                  const amt = Number(sub.amount || 0);
+                  let win = 0;
+                  if (sub.bet_type === '4_set' || sub.bet_type === '4_top') {
+                    win = (sub.prize_amount != null && Number(sub.prize_amount) > 0) ? Number(sub.prize_amount) : 0;
+                  } else {
+                    win = sub.prize_amount != null ? Number(sub.prize_amount) : 0;
+                  }
+                  if (win === 0) {
+                    const uSetting = memberSettingsMap[sub.user_id];
+                    let memberPrizeSettings = DEFAULT_4_SET_SETTINGS.prizes;
+                    const betKey = (activeRound.lottery_type === 'lao' || activeRound.lottery_type === 'hanoi') ? 'lao' : activeRound.lottery_type;
+                    if (uSetting?.lottery_settings?.[betKey]?.['4_set']?.prizes) {
+                      memberPrizeSettings = uSetting.lottery_settings[betKey]['4_set'].prizes;
+                    }
+                    const winResult = checkTransferWin(
+                      sub.bet_type,
+                      sub.numbers,
+                      activeRound.winning_numbers,
+                      activeRound.lottery_type,
+                      amt,
+                      setPrice,
+                      memberPrizeSettings
+                    );
+                    if (winResult.wins) {
+                      const settingsKey = getBetSettingsKey(sub.bet_type, betKey);
+                      const customPayout = uSetting?.lottery_settings?.[betKey]?.[settingsKey]?.payout;
+                      win = calculateFallbackSubmissionWin({
+                        sub,
+                        basePayout: winResult.payout,
+                        customPayoutRate: customPayout,
+                        numberLimits: roundNumberLimits
+                      });
+                    }
+                  }
+                  return win;
+                };
+
+                // Dynamic fallback for /โพยถูก if DB is_winner has not been populated
+                if (winningSubs.length === 0 && activeRound.winning_numbers) {
+                  try {
+                    const candidates = await fetchAllWinningSubmissions(activeRound.id, queryUserId, false);
+                    if (candidates && candidates.length > 0) {
+                      const candidateUserIds = queryUserId ? [queryUserId] : [...new Set(candidates.map((s: any) => s.user_id))];
+                      if (candidateUserIds.length > 0 && Object.keys(memberSettingsMap).length === 0) {
+                        const roundDealerId = activeRound.dealer_id || listDealerId;
+                        let settingsQuery = supabase
+                          .from('user_settings')
+                          .select('*')
+                          .in('user_id', candidateUserIds);
+                        if (roundDealerId) {
+                          settingsQuery = settingsQuery.eq('dealer_id', roundDealerId);
+                        }
+                        const { data: memberSettings } = await settingsQuery;
+                        (memberSettings || []).forEach((s: any) => {
+                          memberSettingsMap[s.user_id] = s;
+                        });
+                      }
+                      winningSubs = candidates.filter((sub: any) => calculatePayout(sub) > 0);
+                    }
+                  } catch (fallbackErr) {
+                    console.error("Error in fallback winning candidates:", fallbackErr);
+                  }
+                }
+
+                const isLaoOrHanoi = activeRound.lottery_type === 'lao' || activeRound.lottery_type === 'hanoi';
+                const LABELS: Record<string, string> = {
+                  '2_top': 'บน',
+                  '2_bottom': 'ล่าง',
+                  '2_front': 'หน้า',
+                  '2_center': 'กลาง',
+                  '2_spread': 'ถ่าง',
+                  '2_tang': 'ถ่าง',
+                  '2_run': '2 ตัวลอย',
+                  '2_teng': 'เต็ง',
+                  '2_have': 'มี',
+                  '2_back': 'หลัง',
+                  '2_front_single': 'หน้า',
+                  '3_top': isLaoOrHanoi ? 'ตรง' : 'บน',
+                  '3_tod': 'โต๊ด',
+                  '3_front': '3 ตัวหน้า',
+                  '3_back': '3 ตัวหลัง',
+                  '4_tod': '4 ตัวโต๊ด',
+                  '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
+                  '6_top': '6 ตัวบน',
+                  '4_float': '4 ตัวลอยแพ',
+                  '5_float': '5 ตัวลอยแพ',
+                  'run_top': 'ลอยบน',
+                  'run_bottom': 'ลอยล่าง',
+                  'pak_top': 'ปักบน',
+                  'pak_bottom': 'ปักล่าง'
+                };
+
+                const isMalayRound = isMalayLotteryType(activeRound.lottery_type);
+                const formatShortBillCode = (rawBillId: string) => {
+                  const s = String(rawBillId || '').trim();
+                  if (!s || s === '-') return '-';
+                  if (s.length <= 12) return s.startsWith('#') ? s.toUpperCase() : `#${s.toUpperCase()}`;
+                  return `#${s.slice(-6).toUpperCase()}`;
+                };
+                const formatWinLotteryTitle = (lt: string) => {
+                  if (lt === 'malay_magnum') return 'หวยมาเลย์ Magnum';
+                  if (lt === 'malay_toto') return 'หวยมาเลย์ Toto';
+                  if (lt === 'malay_damacai') return 'หวยมาเลย์ Da Ma Cai';
+                  return (lt || '').toUpperCase();
+                };
+
+                // Branch 1: Admin querying a specific member's winning slips
+                if (targetProfile) {
+                  const memberWinningSubs = winningSubs;
+
+                  if (memberWinningSubs.length === 0) {
+                    const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
+                    await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) คุณ ${targetProfile.full_name} ยังไม่มีเลขที่ถูกรางวัลค่ะ`);
+                    continue;
+                  }
+
+                  const billOrder: string[] = [];
+                  const billMap = new Map<string, { billId: string; note: string; totalWin: number; entries: Array<{ sub: any; payout: number }>; lines: string[] }>();
+                  let totalWinningItems = 0;
+
+                  memberWinningSubs.forEach((s: any) => {
+                    const payout = calculatePayout(s);
+                    if (payout <= 0) return;
+
+                    const bid = s.bill_id || '-';
+                    if (!billMap.has(bid)) {
+                      billMap.set(bid, {
+                        billId: bid,
+                        note: s.bill_note || '-',
+                        totalWin: 0,
+                        entries: [],
+                        lines: []
+                      });
+                      billOrder.push(bid);
+                    }
+                    const b = billMap.get(bid)!;
+                    b.totalWin += payout;
+                    totalWinningItems++;
+                    b.entries.push({ sub: s, payout });
+
+                    if (!isMalayRound) {
+                      const label = LABELS[s.bet_type] || s.bet_type;
+                      b.lines.push(`- ${s.numbers}=${s.amount} (${label}) [ถูกรางวัล: ฿${payout.toLocaleString('th-TH')}]`);
+                    }
+                  });
+
+                  if (billOrder.length === 0) {
+                    const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
+                    await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) คุณ ${targetProfile.full_name} ยังไม่มีเลขที่ถูกรางวัลค่ะ`);
+                    continue;
+                  }
+
+                  const lotteryName = formatWinLotteryTitle(activeRound.lottery_type);
+                  const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
+                  let out = `🏆 รายการถูกรางวัลของ คุณ ${targetProfile.full_name}\n`;
+                  out += `ประเภท: ${lotteryName}\n`;
+                  out += `งวดวันที่: ${roundDateStr}\n`;
+                  out += `🎯 ผลรางวัล: ${winNumStr}\n`;
+                  out += `----------------------\n`;
+
+                  let grandTotalWin = 0;
+                  const memberMalayCfg = memberSettingsMap[targetProfile.id]?.lottery_settings?.malay || {};
+                  billOrder.forEach((bid) => {
+                    const b = billMap.get(bid)!;
+                    grandTotalWin += b.totalWin;
+                    const billLines = isMalayRound
+                      ? formatMalayWinningBillLines(b.entries, activeRound.winning_numbers, memberMalayCfg, LABELS, '- ')
+                      : b.lines;
+                    out += `📄 ใบโพยเลขที่: ${formatShortBillCode(b.billId)}\n`;
+                    if (b.note && b.note !== '-') {
+                      out += `โน๊ต: ${b.note}\n`;
+                    }
+                    out += `เลขที่ถูกรางวัล:\n`;
+                    out += billLines.join('\n') + '\n';
+                    out += `รวมถูกรางวัลในใบนี้: ฿${b.totalWin.toLocaleString('th-TH')}\n`;
+                    out += `----------------------\n`;
+                  });
+
+                  out += `รวมถูกรางวัลทั้งหมด: ${billOrder.length} ใบโพย (${totalWinningItems} รายการ)\n`;
+                  out += `🏆 ยอดรวมรางวัลรวม: ฿${grandTotalWin.toLocaleString('th-TH')}`;
+
+                  const winQuickBase = [
+                    '/โพยถูก',
+                    targetMemberId || '',
+                    rawWinDateParam || ''
+                  ].filter(Boolean).join(' ');
+                  const winQuickReply = buildSessionQuickReply(winQuickBase, sameDayWinRounds, activeRound.id);
+                  await sendLineReply(replyToken, attachQuickReply(splitTextByLimit(out, 4000), winQuickReply));
+                  continue;
+                }
+
+                // Branch 2: Regular member querying own winning slips
+                if (!isAuthorized) {
+                  const billOrder: string[] = [];
+                  const billMap = new Map<string, { billId: string; note: string; totalWin: number; entries: Array<{ sub: any; payout: number }>; lines: string[] }>();
+                  let totalWinningItems = 0;
+
+                  winningSubs.forEach((s: any) => {
+                    const payout = calculatePayout(s);
+                    if (payout <= 0) return;
+
+                    const bid = s.bill_id || '-';
+                    if (!billMap.has(bid)) {
+                      billMap.set(bid, {
+                        billId: bid,
+                        note: s.bill_note || '-',
+                        totalWin: 0,
+                        entries: [],
+                        lines: []
+                      });
+                      billOrder.push(bid);
+                    }
+                    const b = billMap.get(bid)!;
+                    b.totalWin += payout;
+                    totalWinningItems++;
+                    b.entries.push({ sub: s, payout });
+
+                    if (!isMalayRound) {
+                      const label = LABELS[s.bet_type] || s.bet_type;
+                      b.lines.push(`- ${s.numbers}=${s.amount} (${label}) [ถูกรางวัล: ฿${payout.toLocaleString('th-TH')}]`);
+                    }
+                  });
+
+                  if (billOrder.length === 0) {
+                    const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
+                    await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) คุณ ${winDisplaySenderName} ยังไม่มีเลขที่ถูกรางวัลค่ะ`);
+                    continue;
+                  }
+
+                  const lotteryName = formatWinLotteryTitle(activeRound.lottery_type);
+                  const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
+                  let out = `🏆 รายการถูกรางวัลของ คุณ ${winDisplaySenderName}\n`;
+                  out += `ประเภท: ${lotteryName}\n`;
+                  out += `งวดวันที่: ${roundDateStr}\n`;
+                  out += `🎯 ผลรางวัล: ${winNumStr}\n`;
+                  out += `----------------------\n`;
+
+                  let grandTotalWin = 0;
+                  const selfUid = winningSubs[0]?.user_id;
+                  const selfMalayCfg = (selfUid && memberSettingsMap[selfUid]?.lottery_settings?.malay) || {};
+                  billOrder.forEach((bid) => {
+                    const b = billMap.get(bid)!;
+                    grandTotalWin += b.totalWin;
+                    const billLines = isMalayRound
+                      ? formatMalayWinningBillLines(b.entries, activeRound.winning_numbers, selfMalayCfg, LABELS, '- ')
+                      : b.lines;
+                    out += `📄 ใบโพยเลขที่: ${formatShortBillCode(b.billId)}\n`;
+                    if (b.note && b.note !== '-') {
+                      out += `โน๊ต: ${b.note}\n`;
+                    }
+                    out += `เลขที่ถูกรางวัล:\n`;
+                    out += billLines.join('\n') + '\n';
+                    out += `รวมถูกรางวัลในใบนี้: ฿${b.totalWin.toLocaleString('th-TH')}\n`;
+                    out += `----------------------\n`;
+                  });
+
+                  out += `รวมถูกรางวัลทั้งหมด: ${billOrder.length} ใบโพย (${totalWinningItems} รายการ)\n`;
+                  out += `🏆 ยอดรวมรางวัลรวม: ฿${grandTotalWin.toLocaleString('th-TH')}`;
+
+                  const winQuickBase = [
+                    '/โพยถูก',
+                    targetMemberId || '',
+                    rawWinDateParam || ''
+                  ].filter(Boolean).join(' ');
+                  const winQuickReply = buildSessionQuickReply(winQuickBase, sameDayWinRounds, activeRound.id);
+                  await sendLineReply(replyToken, attachQuickReply(splitTextByLimit(out, 4000), winQuickReply));
+                  continue;
+                } else {
+                  // Branch 3: Dealer/Manager viewing all members who won in this round
+                  const winningUserIds = [...new Set(winningSubs.map((s: any) => s.user_id))];
+                  const userProfileMap = new Map<string, string>();
+                  if (winningUserIds.length > 0) {
+                    const chunkSize = 500;
+                    for (let i = 0; i < winningUserIds.length; i += chunkSize) {
+                      const chunk = winningUserIds.slice(i, i + chunkSize);
+                      const { data: profiles } = await supabase
+                        .from('profiles')
+                        .select('id, full_name')
+                        .in('id', chunk);
+                      profiles?.forEach((p: any) => {
+                        userProfileMap.set(p.id, p.full_name || 'ไม่ระบุชื่อ');
+                      });
+                    }
+                  }
+
+                  const userOrder: string[] = [];
+                  const userMap = new Map<string, {
+                    userName: string;
+                    totalWin: number;
+                    billOrder: string[];
+                    billMap: Map<string, { billId: string; note: string; totalWin: number; entries: Array<{ sub: any; payout: number }>; lines: string[] }>
+                  }>();
+                  let totalRoundWinningItems = 0;
+
+                  winningSubs.forEach((s: any) => {
+                    const payout = calculatePayout(s);
+                    if (payout <= 0) return;
+
+                    const uid = s.user_id;
+                    if (!userMap.has(uid)) {
+                      userMap.set(uid, {
+                        userName: userProfileMap.get(uid) || 'ไม่ระบุชื่อ',
+                        totalWin: 0,
+                        billOrder: [],
+                        billMap: new Map()
+                      });
+                      userOrder.push(uid);
+                    }
+
+                    const u = userMap.get(uid)!;
+                    u.totalWin += payout;
+                    totalRoundWinningItems++;
+
+                    const bid = s.bill_id || '-';
+                    if (!u.billMap.has(bid)) {
+                      u.billMap.set(bid, {
+                        billId: bid,
+                        note: s.bill_note || '-',
+                        totalWin: 0,
+                        entries: [],
+                        lines: []
+                      });
+                      u.billOrder.push(bid);
+                    }
+
+                    const b = u.billMap.get(bid)!;
+                    b.totalWin += payout;
+                    b.entries.push({ sub: s, payout });
+                    if (!isMalayRound) {
+                      const label = LABELS[s.bet_type] || s.bet_type;
+                      b.lines.push(`  • ${s.numbers}=${s.amount} (${label}) [฿${payout.toLocaleString('th-TH')}]`);
+                    }
+                  });
+
+                  if (userOrder.length === 0) {
+                    const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
+                    await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) ยังไม่มีสมาชิกคนใดถูกรางวัลสำหรับ ${formatWinLotteryTitle(listLotteryType)} ค่ะ`);
+                    continue;
+                  }
+
+                  const lotteryName = formatWinLotteryTitle(activeRound.lottery_type);
+                  const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
+                  let out = `🏆 รายงานสมาชิกที่ถูกรางวัล (${lotteryName})\n`;
+                  out += `งวดวันที่: ${roundDateStr}\n`;
+                  out += `🎯 ผลรางวัล: ${winNumStr}\n`;
+                  out += `----------------------\n`;
+
+                  let grandTotalWin = 0;
+                  userOrder.forEach((uid) => {
+                    const u = userMap.get(uid)!;
+                    grandTotalWin += u.totalWin;
+                    const uMalayCfg = memberSettingsMap[uid]?.lottery_settings?.malay || {};
+                    out += `👤 คุณ ${u.userName} (รวมถูก: ฿${u.totalWin.toLocaleString('th-TH')})\n`;
+
+                    u.billOrder.forEach((bid) => {
+                      const b = u.billMap.get(bid)!;
+                      const billLines = isMalayRound
+                        ? formatMalayWinningBillLines(b.entries, activeRound.winning_numbers, uMalayCfg, LABELS, '  • ')
+                        : b.lines;
+                      out += `  📄 โพย: ${formatShortBillCode(b.billId)}\n`;
+                      if (b.note && b.note !== '-') {
+                        out += `  📝 โน๊ต: ${b.note}\n`;
+                      }
+                      out += billLines.join('\n') + '\n';
+                    });
+                    out += `----------------------\n`;
+                  });
+
+                  out += `🏆 ยอดรวมจ่ายรางวัลทั้งหมด: ฿${grandTotalWin.toLocaleString('th-TH')}\n`;
+                  out += `(รวมถูกรางวัล ${totalRoundWinningItems} รายการ จากสมาชิก ${userOrder.length} ท่าน)`;
+
+                  const winQuickBase = [
+                    '/โพยถูก',
+                    targetMemberId || '',
+                    rawWinDateParam || ''
+                  ].filter(Boolean).join(' ');
+                  const winQuickReply = buildSessionQuickReply(winQuickBase, sameDayWinRounds, activeRound.id);
+                  await sendLineReply(replyToken, attachQuickReply(splitTextByLimit(out, 4000), winQuickReply));
                   continue;
                 }
               }
 
-              // 4. Find the target announced round (by requested date/session if provided, else latest announced)
-              let activeRound: any = null;
-              let sameDayWinRounds: any[] = [];
-              if (requestedWinRoundDate || requestedWinSession) {
-                const { data: recentAnnouncedRounds } = await supabase
+              if (!billCode) {
+                // ─── /โพย (no argument): show ALL of the sender's bills for the active round ───
+                let listDealerId = null;
+                let listLotteryType = null;
+                let hasAccess = false;
+
+                if (groupLink) {
+                  listDealerId = groupLink.dealer_id;
+                  listLotteryType = groupLink.lottery_type;
+                  hasAccess = true;
+                } else if (privateSession) {
+                  listDealerId = privateSession.dealer_id;
+                  listLotteryType = privateSession.lottery_type;
+                  hasAccess = true;
+                }
+
+                if (!hasAccess) {
+                  await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ หรือท่านยังไม่ได้เชื่อมต่อระบบส่งโพยส่วนตัวค่ะ`);
+                  continue;
+                }
+
+                // 2. Identify the sender's linked profile (or assistant mapping)
+                let { data: senderProfile } = await supabase
+                  .from('profiles')
+                  .select('id, full_name, role')
+                  .eq('line_user_id', userId)
+                  .eq('is_active', true)
+                  .maybeSingle();
+
+                let billAssistantUidFilter: string | null = null;
+                let billHideCommission = false;
+                let billDisplaySenderName = senderProfile?.full_name || 'สมาชิก';
+
+                if (listDealerId) {
+                  const isDirectStaffBill = senderProfile?.id === listDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+                  let isManagerBill = false;
+                  if (!isDirectStaffBill) {
+                    const { data: mgrBill } = await supabase
+                      .from('line_managers')
+                      .select('id')
+                      .eq('dealer_id', listDealerId)
+                      .eq('line_user_id', userId)
+                      .eq('is_active', true)
+                      .maybeSingle();
+                    isManagerBill = Boolean(mgrBill);
+                  }
+
+                  if (!isDirectStaffBill && !isManagerBill) {
+                    if (groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink)) {
+                      const { data: gpBillAsst } = await supabase
+                        .from('line_group_assistants')
+                        .select('id, assistant_name, can_view_summary, is_active')
+                        .eq('line_group_id', groupId)
+                        .eq('line_user_id', userId)
+                        .maybeSingle();
+
+                      const resolvedBill = resolveSinglePrimarySender({
+                        groupLink,
+                        senderProfile,
+                        senderLineUserId: userId,
+                        isStaffOrManager: false,
+                        groupAssistant: gpBillAsst as GroupAssistantMeta | null,
+                      });
+
+                      if (resolvedBill.mode === 'blocked_assistant') {
+                        await sendLineReply(replyToken, `❌ สิทธิ์การใช้งานของคุณในกลุ่มนี้ถูกปิดไว้ชั่วคราวค่ะ`);
+                        continue;
+                      }
+                      if (resolvedBill.mode === 'group_assistant') {
+                        if (!resolvedBill.canViewSummary) {
+                          await sendLineReply(
+                            replyToken,
+                            `❌ บัญชีผู้ช่วยคีย์ของคุณยังไม่ได้รับอนุญาตให้ดูรายการใบโพยรวมค่ะ กรุณาแจ้งเจ้ามือเปิดสิทธิ์ในหน้าตั้งค่า LINE Bot`
+                          );
+                          continue;
+                        }
+                        const { data: primaryProf } = await supabase
+                          .from('profiles')
+                          .select('id, full_name, role')
+                          .eq('id', resolvedBill.targetProfileId)
+                          .eq('is_active', true)
+                          .maybeSingle();
+                        if (primaryProf) {
+                          senderProfile = primaryProf;
+                          billAssistantUidFilter = userId;
+                          billHideCommission = true;
+                          billDisplaySenderName = resolvedBill.assistantDisplayName;
+                        }
+                      }
+                    } else {
+                      const { data: billAssistant } = await supabase
+                        .from('member_line_assistants')
+                        .select('id, profile_id, assistant_name, can_view_summary')
+                        .eq('dealer_id', listDealerId)
+                        .eq('line_user_id', userId)
+                        .eq('is_active', true)
+                        .maybeSingle();
+
+                      if (billAssistant) {
+                        if (!canAssistantRunCommand(billAssistant, 'summary')) {
+                          await sendLineReply(
+                            replyToken,
+                            `❌ บัญชีผู้ช่วยคีย์ของคุณเปิดสิทธิ์ไว้สำหรับคีย์โพยเท่านั้น หากต้องการดูรายการใบโพยรวมกรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ค่ะ`
+                          );
+                          continue;
+                        }
+                        const { data: primaryProf } = await supabase
+                          .from('profiles')
+                          .select('id, full_name, role')
+                          .eq('id', billAssistant.profile_id)
+                          .eq('is_active', true)
+                          .maybeSingle();
+                        if (primaryProf) {
+                          senderProfile = primaryProf;
+                          billAssistantUidFilter = userId;
+                          billHideCommission = true;
+                          billDisplaySenderName = billAssistant.assistant_name || senderProfile?.full_name || 'ผู้ช่วยคีย์';
+                        }
+                      }
+                    }
+                  }
+                }
+
+                if (!senderProfile) {
+                  await sendLineReply(replyToken, [
+                    `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto\nกรุณานำ LINE User ID ด้านล่างไปใส่ในเมนูโปรไฟล์บนเว็บเพื่อเชื่อมต่อ`,
+                    userId
+                  ]);
+                  continue;
+                }
+
+                // 3. Find the active round for this dealer + lottery type
+                const { data: listOpenRounds } = await supabase
                   .from('lottery_rounds')
                   .select('*')
                   .eq('dealer_id', listDealerId)
                   .eq('lottery_type', listLotteryType)
-                  .eq('is_result_announced', true)
+                  .in('status', ['open', 'closed'])
                   .is('dealer_deleted_at', null)
                   .is('audit_locked_at', null)
-                  .order('close_time', { ascending: false })
-                  .limit(100);
+                  .order('open_time', { ascending: false });
 
-                const targetWinDate = requestedWinRoundDate || getRoundBkkDateStr((recentAnnouncedRounds || [])[0]) || getRoundBkkDateStr({ close_time: new Date().toISOString() })!;
-                sameDayWinRounds = findRoundsByDate(recentAnnouncedRounds || [], targetWinDate);
-                activeRound = findRoundByDate(recentAnnouncedRounds || [], targetWinDate, requestedWinSession);
-                if (!activeRound) {
-                  const sessionHint = requestedWinSession ? ` รอบที่ ${requestedWinSession}` : '';
-                  await sendLineReply(replyToken, `❌ ไม่พบงวดหวย ${listLotteryType.toUpperCase()} ที่ประกาศผลแล้วของวันที่ ${rawWinDateParam || targetWinDate}${sessionHint}`);
+                const nowList = new Date();
+                const listActiveRound = (listOpenRounds || []).find((round: any) => {
+                  if (!round.is_active) return false;
+                  return nowList >= new Date(round.open_time);
+                });
+
+                if (!listActiveRound) {
+                  await sendLineReply(replyToken, `❌ ขณะนี้ยังไม่มีงวดหวยประเภท ${listLotteryType.toUpperCase()} ที่เปิดอยู่ค่ะ`);
                   continue;
                 }
-              } else {
-                const { data: targetRounds } = await supabase
-                  .from('lottery_rounds')
-                  .select('*')
-                  .eq('dealer_id', listDealerId)
-                  .eq('lottery_type', listLotteryType)
-                  .eq('is_result_announced', true)
-                  .is('dealer_deleted_at', null)
-                  .is('audit_locked_at', null)
-                  .order('close_time', { ascending: false })
-                  .limit(20);
 
-                activeRound = targetRounds?.[0];
-                if (!activeRound) {
-                  await sendLineReply(replyToken, `❌ หวยประเภท ${listLotteryType.toUpperCase()} ในขณะนี้ยังไม่มีงวดที่ประกาศผลรางวัลค่ะ`);
+                // 4. Fetch all of this member's submissions in this round
+                let mySubs = [];
+                try {
+                  mySubs = await fetchAllSubmissions(listActiveRound.id, senderProfile.id, billAssistantUidFilter);
+                  mySubs.sort((a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+                } catch (err) {
+                  console.error("Failed to fetch myBills submissions:", err);
+                }
+
+                if (!mySubs || mySubs.length === 0) {
+                  await sendLineReply(replyToken, `📭 คุณ ${billDisplaySenderName} ยังไม่มีใบโพยในงวดนี้ค่ะ`);
                   continue;
                 }
-                const latestWinDate = getRoundBkkDateStr(activeRound);
-                if (latestWinDate) {
-                  sameDayWinRounds = findRoundsByDate(targetRounds || [], latestWinDate);
+
+                // 5. Group submissions by bill_id (preserve first-seen order).
+                // "รายการซื้อ" counts the number of typed lines, i.e. distinct entry_id groups
+                // (each input line shares one entry_id). Legacy rows without entry_id count as 1 each.
+                const billOrder: string[] = [];
+                const billMap = new Map<string, { billId: string; note: string; lineKeys: Set<string>; total: number; commission: number }>();
+                mySubs.forEach((s: any, rowIdx: number) => {
+                  const bid = s.bill_id || '-';
+                  if (!billMap.has(bid)) {
+                    billMap.set(bid, { billId: bid, note: s.bill_note || '-', lineKeys: new Set<string>(), total: 0, commission: 0 });
+                    billOrder.push(bid);
+                  }
+                  const b = billMap.get(bid)!;
+                  b.lineKeys.add(s.entry_id || `__row_${rowIdx}`);
+                  b.total += Number(s.amount || 0);
+                  b.commission += Number(s.commission_amount || 0);
+                });
+
+                // 6. Build output
+                const TYPE_NAMES: Record<string, string> = {
+                  lao: 'หวยลาว',
+                  thai: 'หวยไทย',
+                  hanoi: 'หวยฮานอย',
+                  stock: 'หวยหุ้น',
+                  malay_magnum: 'หวยมาเลย์ Magnum',
+                  malay_toto: 'หวยมาเลย์ Toto',
+                  malay_damacai: 'หวยมาเลย์ Da Ma Cai',
+                  yeekee: 'หวยยี่กี'
+                };
+                const typeName = TYPE_NAMES[listLotteryType] || listLotteryType;
+                const formatShortBillCode = (rawBillId: string) => {
+                  const s = String(rawBillId || '').trim();
+                  if (!s || s === '-') return '-';
+                  if (s.length <= 12) return s.startsWith('#') ? s.toUpperCase() : `#${s.toUpperCase()}`;
+                  return `#${s.slice(-6).toUpperCase()}`;
+                };
+
+                let grandTotal = 0;
+                let grandCommission = 0;
+
+                let out = `ประเภท: ${typeName}(${listLotteryType.toUpperCase()})\n`;
+                out += `งวดวันที่: ${getRoundDisplayDate(listActiveRound, false)}\n`;
+                out += `----------------------\n`;
+
+                billOrder.forEach((bid, idx) => {
+                  const b = billMap.get(bid)!;
+                  grandTotal += b.total;
+                  grandCommission += b.commission;
+                  out += `${idx + 1}. ใบโพยเลขที่: ${formatShortBillCode(b.billId)}\n`;
+                  out += `บันทึกโน๊ต: ${b.note}\n`;
+                  out += `รายการซื้อ: ${b.lineKeys.size} รายการ\n`;
+                  out += `รวมเงิน: ฿${b.total.toLocaleString('th-TH')}\n`;
+                  out += `----------------------\n`;
+                });
+
+                out += `รวมใบโพย: ${billOrder.length} ใบ\n`;
+                out += `ยอดรวม: ฿${grandTotal.toLocaleString('th-TH')}`;
+                if (!billHideCommission) {
+                  const remaining = grandTotal - grandCommission;
+                  out += `\nค่าคอม: ฿${grandCommission.toLocaleString('th-TH')}\n`;
+                  out += `เหลือส่ง: ฿${remaining.toLocaleString('th-TH')}`;
                 }
-              }
 
-              // Determine user filter for query:
-              // - Admin querying specific member -> targetProfile.id
-              // - Member querying own winning slips -> senderProfile.id
-              // - Admin querying all round winners -> null (all members)
-              let queryUserId: string | null = null;
-              if (targetProfile) {
-                queryUserId = targetProfile.id;
-              } else if (!isAuthorized) {
-                queryUserId = senderProfile.id;
-              }
-
-              // 5. Fetch winning submissions with pagination (Domain Rule #2)
-              let winningSubs: any[] = [];
-              let fetchErr: any = null;
-              try {
-                winningSubs = await fetchAllWinningSubmissions(
-                  activeRound.id,
-                  queryUserId,
-                  true,
-                  targetProfile ? null : winAssistantUidFilter
-                );
-              } catch (err) {
-                fetchErr = err;
-              }
-
-              if (fetchErr) {
-                console.error("Error fetching winning submissions:", fetchErr);
-                await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการดึงข้อมูลใบโพยที่ถูกรางวัล`);
+                await sendLineReply(replyToken, out);
                 continue;
               }
 
-              // Fetch user_settings and active number_limits in parallel for member custom payout calculation
-              const memberSettingsMap: Record<string, any> = {};
-              const relevantUserIds = queryUserId ? [queryUserId] : [...new Set(winningSubs.map((s: any) => s.user_id))];
-              const fetchSettingsPromise = (async () => {
-                if (relevantUserIds.length === 0) return;
-                const roundDealerId = activeRound.dealer_id || listDealerId;
-                let settingsQuery = supabase
-                  .from('user_settings')
-                  .select('*')
-                  .in('user_id', relevantUserIds);
-                if (roundDealerId) {
-                  settingsQuery = settingsQuery.eq('dealer_id', roundDealerId);
-                }
-                const { data: memberSettings } = await settingsQuery;
-                (memberSettings || []).forEach((s: any) => {
-                  memberSettingsMap[s.user_id] = s;
-                });
-              })();
+              // 1. Find the submissions with this bill_id (including cancelled ones)
+              const cleanBillCode = billCode.replace(/^#/, '').trim();
+              let { data: subs, error: fetchErr } = await supabase
+                .from('submissions')
+                .select('id, bill_id, amount, bet_type, numbers, user_id, round_id, entry_id, display_numbers, display_amount, display_bet_type, is_deleted')
+                .eq('bill_id', cleanBillCode)
+                .order('created_at', { ascending: true })
+                .order('id', { ascending: true });
 
-              const [_, roundNumberLimits] = await Promise.all([
-                fetchSettingsPromise,
-                fetchActiveNumberLimits(activeRound.id)
-              ]);
-
-              const roundDateStr = getRoundDisplayDate(activeRound, false);
-              const setPrice = activeRound.set_prices?.['4_top'] || 120;
-
-              const calculatePayout = (sub: any) => {
-                const amt = Number(sub.amount || 0);
-                let win = 0;
-                if (sub.bet_type === '4_set' || sub.bet_type === '4_top') {
-                  win = (sub.prize_amount != null && Number(sub.prize_amount) > 0) ? Number(sub.prize_amount) : 0;
-                } else {
-                  win = sub.prize_amount != null ? Number(sub.prize_amount) : 0;
-                }
-                if (win === 0) {
-                  const uSetting = memberSettingsMap[sub.user_id];
-                  let memberPrizeSettings = DEFAULT_4_SET_SETTINGS.prizes;
-                  const betKey = (activeRound.lottery_type === 'lao' || activeRound.lottery_type === 'hanoi') ? 'lao' : activeRound.lottery_type;
-                  if (uSetting?.lottery_settings?.[betKey]?.['4_set']?.prizes) {
-                    memberPrizeSettings = uSetting.lottery_settings[betKey]['4_set'].prizes;
-                  }
-                  const winResult = checkTransferWin(
-                    sub.bet_type,
-                    sub.numbers,
-                    activeRound.winning_numbers,
-                    activeRound.lottery_type,
-                    amt,
-                    setPrice,
-                    memberPrizeSettings
-                  );
-                  if (winResult.wins) {
-                    const settingsKey = getBetSettingsKey(sub.bet_type, betKey);
-                    const customPayout = uSetting?.lottery_settings?.[betKey]?.[settingsKey]?.payout;
-                    win = calculateFallbackSubmissionWin({
-                      sub,
-                      basePayout: winResult.payout,
-                      customPayoutRate: customPayout,
-                      numberLimits: roundNumberLimits
-                    });
-                  }
-                }
-                return win;
-              };
-
-              // Dynamic fallback for /โพยถูก if DB is_winner has not been populated
-              if (winningSubs.length === 0 && activeRound.winning_numbers) {
-                try {
-                  const candidates = await fetchAllWinningSubmissions(activeRound.id, queryUserId, false);
-                  if (candidates && candidates.length > 0) {
-                    const candidateUserIds = queryUserId ? [queryUserId] : [...new Set(candidates.map((s: any) => s.user_id))];
-                    if (candidateUserIds.length > 0 && Object.keys(memberSettingsMap).length === 0) {
-                      const roundDealerId = activeRound.dealer_id || listDealerId;
-                      let settingsQuery = supabase
-                        .from('user_settings')
-                        .select('*')
-                        .in('user_id', candidateUserIds);
-                      if (roundDealerId) {
-                        settingsQuery = settingsQuery.eq('dealer_id', roundDealerId);
-                      }
-                      const { data: memberSettings } = await settingsQuery;
-                      (memberSettings || []).forEach((s: any) => {
-                        memberSettingsMap[s.user_id] = s;
-                      });
-                    }
-                    winningSubs = candidates.filter((sub: any) => calculatePayout(sub) > 0);
-                  }
-                } catch (fallbackErr) {
-                  console.error("Error in fallback winning candidates:", fallbackErr);
+              // Fallback: match short 6-char web/LINE display code (suffix of UUID bill_id)
+              if ((!subs || subs.length === 0) && /^[0-9a-f]{6}$/i.test(cleanBillCode)) {
+                const { data: suffixMatches, error: suffixErr } = await supabase
+                  .from('submissions')
+                  .select('id, bill_id, amount, bet_type, numbers, user_id, round_id, entry_id, display_numbers, display_amount, display_bet_type, is_deleted, created_at')
+                  .ilike('bill_id', `%${cleanBillCode}`)
+                  .order('created_at', { ascending: false })
+                  .limit(200);
+                if (!suffixErr && suffixMatches && suffixMatches.length > 0) {
+                  const latestBillId = suffixMatches[0].bill_id;
+                  subs = suffixMatches
+                    .filter((r: any) => r.bill_id === latestBillId)
+                    .reverse();
+                  fetchErr = null;
                 }
               }
 
-              const isLaoOrHanoi = activeRound.lottery_type === 'lao' || activeRound.lottery_type === 'hanoi';
-              const LABELS: Record<string, string> = {
+              if (fetchErr || !subs || subs.length === 0) {
+                await sendLineReply(replyToken, `❌ ไม่พบใบโพยหมายเลข "${billCode}"`);
+                continue;
+              }
+
+              const userIdOfBill = subs[0].user_id;
+              const roundIdOfBill = subs[0].round_id;
+
+              // 2. Fetch user profile and round details
+              const [profileRes, roundRes] = await Promise.all([
+                supabase.from('profiles').select('full_name').eq('id', userIdOfBill).maybeSingle(),
+                supabase.from('lottery_rounds').select('lottery_type, round_date, close_time, dealer_id').eq('id', roundIdOfBill).maybeSingle()
+              ]);
+
+              const buyerName = profileRes.data?.full_name || 'Unknown User';
+              const roundData = roundRes.data;
+
+              if (!roundData) {
+                await sendLineReply(replyToken, `❌ ไม่พบข้อมูลรอบหวยที่เกี่ยวข้องกับใบโพยนี้`);
+                continue;
+              }
+
+              const targetDealerId = roundData.dealer_id;
+
+              // Fetch owner's user settings to determine bonus
+              const { data: ownerSettings } = await supabase
+                .from('user_settings')
+                .select('lottery_settings')
+                .eq('user_id', userIdOfBill)
+                .eq('dealer_id', targetDealerId)
+                .maybeSingle();
+
+              const getLotteryTypeKeyForOwner = (lotteryType: string) => {
+                if (lotteryType === 'thai') return 'thai';
+                if (lotteryType === 'lao' || lotteryType === 'hanoi') return 'lao';
+                if (lotteryType === 'stock') return 'stock';
+                if (isMalayLotteryType(lotteryType)) return 'malay';
+                return 'thai';
+              };
+              const ownerLk = getLotteryTypeKeyForOwner(roundData.lottery_type);
+              const ownerTabSettings = ownerSettings?.lottery_settings?.[ownerLk];
+              const isOwnerBonusEnabled = !!ownerTabSettings?.bonusEnabled;
+
+              const isLaoOrHanoiForOwner = ['lao', 'hanoi'].includes(ownerLk);
+              const REVERSE_LAO_MAP_OWNER: Record<string, string> = { '3_straight': '3_top', '3_tod_single': '3_tod' };
+              const ownerBetTypeBonus: Record<string, number> = {};
+              if (isOwnerBonusEnabled && ownerTabSettings) {
+                Object.entries(ownerTabSettings).forEach(([key, val]) => {
+                  if (key === 'bonusEnabled' || key === '4_set' || typeof val !== 'object') return;
+                  const typedVal = val as { bonus?: number };
+                  if (typedVal.bonus && typedVal.bonus > 0) {
+                    ownerBetTypeBonus[key] = typedVal.bonus;
+                    if (isLaoOrHanoiForOwner && REVERSE_LAO_MAP_OWNER[key]) {
+                      ownerBetTypeBonus[REVERSE_LAO_MAP_OWNER[key]] = typedVal.bonus;
+                    }
+                  }
+                });
+              }
+
+              // 3. Verify sender authorization
+              const { data: senderProfile } = await supabase
+                .from('profiles')
+                .select('id, role')
+                .eq('line_user_id', userId)
+                .maybeSingle();
+
+              let isAuthorized = false;
+              if (senderProfile) {
+                if (senderProfile.id === targetDealerId || senderProfile.id === userIdOfBill) {
+                  isAuthorized = true;
+                } else {
+                  const { data: membership } = await supabase
+                    .from('user_dealer_memberships')
+                    .select('id')
+                    .eq('user_id', senderProfile.id)
+                    .eq('dealer_id', targetDealerId)
+                    .eq('status', 'active')
+                    .maybeSingle();
+                  if (membership) {
+                    isAuthorized = true;
+                  }
+                }
+              }
+
+              if (!isAuthorized && targetDealerId) {
+                const { data: manager } = await supabase
+                  .from('line_managers')
+                  .select('id')
+                  .eq('dealer_id', targetDealerId)
+                  .eq('line_user_id', userId)
+                  .eq('is_active', true)
+                  .maybeSingle();
+                if (manager) {
+                  isAuthorized = true;
+                }
+              }
+
+              if (!isAuthorized) {
+                await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์เข้าดูรายละเอียดใบโพยนี้`);
+                continue;
+              }
+
+              // 4. Format and reply with the list of purchases grouped by entry_id
+              const isLaoOrHanoi = roundData.lottery_type === 'lao' || roundData.lottery_type === 'hanoi';
+              const LABELS = {
                 '2_top': 'บน',
                 '2_bottom': 'ล่าง',
                 '2_front': 'หน้า',
@@ -21010,1314 +21856,634 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 '4_float': '4 ตัวลอยแพ',
                 '5_float': '5 ตัวลอยแพ',
                 'run_top': 'ลอยบน',
-                'run_bottom': 'ลอยล่าง',
-                'pak_top': 'ปักบน',
-                'pak_bottom': 'ปักล่าง'
+                'run_bottom': 'ลอยล่าง'
               };
 
-              const isMalayRound = isMalayLotteryType(activeRound.lottery_type);
-              const formatShortBillCode = (rawBillId: string) => {
-                const s = String(rawBillId || '').trim();
-                if (!s || s === '-') return '-';
-                if (s.length <= 12) return s.startsWith('#') ? s.toUpperCase() : `#${s.toUpperCase()}`;
-                return `#${s.slice(-6).toUpperCase()}`;
+              // Grouping algorithm
+              const formattedLines = [];
+              let totalAmount = 0;
+              let totalBaseAmount = 0;
+
+              const getBaseAmountForSub = (sub: any) => {
+                let base = Number(sub.amount || 0);
+                const displayAmtStr = typeof sub.display_amount === 'string' ? sub.display_amount : String(sub.display_amount || '');
+                const hasBonusOnTag = displayAmtStr.includes('\u200B');
+                const hasBonusOffTag = displayAmtStr.includes('\u200C');
+
+                if (hasBonusOffTag) return base;
+
+                const shouldApplyReverseMath = hasBonusOnTag || (!hasBonusOnTag && !hasBonusOffTag);
+                if (shouldApplyReverseMath) {
+                  const bt = sub.bet_type;
+                  if (bt !== '4_set') {
+                    const bonusPct = ownerBetTypeBonus[bt] || 0;
+                    if (bonusPct > 0) {
+                      base = Math.round(Number(sub.amount || 0) / (1 + bonusPct / 100));
+                    }
+                  }
+                }
+                return base;
               };
-              const formatWinLotteryTitle = (lt: string) => {
-                if (lt === 'malay_magnum') return 'หวยมาเลย์ Magnum';
-                if (lt === 'malay_toto') return 'หวยมาเลย์ Toto';
-                if (lt === 'malay_damacai') return 'หวยมาเลย์ Da Ma Cai';
-                return (lt || '').toUpperCase();
-              };
 
-              // Branch 1: Admin querying a specific member's winning slips
-              if (targetProfile) {
-                const memberWinningSubs = winningSubs;
+              // Separate items by whether they have entry_id
+              const withEntryId = subs.filter(s => s.entry_id);
+              const withoutEntryId = subs.filter(s => !s.entry_id);
 
-                if (memberWinningSubs.length === 0) {
-                  const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
-                  await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) คุณ ${targetProfile.full_name} ยังไม่มีเลขที่ถูกรางวัลค่ะ`);
-                  continue;
+              // Process items with entry_id
+              const entryGroups = new Map();
+              withEntryId.forEach(s => {
+                const gid = s.entry_id;
+                if (!entryGroups.has(gid)) {
+                  entryGroups.set(gid, []);
                 }
-
-                const billOrder: string[] = [];
-                const billMap = new Map<string, { billId: string; note: string; totalWin: number; entries: Array<{ sub: any; payout: number }>; lines: string[] }>();
-                let totalWinningItems = 0;
-
-                memberWinningSubs.forEach((s: any) => {
-                  const payout = calculatePayout(s);
-                  if (payout <= 0) return;
-
-                  const bid = s.bill_id || '-';
-                  if (!billMap.has(bid)) {
-                    billMap.set(bid, {
-                      billId: bid,
-                      note: s.bill_note || '-',
-                      totalWin: 0,
-                      entries: [],
-                      lines: []
-                    });
-                    billOrder.push(bid);
-                  }
-                  const b = billMap.get(bid)!;
-                  b.totalWin += payout;
-                  totalWinningItems++;
-                  b.entries.push({ sub: s, payout });
-
-                  if (!isMalayRound) {
-                    const label = LABELS[s.bet_type] || s.bet_type;
-                    b.lines.push(`- ${s.numbers}=${s.amount} (${label}) [ถูกรางวัล: ฿${payout.toLocaleString('th-TH')}]`);
-                  }
-                });
-
-                if (billOrder.length === 0) {
-                  const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
-                  await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) คุณ ${targetProfile.full_name} ยังไม่มีเลขที่ถูกรางวัลค่ะ`);
-                  continue;
-                }
-
-                const lotteryName = formatWinLotteryTitle(activeRound.lottery_type);
-                const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
-                let out = `🏆 รายการถูกรางวัลของ คุณ ${targetProfile.full_name}\n`;
-                out += `ประเภท: ${lotteryName}\n`;
-                out += `งวดวันที่: ${roundDateStr}\n`;
-                out += `🎯 ผลรางวัล: ${winNumStr}\n`;
-                out += `----------------------\n`;
-
-                let grandTotalWin = 0;
-                const memberMalayCfg = memberSettingsMap[targetProfile.id]?.lottery_settings?.malay || {};
-                billOrder.forEach((bid) => {
-                  const b = billMap.get(bid)!;
-                  grandTotalWin += b.totalWin;
-                  const billLines = isMalayRound
-                    ? formatMalayWinningBillLines(b.entries, activeRound.winning_numbers, memberMalayCfg, LABELS, '- ')
-                    : b.lines;
-                  out += `📄 ใบโพยเลขที่: ${formatShortBillCode(b.billId)}\n`;
-                  if (b.note && b.note !== '-') {
-                    out += `โน๊ต: ${b.note}\n`;
-                  }
-                  out += `เลขที่ถูกรางวัล:\n`;
-                  out += billLines.join('\n') + '\n';
-                  out += `รวมถูกรางวัลในใบนี้: ฿${b.totalWin.toLocaleString('th-TH')}\n`;
-                  out += `----------------------\n`;
-                });
-
-                out += `รวมถูกรางวัลทั้งหมด: ${billOrder.length} ใบโพย (${totalWinningItems} รายการ)\n`;
-                out += `🏆 ยอดรวมรางวัลรวม: ฿${grandTotalWin.toLocaleString('th-TH')}`;
-
-                const winQuickBase = [
-                  '/โพยถูก',
-                  targetMemberId || '',
-                  rawWinDateParam || ''
-                ].filter(Boolean).join(' ');
-                const winQuickReply = buildSessionQuickReply(winQuickBase, sameDayWinRounds, activeRound.id);
-                await sendLineReply(replyToken, attachQuickReply(splitTextByLimit(out, 4000), winQuickReply));
-                continue;
-              }
-
-              // Branch 2: Regular member querying own winning slips
-              if (!isAuthorized) {
-                const billOrder: string[] = [];
-                const billMap = new Map<string, { billId: string; note: string; totalWin: number; entries: Array<{ sub: any; payout: number }>; lines: string[] }>();
-                let totalWinningItems = 0;
-
-                winningSubs.forEach((s: any) => {
-                  const payout = calculatePayout(s);
-                  if (payout <= 0) return;
-
-                  const bid = s.bill_id || '-';
-                  if (!billMap.has(bid)) {
-                    billMap.set(bid, {
-                      billId: bid,
-                      note: s.bill_note || '-',
-                      totalWin: 0,
-                      entries: [],
-                      lines: []
-                    });
-                    billOrder.push(bid);
-                  }
-                  const b = billMap.get(bid)!;
-                  b.totalWin += payout;
-                  totalWinningItems++;
-                  b.entries.push({ sub: s, payout });
-
-                  if (!isMalayRound) {
-                    const label = LABELS[s.bet_type] || s.bet_type;
-                    b.lines.push(`- ${s.numbers}=${s.amount} (${label}) [ถูกรางวัล: ฿${payout.toLocaleString('th-TH')}]`);
-                  }
-                });
-
-                if (billOrder.length === 0) {
-                  const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
-                  await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) คุณ ${winDisplaySenderName} ยังไม่มีเลขที่ถูกรางวัลค่ะ`);
-                  continue;
-                }
-
-                const lotteryName = formatWinLotteryTitle(activeRound.lottery_type);
-                const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
-                let out = `🏆 รายการถูกรางวัลของ คุณ ${winDisplaySenderName}\n`;
-                out += `ประเภท: ${lotteryName}\n`;
-                out += `งวดวันที่: ${roundDateStr}\n`;
-                out += `🎯 ผลรางวัล: ${winNumStr}\n`;
-                out += `----------------------\n`;
-
-                let grandTotalWin = 0;
-                const selfUid = winningSubs[0]?.user_id;
-                const selfMalayCfg = (selfUid && memberSettingsMap[selfUid]?.lottery_settings?.malay) || {};
-                billOrder.forEach((bid) => {
-                  const b = billMap.get(bid)!;
-                  grandTotalWin += b.totalWin;
-                  const billLines = isMalayRound
-                    ? formatMalayWinningBillLines(b.entries, activeRound.winning_numbers, selfMalayCfg, LABELS, '- ')
-                    : b.lines;
-                  out += `📄 ใบโพยเลขที่: ${formatShortBillCode(b.billId)}\n`;
-                  if (b.note && b.note !== '-') {
-                    out += `โน๊ต: ${b.note}\n`;
-                  }
-                  out += `เลขที่ถูกรางวัล:\n`;
-                  out += billLines.join('\n') + '\n';
-                  out += `รวมถูกรางวัลในใบนี้: ฿${b.totalWin.toLocaleString('th-TH')}\n`;
-                  out += `----------------------\n`;
-                });
-
-                out += `รวมถูกรางวัลทั้งหมด: ${billOrder.length} ใบโพย (${totalWinningItems} รายการ)\n`;
-                out += `🏆 ยอดรวมรางวัลรวม: ฿${grandTotalWin.toLocaleString('th-TH')}`;
-
-                const winQuickBase = [
-                  '/โพยถูก',
-                  targetMemberId || '',
-                  rawWinDateParam || ''
-                ].filter(Boolean).join(' ');
-                const winQuickReply = buildSessionQuickReply(winQuickBase, sameDayWinRounds, activeRound.id);
-                await sendLineReply(replyToken, attachQuickReply(splitTextByLimit(out, 4000), winQuickReply));
-                continue;
-              } else {
-                // Branch 3: Dealer/Manager viewing all members who won in this round
-                const winningUserIds = [...new Set(winningSubs.map((s: any) => s.user_id))];
-                const userProfileMap = new Map<string, string>();
-                if (winningUserIds.length > 0) {
-                  const chunkSize = 500;
-                  for (let i = 0; i < winningUserIds.length; i += chunkSize) {
-                    const chunk = winningUserIds.slice(i, i + chunkSize);
-                    const { data: profiles } = await supabase
-                      .from('profiles')
-                      .select('id, full_name')
-                      .in('id', chunk);
-                    profiles?.forEach((p: any) => {
-                      userProfileMap.set(p.id, p.full_name || 'ไม่ระบุชื่อ');
-                    });
-                  }
-                }
-
-                const userOrder: string[] = [];
-                const userMap = new Map<string, {
-                  userName: string;
-                  totalWin: number;
-                  billOrder: string[];
-                  billMap: Map<string, { billId: string; note: string; totalWin: number; entries: Array<{ sub: any; payout: number }>; lines: string[] }>
-                }>();
-                let totalRoundWinningItems = 0;
-
-                winningSubs.forEach((s: any) => {
-                  const payout = calculatePayout(s);
-                  if (payout <= 0) return;
-
-                  const uid = s.user_id;
-                  if (!userMap.has(uid)) {
-                    userMap.set(uid, {
-                      userName: userProfileMap.get(uid) || 'ไม่ระบุชื่อ',
-                      totalWin: 0,
-                      billOrder: [],
-                      billMap: new Map()
-                    });
-                    userOrder.push(uid);
-                  }
-
-                  const u = userMap.get(uid)!;
-                  u.totalWin += payout;
-                  totalRoundWinningItems++;
-
-                  const bid = s.bill_id || '-';
-                  if (!u.billMap.has(bid)) {
-                    u.billMap.set(bid, {
-                      billId: bid,
-                      note: s.bill_note || '-',
-                      totalWin: 0,
-                      entries: [],
-                      lines: []
-                    });
-                    u.billOrder.push(bid);
-                  }
-
-                  const b = u.billMap.get(bid)!;
-                  b.totalWin += payout;
-                  b.entries.push({ sub: s, payout });
-                  if (!isMalayRound) {
-                    const label = LABELS[s.bet_type] || s.bet_type;
-                    b.lines.push(`  • ${s.numbers}=${s.amount} (${label}) [฿${payout.toLocaleString('th-TH')}]`);
-                  }
-                });
-
-                if (userOrder.length === 0) {
-                  const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
-                  await sendLineReply(replyToken, `📭 ในงวดวันที่ ${roundDateStr} (ผลรางวัล: ${winNumStr}) ยังไม่มีสมาชิกคนใดถูกรางวัลสำหรับ ${formatWinLotteryTitle(listLotteryType)} ค่ะ`);
-                  continue;
-                }
-
-                const lotteryName = formatWinLotteryTitle(activeRound.lottery_type);
-                const winNumStr = formatWinningNumbersForDisplay(activeRound.winning_numbers, activeRound.lottery_type);
-                let out = `🏆 รายงานสมาชิกที่ถูกรางวัล (${lotteryName})\n`;
-                out += `งวดวันที่: ${roundDateStr}\n`;
-                out += `🎯 ผลรางวัล: ${winNumStr}\n`;
-                out += `----------------------\n`;
-
-                let grandTotalWin = 0;
-                userOrder.forEach((uid) => {
-                  const u = userMap.get(uid)!;
-                  grandTotalWin += u.totalWin;
-                  const uMalayCfg = memberSettingsMap[uid]?.lottery_settings?.malay || {};
-                  out += `👤 คุณ ${u.userName} (รวมถูก: ฿${u.totalWin.toLocaleString('th-TH')})\n`;
-
-                  u.billOrder.forEach((bid) => {
-                    const b = u.billMap.get(bid)!;
-                    const billLines = isMalayRound
-                      ? formatMalayWinningBillLines(b.entries, activeRound.winning_numbers, uMalayCfg, LABELS, '  • ')
-                      : b.lines;
-                    out += `  📄 โพย: ${formatShortBillCode(b.billId)}\n`;
-                    if (b.note && b.note !== '-') {
-                      out += `  📝 โน๊ต: ${b.note}\n`;
-                    }
-                    out += billLines.join('\n') + '\n';
-                  });
-                  out += `----------------------\n`;
-                });
-
-                out += `🏆 ยอดรวมจ่ายรางวัลทั้งหมด: ฿${grandTotalWin.toLocaleString('th-TH')}\n`;
-                out += `(รวมถูกรางวัล ${totalRoundWinningItems} รายการ จากสมาชิก ${userOrder.length} ท่าน)`;
-
-                const winQuickBase = [
-                  '/โพยถูก',
-                  targetMemberId || '',
-                  rawWinDateParam || ''
-                ].filter(Boolean).join(' ');
-                const winQuickReply = buildSessionQuickReply(winQuickBase, sameDayWinRounds, activeRound.id);
-                await sendLineReply(replyToken, attachQuickReply(splitTextByLimit(out, 4000), winQuickReply));
-                continue;
-              }
-            }
-
-            if (!billCode) {
-              // ─── /โพย (no argument): show ALL of the sender's bills for the active round ───
-              let listDealerId = null;
-              let listLotteryType = null;
-              let hasAccess = false;
-
-              if (groupLink) {
-                listDealerId = groupLink.dealer_id;
-                listLotteryType = groupLink.lottery_type;
-                hasAccess = true;
-              } else if (privateSession) {
-                listDealerId = privateSession.dealer_id;
-                listLotteryType = privateSession.lottery_type;
-                hasAccess = true;
-              }
-
-              if (!hasAccess) {
-                await sendLineReply(replyToken, `❌ กลุ่มนี้ยังไม่ได้ผูกกับเจ้ามือ หรือท่านยังไม่ได้เชื่อมต่อระบบส่งโพยส่วนตัวค่ะ`);
-                continue;
-              }
-
-              // 2. Identify the sender's linked profile (or assistant mapping)
-              let { data: senderProfile } = await supabase
-                .from('profiles')
-                .select('id, full_name, role')
-                .eq('line_user_id', userId)
-                .eq('is_active', true)
-                .maybeSingle();
-
-              let billAssistantUidFilter: string | null = null;
-              let billHideCommission = false;
-              let billDisplaySenderName = senderProfile?.full_name || 'สมาชิก';
-
-              if (listDealerId) {
-                const isDirectStaffBill = senderProfile?.id === listDealerId || senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-                let isManagerBill = false;
-                if (!isDirectStaffBill) {
-                  const { data: mgrBill } = await supabase
-                    .from('line_managers')
-                    .select('id')
-                    .eq('dealer_id', listDealerId)
-                    .eq('line_user_id', userId)
-                    .eq('is_active', true)
-                    .maybeSingle();
-                  isManagerBill = Boolean(mgrBill);
-                }
-
-                if (!isDirectStaffBill && !isManagerBill) {
-                  if (groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink)) {
-                    const { data: gpBillAsst } = await supabase
-                      .from('line_group_assistants')
-                      .select('id, assistant_name, can_view_summary, is_active')
-                      .eq('line_group_id', groupId)
-                      .eq('line_user_id', userId)
-                      .maybeSingle();
-
-                    const resolvedBill = resolveSinglePrimarySender({
-                      groupLink,
-                      senderProfile,
-                      senderLineUserId: userId,
-                      isStaffOrManager: false,
-                      groupAssistant: gpBillAsst as GroupAssistantMeta | null,
-                    });
-
-                    if (resolvedBill.mode === 'blocked_assistant') {
-                      await sendLineReply(replyToken, `❌ สิทธิ์การใช้งานของคุณในกลุ่มนี้ถูกปิดไว้ชั่วคราวค่ะ`);
-                      continue;
-                    }
-                    if (resolvedBill.mode === 'group_assistant') {
-                      if (!resolvedBill.canViewSummary) {
-                        await sendLineReply(
-                          replyToken,
-                          `❌ บัญชีผู้ช่วยคีย์ของคุณยังไม่ได้รับอนุญาตให้ดูรายการใบโพยรวมค่ะ กรุณาแจ้งเจ้ามือเปิดสิทธิ์ในหน้าตั้งค่า LINE Bot`
-                        );
-                        continue;
-                      }
-                      const { data: primaryProf } = await supabase
-                        .from('profiles')
-                        .select('id, full_name, role')
-                        .eq('id', resolvedBill.targetProfileId)
-                        .eq('is_active', true)
-                        .maybeSingle();
-                      if (primaryProf) {
-                        senderProfile = primaryProf;
-                        billAssistantUidFilter = userId;
-                        billHideCommission = true;
-                        billDisplaySenderName = resolvedBill.assistantDisplayName;
-                      }
-                    }
-                  } else {
-                    const { data: billAssistant } = await supabase
-                      .from('member_line_assistants')
-                      .select('id, profile_id, assistant_name, can_view_summary')
-                      .eq('dealer_id', listDealerId)
-                      .eq('line_user_id', userId)
-                      .eq('is_active', true)
-                      .maybeSingle();
-
-                    if (billAssistant) {
-                      if (!canAssistantRunCommand(billAssistant, 'summary')) {
-                        await sendLineReply(
-                          replyToken,
-                          `❌ บัญชีผู้ช่วยคีย์ของคุณเปิดสิทธิ์ไว้สำหรับคีย์โพยเท่านั้น หากต้องการดูรายการใบโพยรวมกรุณาแจ้งเจ้ามือเปิดสิทธิ์ให้ค่ะ`
-                        );
-                        continue;
-                      }
-                      const { data: primaryProf } = await supabase
-                        .from('profiles')
-                        .select('id, full_name, role')
-                        .eq('id', billAssistant.profile_id)
-                        .eq('is_active', true)
-                        .maybeSingle();
-                      if (primaryProf) {
-                        senderProfile = primaryProf;
-                        billAssistantUidFilter = userId;
-                        billHideCommission = true;
-                        billDisplaySenderName = billAssistant.assistant_name || senderProfile?.full_name || 'ผู้ช่วยคีย์';
-                      }
-                    }
-                  }
-                }
-              }
-
-              if (!senderProfile) {
-                await sendLineReply(replyToken, [
-                  `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto\nกรุณานำ LINE User ID ด้านล่างไปใส่ในเมนูโปรไฟล์บนเว็บเพื่อเชื่อมต่อ`,
-                  userId
-                ]);
-                continue;
-              }
-
-              // 3. Find the active round for this dealer + lottery type
-              const { data: listOpenRounds } = await supabase
-                .from('lottery_rounds')
-                .select('*')
-                .eq('dealer_id', listDealerId)
-                .eq('lottery_type', listLotteryType)
-                .in('status', ['open', 'closed'])
-                .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
-                .order('open_time', { ascending: false });
-
-              const nowList = new Date();
-              const listActiveRound = (listOpenRounds || []).find((round: any) => {
-                if (!round.is_active) return false;
-                return nowList >= new Date(round.open_time);
+                entryGroups.get(gid).push(s);
               });
 
-              if (!listActiveRound) {
-                await sendLineReply(replyToken, `❌ ขณะนี้ยังไม่มีงวดหวยประเภท ${listLotteryType.toUpperCase()} ที่เปิดอยู่ค่ะ`);
-                continue;
-              }
-
-              // 4. Fetch all of this member's submissions in this round
-              let mySubs = [];
-              try {
-                mySubs = await fetchAllSubmissions(listActiveRound.id, senderProfile.id, billAssistantUidFilter);
-                mySubs.sort((a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-              } catch (err) {
-                console.error("Failed to fetch myBills submissions:", err);
-              }
-
-              if (!mySubs || mySubs.length === 0) {
-                await sendLineReply(replyToken, `📭 คุณ ${billDisplaySenderName} ยังไม่มีใบโพยในงวดนี้ค่ะ`);
-                continue;
-              }
-
-              // 5. Group submissions by bill_id (preserve first-seen order).
-              // "รายการซื้อ" counts the number of typed lines, i.e. distinct entry_id groups
-              // (each input line shares one entry_id). Legacy rows without entry_id count as 1 each.
-              const billOrder: string[] = [];
-              const billMap = new Map<string, { billId: string; note: string; lineKeys: Set<string>; total: number; commission: number }>();
-              mySubs.forEach((s: any, rowIdx: number) => {
-                const bid = s.bill_id || '-';
-                if (!billMap.has(bid)) {
-                  billMap.set(bid, { billId: bid, note: s.bill_note || '-', lineKeys: new Set<string>(), total: 0, commission: 0 });
-                  billOrder.push(bid);
-                }
-                const b = billMap.get(bid)!;
-                b.lineKeys.add(s.entry_id || `__row_${rowIdx}`);
-                b.total += Number(s.amount || 0);
-                b.commission += Number(s.commission_amount || 0);
-              });
-
-              // 6. Build output
-              const TYPE_NAMES: Record<string, string> = {
-                lao: 'หวยลาว',
-                thai: 'หวยไทย',
-                hanoi: 'หวยฮานอย',
-                stock: 'หวยหุ้น',
-                malay_magnum: 'หวยมาเลย์ Magnum',
-                malay_toto: 'หวยมาเลย์ Toto',
-                malay_damacai: 'หวยมาเลย์ Da Ma Cai',
-                yeekee: 'หวยยี่กี'
-              };
-              const typeName = TYPE_NAMES[listLotteryType] || listLotteryType;
-              const formatShortBillCode = (rawBillId: string) => {
-                const s = String(rawBillId || '').trim();
-                if (!s || s === '-') return '-';
-                if (s.length <= 12) return s.startsWith('#') ? s.toUpperCase() : `#${s.toUpperCase()}`;
-                return `#${s.slice(-6).toUpperCase()}`;
-              };
-
-              let grandTotal = 0;
-              let grandCommission = 0;
-
-              let out = `ประเภท: ${typeName}(${listLotteryType.toUpperCase()})\n`;
-              out += `งวดวันที่: ${getRoundDisplayDate(listActiveRound, false)}\n`;
-              out += `----------------------\n`;
-
-              billOrder.forEach((bid, idx) => {
-                const b = billMap.get(bid)!;
-                grandTotal += b.total;
-                grandCommission += b.commission;
-                out += `${idx + 1}. ใบโพยเลขที่: ${formatShortBillCode(b.billId)}\n`;
-                out += `บันทึกโน๊ต: ${b.note}\n`;
-                out += `รายการซื้อ: ${b.lineKeys.size} รายการ\n`;
-                out += `รวมเงิน: ฿${b.total.toLocaleString('th-TH')}\n`;
-                out += `----------------------\n`;
-              });
-
-              out += `รวมใบโพย: ${billOrder.length} ใบ\n`;
-              out += `ยอดรวม: ฿${grandTotal.toLocaleString('th-TH')}`;
-              if (!billHideCommission) {
-                const remaining = grandTotal - grandCommission;
-                out += `\nค่าคอม: ฿${grandCommission.toLocaleString('th-TH')}\n`;
-                out += `เหลือส่ง: ฿${remaining.toLocaleString('th-TH')}`;
-              }
-
-              await sendLineReply(replyToken, out);
-              continue;
-            }
-
-            // 1. Find the submissions with this bill_id (including cancelled ones)
-            const cleanBillCode = billCode.replace(/^#/, '').trim();
-            let { data: subs, error: fetchErr } = await supabase
-              .from('submissions')
-              .select('id, bill_id, amount, bet_type, numbers, user_id, round_id, entry_id, display_numbers, display_amount, display_bet_type, is_deleted')
-              .eq('bill_id', cleanBillCode)
-              .order('created_at', { ascending: true })
-              .order('id', { ascending: true });
-
-            // Fallback: match short 6-char web/LINE display code (suffix of UUID bill_id)
-            if ((!subs || subs.length === 0) && /^[0-9a-f]{6}$/i.test(cleanBillCode)) {
-              const { data: suffixMatches, error: suffixErr } = await supabase
-                .from('submissions')
-                .select('id, bill_id, amount, bet_type, numbers, user_id, round_id, entry_id, display_numbers, display_amount, display_bet_type, is_deleted, created_at')
-                .ilike('bill_id', `%${cleanBillCode}`)
-                .order('created_at', { ascending: false })
-                .limit(200);
-              if (!suffixErr && suffixMatches && suffixMatches.length > 0) {
-                const latestBillId = suffixMatches[0].bill_id;
-                subs = suffixMatches
-                  .filter((r: any) => r.bill_id === latestBillId)
-                  .reverse();
-                fetchErr = null;
-              }
-            }
-
-            if (fetchErr || !subs || subs.length === 0) {
-              await sendLineReply(replyToken, `❌ ไม่พบใบโพยหมายเลข "${billCode}"`);
-              continue;
-            }
-
-            const userIdOfBill = subs[0].user_id;
-            const roundIdOfBill = subs[0].round_id;
-
-            // 2. Fetch user profile and round details
-            const [profileRes, roundRes] = await Promise.all([
-              supabase.from('profiles').select('full_name').eq('id', userIdOfBill).maybeSingle(),
-              supabase.from('lottery_rounds').select('lottery_type, round_date, close_time, dealer_id').eq('id', roundIdOfBill).maybeSingle()
-            ]);
-
-            const buyerName = profileRes.data?.full_name || 'Unknown User';
-            const roundData = roundRes.data;
-
-            if (!roundData) {
-              await sendLineReply(replyToken, `❌ ไม่พบข้อมูลรอบหวยที่เกี่ยวข้องกับใบโพยนี้`);
-              continue;
-            }
-
-            const targetDealerId = roundData.dealer_id;
-
-            // Fetch owner's user settings to determine bonus
-            const { data: ownerSettings } = await supabase
-              .from('user_settings')
-              .select('lottery_settings')
-              .eq('user_id', userIdOfBill)
-              .eq('dealer_id', targetDealerId)
-              .maybeSingle();
-
-            const getLotteryTypeKeyForOwner = (lotteryType: string) => {
-              if (lotteryType === 'thai') return 'thai';
-              if (lotteryType === 'lao' || lotteryType === 'hanoi') return 'lao';
-              if (lotteryType === 'stock') return 'stock';
-              if (isMalayLotteryType(lotteryType)) return 'malay';
-              return 'thai';
-            };
-            const ownerLk = getLotteryTypeKeyForOwner(roundData.lottery_type);
-            const ownerTabSettings = ownerSettings?.lottery_settings?.[ownerLk];
-            const isOwnerBonusEnabled = !!ownerTabSettings?.bonusEnabled;
-
-            const isLaoOrHanoiForOwner = ['lao', 'hanoi'].includes(ownerLk);
-            const REVERSE_LAO_MAP_OWNER: Record<string, string> = { '3_straight': '3_top', '3_tod_single': '3_tod' };
-            const ownerBetTypeBonus: Record<string, number> = {};
-            if (isOwnerBonusEnabled && ownerTabSettings) {
-              Object.entries(ownerTabSettings).forEach(([key, val]) => {
-                if (key === 'bonusEnabled' || key === '4_set' || typeof val !== 'object') return;
-                const typedVal = val as { bonus?: number };
-                if (typedVal.bonus && typedVal.bonus > 0) {
-                  ownerBetTypeBonus[key] = typedVal.bonus;
-                  if (isLaoOrHanoiForOwner && REVERSE_LAO_MAP_OWNER[key]) {
-                    ownerBetTypeBonus[REVERSE_LAO_MAP_OWNER[key]] = typedVal.bonus;
-                  }
-                }
-              });
-            }
-
-            // 3. Verify sender authorization
-            const { data: senderProfile } = await supabase
-              .from('profiles')
-              .select('id, role')
-              .eq('line_user_id', userId)
-              .maybeSingle();
-
-            let isAuthorized = false;
-            if (senderProfile) {
-              if (senderProfile.id === targetDealerId || senderProfile.id === userIdOfBill) {
-                isAuthorized = true;
-              } else {
-                const { data: membership } = await supabase
-                  .from('user_dealer_memberships')
-                  .select('id')
-                  .eq('user_id', senderProfile.id)
-                  .eq('dealer_id', targetDealerId)
-                  .eq('status', 'active')
-                  .maybeSingle();
-                if (membership) {
-                  isAuthorized = true;
-                }
-              }
-            }
-
-            if (!isAuthorized && targetDealerId) {
-              const { data: manager } = await supabase
-                .from('line_managers')
-                .select('id')
-                .eq('dealer_id', targetDealerId)
-                .eq('line_user_id', userId)
-                .eq('is_active', true)
-                .maybeSingle();
-              if (manager) {
-                isAuthorized = true;
-              }
-            }
-
-            if (!isAuthorized) {
-              await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์เข้าดูรายละเอียดใบโพยนี้`);
-              continue;
-            }
-
-            // 4. Format and reply with the list of purchases grouped by entry_id
-            const isLaoOrHanoi = roundData.lottery_type === 'lao' || roundData.lottery_type === 'hanoi';
-            const LABELS = {
-              '2_top': 'บน',
-              '2_bottom': 'ล่าง',
-              '2_front': 'หน้า',
-              '2_center': 'กลาง',
-              '2_spread': 'ถ่าง',
-              '2_tang': 'ถ่าง',
-              '2_run': '2 ตัวลอย',
-              '2_teng': 'เต็ง',
-              '2_have': 'มี',
-              '2_back': 'หลัง',
-              '2_front_single': 'หน้า',
-              '3_top': isLaoOrHanoi ? 'ตรง' : 'บน',
-              '3_tod': 'โต๊ด',
-              '3_front': '3 ตัวหน้า',
-              '3_back': '3 ตัวหลัง',
-              '4_tod': '4 ตัวโต๊ด',
-              '4_set': '4 ตัวชุด', '4_a1': '4 ตัว A1', '4_b1': '4 ตัว B1', '4_c1': '4 ตัว C1', '4_small': '4 ตัวเล็ก (ล)', '4_big': '4 ตัวใหญ่ (ญ)',
-              '6_top': '6 ตัวบน',
-              '4_float': '4 ตัวลอยแพ',
-              '5_float': '5 ตัวลอยแพ',
-              'run_top': 'ลอยบน',
-              'run_bottom': 'ลอยล่าง'
-            };
-
-            // Grouping algorithm
-            const formattedLines = [];
-            let totalAmount = 0;
-            let totalBaseAmount = 0;
-
-            const getBaseAmountForSub = (sub: any) => {
-              let base = Number(sub.amount || 0);
-              const displayAmtStr = typeof sub.display_amount === 'string' ? sub.display_amount : String(sub.display_amount || '');
-              const hasBonusOnTag = displayAmtStr.includes('\u200B');
-              const hasBonusOffTag = displayAmtStr.includes('\u200C');
-              
-              if (hasBonusOffTag) return base;
-              
-              const shouldApplyReverseMath = hasBonusOnTag || (!hasBonusOnTag && !hasBonusOffTag);
-              if (shouldApplyReverseMath) {
-                const bt = sub.bet_type;
-                if (bt !== '4_set') {
-                  const bonusPct = ownerBetTypeBonus[bt] || 0;
-                  if (bonusPct > 0) {
-                    base = Math.round(Number(sub.amount || 0) / (1 + bonusPct / 100));
-                  }
-                }
-              }
-              return base;
-            };
-
-            // Separate items by whether they have entry_id
-            const withEntryId = subs.filter(s => s.entry_id);
-            const withoutEntryId = subs.filter(s => !s.entry_id);
-
-            // Process items with entry_id
-            const entryGroups = new Map();
-            withEntryId.forEach(s => {
-              const gid = s.entry_id;
-              if (!entryGroups.has(gid)) {
-                entryGroups.set(gid, []);
-              }
-              entryGroups.get(gid).push(s);
-            });
-
-            entryGroups.forEach((group) => {
-              const first = group[0];
-              const count = group.length;
-              const activeGroup = group.filter((s: any) => !s.is_deleted);
-              const groupSum = activeGroup.reduce((sum: number, s: any) => sum + Number(s.amount || 0), 0);
-              const groupBaseSum = activeGroup.reduce((sum: number, s: any) => sum + getBaseAmountForSub(s), 0);
-              totalAmount += groupSum;
-              totalBaseAmount += groupBaseSum;
-
-              let disp = first.display_numbers;
-              if (!disp) {
-                const numStr = first.numbers || '';
-                const betTypeStr = first.bet_type || '';
-                const len = numStr.length;
-                if (len === 2 && count === 2 && betTypeStr.startsWith('2_')) {
-                  const label = betTypeStr === '2_top' ? 'บนกลับ' : 'ล่างกลับ';
-                  disp = `${numStr}=${first.amount}*${first.amount} ${label}`;
-                } else if (len === 3 && count > 1 && betTypeStr === '3_top') {
-                  disp = `${numStr}=${first.amount}*${count} คูณชุด`;
-                } else {
-                  const label = LABELS[betTypeStr] || betTypeStr;
-                  disp = `${numStr}=${first.amount} ${label}`;
-                }
-              }
-
-              const alreadyHasCountSuffix = /\(\d+\)\s*$/.test(disp);
-              const countSuffix = (count > 1 && !alreadyHasCountSuffix) ? ` (${count})` : '';
-              const isGroupAllCancelled = group.length > 0 && group.every((s: any) => s.is_deleted);
-              const lineText = `${disp}${countSuffix}`;
-              formattedLines.push(isGroupAllCancelled ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
-            });
-
-            // Process items without entry_id (historical/fallback grouping)
-            const visited = new Set();
-            for (let i = 0; i < withoutEntryId.length; i++) {
-              if (visited.has(i)) continue;
-              const current = withoutEntryId[i];
-              const numStr = current.numbers || '';
-              const betTypeStr = current.bet_type || '';
-              const len = numStr.length;
-
-              // A. 3-digit permutation grouping
-              if (len === 3 && betTypeStr === '3_top') {
-                const group = [current];
-                visited.add(i);
-                const currentSorted = numStr.split('').sort().join('');
-
-                for (let j = i + 1; j < withoutEntryId.length; j++) {
-                  if (visited.has(j)) continue;
-                  const other = withoutEntryId[j];
-                  const otherNumStr = other.numbers || '';
-                  if (otherNumStr.length === 3 && other.bet_type === '3_top' && other.amount === current.amount) {
-                    const otherSorted = otherNumStr.split('').sort().join('');
-                    if (currentSorted === otherSorted) {
-                      group.push(other);
-                      visited.add(j);
-                    }
-                  }
-                }
-
+              entryGroups.forEach((group) => {
+                const first = group[0];
+                const count = group.length;
                 const activeGroup = group.filter((s: any) => !s.is_deleted);
                 const groupSum = activeGroup.reduce((sum: number, s: any) => sum + Number(s.amount || 0), 0);
                 const groupBaseSum = activeGroup.reduce((sum: number, s: any) => sum + getBaseAmountForSub(s), 0);
                 totalAmount += groupSum;
                 totalBaseAmount += groupBaseSum;
-                const isGroupAllCancelled = group.length > 0 && group.every((s: any) => s.is_deleted);
 
-                if (group.length > 1) {
-                  const count = group.length;
-                  const lineText = `${numStr}=${current.amount}*${count} คูณชุด (${count})`;
-                  formattedLines.push(isGroupAllCancelled ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
-                } else {
-                  const lineText = `${numStr}=${current.amount} ${isLaoOrHanoi ? 'ตรง' : 'บน'}`;
-                  formattedLines.push(isGroupAllCancelled ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
+                let disp = first.display_numbers;
+                if (!disp) {
+                  const numStr = first.numbers || '';
+                  const betTypeStr = first.bet_type || '';
+                  const len = numStr.length;
+                  if (len === 2 && count === 2 && betTypeStr.startsWith('2_')) {
+                    const label = betTypeStr === '2_top' ? 'บนกลับ' : 'ล่างกลับ';
+                    disp = `${numStr}=${first.amount}*${first.amount} ${label}`;
+                  } else if (len === 3 && count > 1 && betTypeStr === '3_top') {
+                    disp = `${numStr}=${first.amount}*${count} คูณชุด`;
+                  } else {
+                    const label = LABELS[betTypeStr] || betTypeStr;
+                    disp = `${numStr}=${first.amount} ${label}`;
+                  }
                 }
-              }
-              // B. 2-digit reverse grouping
-              else if (len === 2 && (betTypeStr === '2_top' || betTypeStr === '2_bottom')) {
-                const group = [current];
-                visited.add(i);
-                const reversed = numStr.split('').reverse().join('');
 
-                if (reversed !== numStr) {
+                const alreadyHasCountSuffix = /\(\d+\)\s*$/.test(disp);
+                const countSuffix = (count > 1 && !alreadyHasCountSuffix) ? ` (${count})` : '';
+                const isGroupAllCancelled = group.length > 0 && group.every((s: any) => s.is_deleted);
+                const lineText = `${disp}${countSuffix}`;
+                formattedLines.push(isGroupAllCancelled ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
+              });
+
+              // Process items without entry_id (historical/fallback grouping)
+              const visited = new Set();
+              for (let i = 0; i < withoutEntryId.length; i++) {
+                if (visited.has(i)) continue;
+                const current = withoutEntryId[i];
+                const numStr = current.numbers || '';
+                const betTypeStr = current.bet_type || '';
+                const len = numStr.length;
+
+                // A. 3-digit permutation grouping
+                if (len === 3 && betTypeStr === '3_top') {
+                  const group = [current];
+                  visited.add(i);
+                  const currentSorted = numStr.split('').sort().join('');
+
                   for (let j = i + 1; j < withoutEntryId.length; j++) {
                     if (visited.has(j)) continue;
                     const other = withoutEntryId[j];
                     const otherNumStr = other.numbers || '';
-                    if (otherNumStr.length === 2 && other.bet_type === current.bet_type && other.amount === current.amount && otherNumStr === reversed) {
-                      group.push(other);
-                      visited.add(j);
-                      break;
+                    if (otherNumStr.length === 3 && other.bet_type === '3_top' && other.amount === current.amount) {
+                      const otherSorted = otherNumStr.split('').sort().join('');
+                      if (currentSorted === otherSorted) {
+                        group.push(other);
+                        visited.add(j);
+                      }
                     }
                   }
+
+                  const activeGroup = group.filter((s: any) => !s.is_deleted);
+                  const groupSum = activeGroup.reduce((sum: number, s: any) => sum + Number(s.amount || 0), 0);
+                  const groupBaseSum = activeGroup.reduce((sum: number, s: any) => sum + getBaseAmountForSub(s), 0);
+                  totalAmount += groupSum;
+                  totalBaseAmount += groupBaseSum;
+                  const isGroupAllCancelled = group.length > 0 && group.every((s: any) => s.is_deleted);
+
+                  if (group.length > 1) {
+                    const count = group.length;
+                    const lineText = `${numStr}=${current.amount}*${count} คูณชุด (${count})`;
+                    formattedLines.push(isGroupAllCancelled ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
+                  } else {
+                    const lineText = `${numStr}=${current.amount} ${isLaoOrHanoi ? 'ตรง' : 'บน'}`;
+                    formattedLines.push(isGroupAllCancelled ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
+                  }
                 }
+                // B. 2-digit reverse grouping
+                else if (len === 2 && (betTypeStr === '2_top' || betTypeStr === '2_bottom')) {
+                  const group = [current];
+                  visited.add(i);
+                  const reversed = numStr.split('').reverse().join('');
 
-                const activeGroup = group.filter((s: any) => !s.is_deleted);
-                const groupSum = activeGroup.reduce((sum: number, s: any) => sum + Number(s.amount || 0), 0);
-                const groupBaseSum = activeGroup.reduce((sum: number, s: any) => sum + getBaseAmountForSub(s), 0);
-                totalAmount += groupSum;
-                totalBaseAmount += groupBaseSum;
-                const isGroupAllCancelled = group.length > 0 && group.every((s: any) => s.is_deleted);
+                  if (reversed !== numStr) {
+                    for (let j = i + 1; j < withoutEntryId.length; j++) {
+                      if (visited.has(j)) continue;
+                      const other = withoutEntryId[j];
+                      const otherNumStr = other.numbers || '';
+                      if (otherNumStr.length === 2 && other.bet_type === current.bet_type && other.amount === current.amount && otherNumStr === reversed) {
+                        group.push(other);
+                        visited.add(j);
+                        break;
+                      }
+                    }
+                  }
 
-                if (group.length > 1) {
-                  const label = betTypeStr === '2_top' ? 'บนกลับ' : 'ล่างกลับ';
-                  const lineText = `${numStr}=${current.amount}*${current.amount} ${label} (${group.length})`;
-                  formattedLines.push(isGroupAllCancelled ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
-                } else {
-                  const label = betTypeStr === '2_top' ? 'บน' : 'ล่าง';
+                  const activeGroup = group.filter((s: any) => !s.is_deleted);
+                  const groupSum = activeGroup.reduce((sum: number, s: any) => sum + Number(s.amount || 0), 0);
+                  const groupBaseSum = activeGroup.reduce((sum: number, s: any) => sum + getBaseAmountForSub(s), 0);
+                  totalAmount += groupSum;
+                  totalBaseAmount += groupBaseSum;
+                  const isGroupAllCancelled = group.length > 0 && group.every((s: any) => s.is_deleted);
+
+                  if (group.length > 1) {
+                    const label = betTypeStr === '2_top' ? 'บนกลับ' : 'ล่างกลับ';
+                    const lineText = `${numStr}=${current.amount}*${current.amount} ${label} (${group.length})`;
+                    formattedLines.push(isGroupAllCancelled ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
+                  } else {
+                    const label = betTypeStr === '2_top' ? 'บน' : 'ล่าง';
+                    const lineText = `${numStr}=${current.amount} ${label}`;
+                    formattedLines.push(isGroupAllCancelled ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
+                  }
+                }
+                // C. Other items (singles, double 2-digits like 77, 4-digits, runners, etc.)
+                else {
+                  visited.add(i);
+                  if (!current.is_deleted) {
+                    totalAmount += Number(current.amount || 0);
+                    totalBaseAmount += getBaseAmountForSub(current);
+                  }
+                  const label = LABELS[betTypeStr] || betTypeStr;
                   const lineText = `${numStr}=${current.amount} ${label}`;
-                  formattedLines.push(isGroupAllCancelled ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
+                  formattedLines.push(current.is_deleted ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
                 }
               }
-              // C. Other items (singles, double 2-digits like 77, 4-digits, runners, etc.)
-              else {
-                visited.add(i);
-                if (!current.is_deleted) {
-                  totalAmount += Number(current.amount || 0);
-                  totalBaseAmount += getBaseAmountForSub(current);
-                }
-                const label = LABELS[betTypeStr] || betTypeStr;
-                const lineText = `${numStr}=${current.amount} ${label}`;
-                formattedLines.push(current.is_deleted ? `~${lineText}~ [🚫 ยกเลิก]` : lineText);
+
+              const isBillAllCancelled = subs.length > 0 && subs.every((s: any) => s.is_deleted);
+              let summaryText = `📄 ใบโพย: ${billCode}${isBillAllCancelled ? ' 🚫 [ยกเลิกแล้ว]' : ''}\n`;
+              summaryText += `ประเภท: ${roundData.lottery_type.toUpperCase()}\n`;
+              summaryText += `งวดวันที่: ${getRoundDisplayDate(roundData, false)}\n`;
+              summaryText += `ผู้ซื้อ: คุณ ${buyerName}\n`;
+              summaryText += `จำนวนรายการ: ${subs.length}\n`;
+              summaryText += `--------------------------\n`;
+
+              summaryText += formattedLines.join('\n') + '\n';
+
+              const totalBonusAmount = totalAmount - totalBaseAmount;
+              summaryText += `--------------------------\n`;
+              if (totalBonusAmount > 0) {
+                summaryText += `💰 ยอดแทง: ฿${totalBaseAmount.toLocaleString('th-TH')}\n`;
+                summaryText += `🎁 ยอดแถม: ฿${totalBonusAmount.toLocaleString('th-TH')}`;
+              } else {
+                summaryText += `💰 ยอดรวม: ฿${totalAmount.toLocaleString('th-TH')}`;
               }
+
+              await sendLineReply(replyToken, summaryText);
+            } catch (err) {
+              console.error("Error handling /โพย command:", err);
+              await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการดึงข้อมูลใบโพย:\n${err.message}\n${err.stack || ''}`);
             }
+            continue;
+          }
 
-            const isBillAllCancelled = subs.length > 0 && subs.every((s: any) => s.is_deleted);
-            let summaryText = `📄 ใบโพย: ${billCode}${isBillAllCancelled ? ' 🚫 [ยกเลิกแล้ว]' : ''}\n`;
-            summaryText += `ประเภท: ${roundData.lottery_type.toUpperCase()}\n`;
-            summaryText += `งวดวันที่: ${getRoundDisplayDate(roundData, false)}\n`;
-            summaryText += `ผู้ซื้อ: คุณ ${buyerName}\n`;
-            summaryText += `จำนวนรายการ: ${subs.length}\n`;
-            summaryText += `--------------------------\n`;
+          // ─── NORMAL MESSAGE (Check if in a bound group or have a private session for processing bets) ───
+          if (!groupLink && !privateSession) {
+            // Message not in a registered group and no active private session, ignore it
+            continue;
+          }
 
-            summaryText += formattedLines.join('\n') + '\n';
-
-            const totalBonusAmount = totalAmount - totalBaseAmount;
-            summaryText += `--------------------------\n`;
-            if (totalBonusAmount > 0) {
-              summaryText += `💰 ยอดแทง: ฿${totalBaseAmount.toLocaleString('th-TH')}\n`;
-              summaryText += `🎁 ยอดแถม: ฿${totalBonusAmount.toLocaleString('th-TH')}`;
-            } else {
-              summaryText += `💰 ยอดรวม: ฿${totalAmount.toLocaleString('th-TH')}`;
+          // Auto-heal group name if empty or missing (only if groupLink exists)
+          if (groupLink && !groupLink.group_name && groupId.startsWith('C')) {
+            const fetchedName = await fetchGroupName(groupId);
+            if (fetchedName) {
+              await supabase
+                .from('line_groups')
+                .update({ group_name: fetchedName })
+                .eq('id', groupLink.id);
+              groupLink.group_name = fetchedName; // update local object reference
             }
-
-            await sendLineReply(replyToken, summaryText);
-          } catch (err) {
-            console.error("Error handling /โพย command:", err);
-            await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการดึงข้อมูลใบโพย:\n${err.message}\n${err.stack || ''}`);
           }
-          continue;
-        }
 
-// ─── NORMAL MESSAGE (Check if in a bound group or have a private session for processing bets) ───
-        if (!groupLink && !privateSession) {
-          // Message not in a registered group and no active private session, ignore it
-          continue;
-        }
+          const dealerId = activeDealerId;
+          const lotteryType = groupLink ? groupLink.lottery_type : privateSession.lottery_type;
 
-        // Auto-heal group name if empty or missing (only if groupLink exists)
-        if (groupLink && !groupLink.group_name && groupId.startsWith('C')) {
-          const fetchedName = await fetchGroupName(groupId);
-          if (fetchedName) {
-            await supabase
-              .from('line_groups')
-              .update({ group_name: fetchedName })
-              .eq('id', groupLink.id);
-            groupLink.group_name = fetchedName; // update local object reference
-          }
-        }
+          console.log(`[LINE BOT MSG] Found session for target dealerId: ${dealerId}`);
 
-        const dealerId = activeDealerId;
-        const lotteryType = groupLink ? groupLink.lottery_type : privateSession.lottery_type;
+          const isSinglePrimaryMsg = Boolean(groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink));
+          const shouldPreloadPrimaryProfile = Boolean(isSinglePrimaryMsg && groupLink?.primary_profile_id);
 
-        console.log(`[LINE BOT MSG] Found session for target dealerId: ${dealerId}`);
-
-        const isSinglePrimaryMsg = Boolean(groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink));
-        const shouldPreloadPrimaryProfile = Boolean(isSinglePrimaryMsg && groupLink?.primary_profile_id);
-
-        // Verify sender profile, group membership, manager, mode-specific assistant mapping, and group primary profile in a single parallel batch
-        const [profileRes, memberRecordRes, managerRecordRes, assistantQueryRes, preloadedPrimaryRes] = await Promise.all([
-          supabase
-            .from('profiles')
-            .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
-            .eq('line_user_id', userId)
-            .eq('is_active', true)
-            .maybeSingle(),
-          supabase
-            .from('line_group_members')
-            .select('poy_display, admin_poy_display, display_name')
-            .eq('line_group_id', groupId)
-            .eq('line_user_id', userId)
-            .maybeSingle(),
-          dealerId
-            ? supabase
+          // Verify sender profile, group membership, manager, mode-specific assistant mapping, and group primary profile in a single parallel batch
+          const [profileRes, memberRecordRes, managerRecordRes, assistantQueryRes, preloadedPrimaryRes] = await Promise.all([
+            supabase
+              .from('profiles')
+              .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
+              .eq('line_user_id', userId)
+              .eq('is_active', true)
+              .maybeSingle(),
+            supabase
+              .from('line_group_members')
+              .select('poy_display, admin_poy_display, display_name')
+              .eq('line_group_id', groupId)
+              .eq('line_user_id', userId)
+              .maybeSingle(),
+            dealerId
+              ? supabase
                 .from('line_managers')
                 .select('id')
                 .eq('dealer_id', dealerId)
                 .eq('line_user_id', userId)
                 .eq('is_active', true)
                 .maybeSingle()
-            : Promise.resolve({ data: null, error: null }),
-          dealerId
-            ? (isSinglePrimaryMsg
+              : Promise.resolve({ data: null, error: null }),
+            dealerId
+              ? (isSinglePrimaryMsg
                 ? supabase
-                    .from('line_group_assistants')
-                    .select('id, line_group_id, dealer_id, line_user_id, assistant_name, source_profile_id, can_view_summary, is_active')
-                    .eq('line_group_id', groupId)
-                    .eq('line_user_id', userId)
-                    .maybeSingle()
+                  .from('line_group_assistants')
+                  .select('id, line_group_id, dealer_id, line_user_id, assistant_name, source_profile_id, can_view_summary, is_active')
+                  .eq('line_group_id', groupId)
+                  .eq('line_user_id', userId)
+                  .maybeSingle()
                 : supabase
-                    .from('member_line_assistants')
-                    .select('id, profile_id, assistant_name, can_view_summary')
-                    .eq('dealer_id', dealerId)
-                    .eq('line_user_id', userId)
-                    .eq('is_active', true)
-                    .maybeSingle())
-            : Promise.resolve({ data: null, error: null }),
-          shouldPreloadPrimaryProfile
-            ? supabase
+                  .from('member_line_assistants')
+                  .select('id, profile_id, assistant_name, can_view_summary')
+                  .eq('dealer_id', dealerId)
+                  .eq('line_user_id', userId)
+                  .eq('is_active', true)
+                  .maybeSingle())
+              : Promise.resolve({ data: null, error: null }),
+            shouldPreloadPrimaryProfile
+              ? supabase
                 .from('profiles')
                 .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
                 .eq('id', groupLink.primary_profile_id)
                 .eq('is_active', true)
                 .maybeSingle()
-            : Promise.resolve({ data: null, error: null })
-        ]);
+              : Promise.resolve({ data: null, error: null })
+          ]);
 
-        let profile = profileRes.data;
-        const senderProfile = profile;
-        const memberRecord = memberRecordRes.data;
-        const managerRecord = managerRecordRes.data;
-        const managerErr = managerRecordRes.error;
-        const groupAssistant = !isSinglePrimaryMsg ? assistantQueryRes.data : null;
-        const groupPrimaryAssistant = (isSinglePrimaryMsg ? assistantQueryRes.data : null) as GroupAssistantMeta | null;
-        const preloadedPrimaryProfile = preloadedPrimaryRes.data;
+          let profile = profileRes.data;
+          const senderProfile = profile;
+          const memberRecord = memberRecordRes.data;
+          const managerRecord = managerRecordRes.data;
+          const managerErr = managerRecordRes.error;
+          const groupAssistant = !isSinglePrimaryMsg ? assistantQueryRes.data : null;
+          const groupPrimaryAssistant = (isSinglePrimaryMsg ? assistantQueryRes.data : null) as GroupAssistantMeta | null;
+          const preloadedPrimaryProfile = preloadedPrimaryRes.data;
 
-        const isDealer = senderProfile?.role === 'dealer';
-        const isAdmin = senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
-        const isManager = !!managerRecord;
-        const isStaffMember = isDealer || isAdmin || isManager;
+          const isDealer = senderProfile?.role === 'dealer';
+          const isAdmin = senderProfile?.role === 'superadmin' || senderProfile?.role === 'admin';
+          const isManager = !!managerRecord;
+          const isStaffMember = isDealer || isAdmin || isManager;
 
-        // Intercept interactive member onboarding responses in bound groups
-        // Skip entirely for single_primary groups that already have primary_profile_id (no onboarding flow needed)
-        if (groupLink && !isPrivateChat && (!profile || isStaffMember) && (!isSinglePrimaryMsg || !groupLink.primary_profile_id)) {
-          const { data: pendingStates } = await supabase
-            .from('line_group_onboarding_states')
-            .select('*')
-            .eq('line_group_id', groupId)
-            .eq('status', 'pending')
-            .order('updated_at', { ascending: false });
-
-          const matchedState = selectMatchingOnboardingState({
-            states: (pendingStates || []) as OnboardingStateRecord[],
-            userId,
-            isStaff: isStaffMember,
-            text,
-          });
-
-          if (matchedState) {
-            const disableAutoReg = groupLink.disable_auto_register === true;
-            const textAction = normalizeOnboardingChoiceText(text);
-            if (textAction) {
-              await handleOnboardingAction({
-                action: textAction,
-                stateRow: matchedState,
-                actorUid: userId,
-                replyToken,
-                disableAutoRegister: disableAutoReg,
-              });
-            } else {
-              await processOnboardingTextResponse({
-                stateRow: matchedState,
-                text,
-                replyToken,
-                groupId,
-                sourceType,
-                disableAutoRegister: disableAutoReg,
-              });
-            }
-            continue;
-          }
-
-          // If unbound user hasn't picked an option yet, re-prompt them with Flex + Quick Reply card (only in legacy multi_member mode)
-          const ownPendingChoice = (pendingStates || []).find(
-            (s: any) =>
-              s.status === 'pending' &&
-              s.target_line_user_id === userId &&
-              s.step === 'pending_choice' &&
-              (!s.expires_at || new Date(s.expires_at) > new Date())
-          );
-          if (!profile && ownPendingChoice && !isSinglePrimaryGroup(groupLink)) {
-            await sendLineReply(
-              replyToken,
-              buildOnboardingChoiceMessage({
-                displayName: ownPendingChoice.display_name,
-                targetUid: userId,
-                disableAutoRegister: groupLink.disable_auto_register === true,
-              }),
-              groupId
-            );
-            continue;
-          }
-
-          // For unregistered users who were already in the group before /bind (no memberJoined fired),
-          // automatically start single_primary email registration when they first message in the group.
-          if (
-            shouldAutoStartSinglePrimaryEmailOnboarding({
-              groupLink,
-              isPrivateChat,
-              hasSenderProfile: Boolean(profile),
-              isStaffOrManager: isStaffMember,
-            })
-          ) {
-            const lineProf = await fetchLineUserProfile(groupId, userId, sourceType || 'group');
-            const newMemberDisplayName = lineProf?.displayName || memberRecord?.display_name || 'คุณสมาชิกใหม่';
-            const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-
-            const { error: autoStateErr } = await supabase
+          // Intercept interactive member onboarding responses in bound groups
+          // Skip entirely for single_primary groups that already have primary_profile_id (no onboarding flow needed)
+          if (groupLink && !isPrivateChat && (!profile || isStaffMember) && (!isSinglePrimaryMsg || !groupLink.primary_profile_id)) {
+            const { data: pendingStates } = await supabase
               .from('line_group_onboarding_states')
-              .upsert({
-                line_group_id: groupId,
-                dealer_id: dealerId,
-                target_line_user_id: userId,
-                display_name: newMemberDisplayName,
-                step: 'awaiting_email',
-                status: 'pending',
-                disable_auto_register: false,
-                initiated_by_line_user_id: userId,
-                expires_at: expiresAt,
-                updated_at: new Date().toISOString()
-              }, { onConflict: 'line_group_id,target_line_user_id' });
+              .select('*')
+              .eq('line_group_id', groupId)
+              .eq('status', 'pending')
+              .order('updated_at', { ascending: false });
 
-            if (autoStateErr) {
-              console.error(`Error auto-starting single-primary onboarding on message for ${userId}:`, autoStateErr);
-            }
-
-            upsertGroupMember(groupId, userId, sourceType || 'group', newMemberDisplayName, null).catch(err => {
-              console.error(`Error background upserting unbound member ${userId} in group ${groupId}:`, err);
+            const matchedState = selectMatchingOnboardingState({
+              states: (pendingStates || []) as OnboardingStateRecord[],
+              userId,
+              isStaff: isStaffMember,
+              text,
             });
 
-            await sendLineReply(
-              replyToken,
-              buildSinglePrimaryNeedEmailMessage({
-                displayName: newMemberDisplayName,
-                targetUid: userId,
-              }),
-              groupId
+            if (matchedState) {
+              const disableAutoReg = groupLink.disable_auto_register === true;
+              const textAction = normalizeOnboardingChoiceText(text);
+              if (textAction) {
+                await handleOnboardingAction({
+                  action: textAction,
+                  stateRow: matchedState,
+                  actorUid: userId,
+                  replyToken,
+                  disableAutoRegister: disableAutoReg,
+                });
+              } else {
+                await processOnboardingTextResponse({
+                  stateRow: matchedState,
+                  text,
+                  replyToken,
+                  groupId,
+                  sourceType,
+                  disableAutoRegister: disableAutoReg,
+                });
+              }
+              continue;
+            }
+
+            // If unbound user hasn't picked an option yet, re-prompt them with Flex + Quick Reply card (only in legacy multi_member mode)
+            const ownPendingChoice = (pendingStates || []).find(
+              (s: any) =>
+                s.status === 'pending' &&
+                s.target_line_user_id === userId &&
+                s.step === 'pending_choice' &&
+                (!s.expires_at || new Date(s.expires_at) > new Date())
             );
-            continue;
-          }
-        }
-
-        // Resolve single_primary group role or fallback to legacy assistant override
-        let singlePrimaryAssistantMeta: {
-          assistantDisplayName: string;
-          hasOwnPrimaryProfile: boolean;
-        } | null = null;
-
-        if (groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink)) {
-          const resolvedMsgSender = resolveSinglePrimarySender({
-            groupLink,
-            senderProfile,
-            senderLineUserId: userId,
-            isStaffOrManager: isStaffMember,
-            groupAssistant: groupPrimaryAssistant,
-            fallbackDisplayName: memberRecord?.display_name,
-          });
-
-          if (resolvedMsgSender.mode === 'blocked_assistant') {
-            const checkParsed = parseMultiLinePaste(text, lotteryType, {
-              x_separator_behavior: xSeparatorBehavior,
-              hyphen_separator_behavior: hyphenSeparatorBehavior,
-              three_digit_perm_mode: threeDigitPermMode,
-              asterisk_separator_behavior: asteriskSeparatorBehavior
-            });
-            if (checkParsed.length > 0) {
-              await sendLineReply(replyToken, `❌ สิทธิ์การคีย์ข้อมูลของคุณในกลุ่มนี้ถูกปิดไว้ชั่วคราว กรุณาติดต่อเจ้ามือหรือผู้ดูแลค่ะ`);
+            if (!profile && ownPendingChoice && !isSinglePrimaryGroup(groupLink)) {
+              await sendLineReply(
+                replyToken,
+                buildOnboardingChoiceMessage({
+                  displayName: ownPendingChoice.display_name,
+                  targetUid: userId,
+                  disableAutoRegister: groupLink.disable_auto_register === true,
+                }),
+                groupId
+              );
+              continue;
             }
-            continue;
+
+            // For unregistered users who were already in the group before /bind (no memberJoined fired),
+            // automatically start single_primary email registration when they first message in the group.
+            if (
+              shouldAutoStartSinglePrimaryEmailOnboarding({
+                groupLink,
+                isPrivateChat,
+                hasSenderProfile: Boolean(profile),
+                isStaffOrManager: isStaffMember,
+              })
+            ) {
+              const lineProf = await fetchLineUserProfile(groupId, userId, sourceType || 'group');
+              const newMemberDisplayName = lineProf?.displayName || memberRecord?.display_name || 'คุณสมาชิกใหม่';
+              const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
+              const { error: autoStateErr } = await supabase
+                .from('line_group_onboarding_states')
+                .upsert({
+                  line_group_id: groupId,
+                  dealer_id: dealerId,
+                  target_line_user_id: userId,
+                  display_name: newMemberDisplayName,
+                  step: 'awaiting_email',
+                  status: 'pending',
+                  disable_auto_register: false,
+                  initiated_by_line_user_id: userId,
+                  expires_at: expiresAt,
+                  updated_at: new Date().toISOString()
+                }, { onConflict: 'line_group_id,target_line_user_id' });
+
+              if (autoStateErr) {
+                console.error(`Error auto-starting single-primary onboarding on message for ${userId}:`, autoStateErr);
+              }
+
+              upsertGroupMember(groupId, userId, sourceType || 'group', newMemberDisplayName, null).catch(err => {
+                console.error(`Error background upserting unbound member ${userId} in group ${groupId}:`, err);
+              });
+
+              await sendLineReply(
+                replyToken,
+                buildSinglePrimaryNeedEmailMessage({
+                  displayName: newMemberDisplayName,
+                  targetUid: userId,
+                }),
+                groupId
+              );
+              continue;
+            }
           }
 
-          if (resolvedMsgSender.mode === 'group_assistant') {
-            const targetProfile = (preloadedPrimaryProfile && preloadedPrimaryProfile.id === resolvedMsgSender.targetProfileId)
-              ? preloadedPrimaryProfile
-              : (await supabase
+          // Resolve single_primary group role or fallback to legacy assistant override
+          let singlePrimaryAssistantMeta: {
+            assistantDisplayName: string;
+            hasOwnPrimaryProfile: boolean;
+          } | null = null;
+
+          if (groupLink && !isPrivateChat && isSinglePrimaryGroup(groupLink)) {
+            const resolvedMsgSender = resolveSinglePrimarySender({
+              groupLink,
+              senderProfile,
+              senderLineUserId: userId,
+              isStaffOrManager: isStaffMember,
+              groupAssistant: groupPrimaryAssistant,
+              fallbackDisplayName: memberRecord?.display_name,
+            });
+
+            if (resolvedMsgSender.mode === 'blocked_assistant') {
+              const checkParsed = parseMultiLinePaste(text, lotteryType, {
+                x_separator_behavior: xSeparatorBehavior,
+                hyphen_separator_behavior: hyphenSeparatorBehavior,
+                three_digit_perm_mode: threeDigitPermMode,
+                asterisk_separator_behavior: asteriskSeparatorBehavior
+              });
+              if (checkParsed.length > 0) {
+                await sendLineReply(replyToken, `❌ สิทธิ์การคีย์ข้อมูลของคุณในกลุ่มนี้ถูกปิดไว้ชั่วคราว กรุณาติดต่อเจ้ามือหรือผู้ดูแลค่ะ`);
+              }
+              continue;
+            }
+
+            if (resolvedMsgSender.mode === 'group_assistant') {
+              const targetProfile = (preloadedPrimaryProfile && preloadedPrimaryProfile.id === resolvedMsgSender.targetProfileId)
+                ? preloadedPrimaryProfile
+                : (await supabase
                   .from('profiles')
                   .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
                   .eq('id', resolvedMsgSender.targetProfileId)
                   .eq('is_active', true)
                   .maybeSingle()).data;
-            if (targetProfile) {
-              profile = targetProfile;
-              singlePrimaryAssistantMeta = {
-                assistantDisplayName: resolvedMsgSender.assistantDisplayName,
-                hasOwnPrimaryProfile: resolvedMsgSender.hasOwnPrimaryProfile,
-              };
-              // Auto-register in line_group_assistants if they entered before bot or were not recorded yet
-              if (!groupPrimaryAssistant) {
-                supabase
-                  .from('line_group_assistants')
-                  .upsert({
-                    line_group_id: groupId,
-                    dealer_id: dealerId,
-                    line_user_id: userId,
-                    assistant_name: resolvedMsgSender.assistantDisplayName,
-                    source_profile_id: senderProfile?.id || null,
-                    can_view_summary: false,
-                    is_active: true,
-                  }, { onConflict: 'line_group_id,line_user_id', ignoreDuplicates: true })
-                  .then(({ error: asstUpsertErr }) => {
-                    if (asstUpsertErr) {
-                      console.error('Error auto-upserting line_group_assistants on message:', asstUpsertErr);
-                    }
-                  });
+              if (targetProfile) {
+                profile = targetProfile;
+                singlePrimaryAssistantMeta = {
+                  assistantDisplayName: resolvedMsgSender.assistantDisplayName,
+                  hasOwnPrimaryProfile: resolvedMsgSender.hasOwnPrimaryProfile,
+                };
+                // Auto-register in line_group_assistants if they entered before bot or were not recorded yet
+                if (!groupPrimaryAssistant) {
+                  supabase
+                    .from('line_group_assistants')
+                    .upsert({
+                      line_group_id: groupId,
+                      dealer_id: dealerId,
+                      line_user_id: userId,
+                      assistant_name: resolvedMsgSender.assistantDisplayName,
+                      source_profile_id: senderProfile?.id || null,
+                      can_view_summary: false,
+                      is_active: true,
+                    }, { onConflict: 'line_group_id,line_user_id', ignoreDuplicates: true })
+                    .then(({ error: asstUpsertErr }) => {
+                      if (asstUpsertErr) {
+                        console.error('Error auto-upserting line_group_assistants on message:', asstUpsertErr);
+                      }
+                    });
+                }
               }
             }
+          } else if (groupAssistant && !isDealer && !isAdmin && !isManager) {
+            const { data: targetProfile } = await supabase
+              .from('profiles')
+              .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
+              .eq('id', groupAssistant.profile_id)
+              .eq('is_active', true)
+              .maybeSingle();
+            if (targetProfile) {
+              profile = targetProfile;
+            }
+          } else if (privateSession && privateSession.is_assistant) {
+            const { data: targetProfile } = await supabase
+              .from('profiles')
+              .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
+              .eq('id', privateSession.target_user_id)
+              .eq('is_active', true)
+              .maybeSingle();
+            if (targetProfile) {
+              profile = targetProfile;
+            }
           }
-        } else if (groupAssistant && !isDealer && !isAdmin && !isManager) {
-          const { data: targetProfile } = await supabase
-            .from('profiles')
-            .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
-            .eq('id', groupAssistant.profile_id)
-            .eq('is_active', true)
-            .maybeSingle();
-          if (targetProfile) {
-            profile = targetProfile;
+
+          const groupMemberPoy = memberRecord?.poy_display || null;
+          const groupMemberAdminPoy = memberRecord?.admin_poy_display || 'normal';
+          const globalPoy = groupLink?.poy_display || 'normal';
+
+          let senderPoyDisplay = groupMemberPoy || 'full';
+
+          console.log(`[LINE BOT MSG] managerRecord lookup result:`, { managerRecord, managerErr, hasGroupAssistant: !!groupAssistant });
+
+          // If the user has NOT bound their ID and is not staff or manager
+          if (!profile && !isDealer && !isAdmin && !isManager) {
+            // Display their LINE User ID every time they perform any activity (send any message)
+            await sendLineReply(replyToken, [
+              `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto\nกรุณานำ LINE User ID ด้านล่างไปใส่ในเมนูโปรไฟล์บนเว็บเพื่อเชื่อมต่อ \nหรือแจ้ง admin เพื่อช่วยเหลือในการเชื่อมต่อ`,
+              userId
+            ]);
+            continue;
           }
-        } else if (privateSession && privateSession.is_assistant) {
-          const { data: targetProfile } = await supabase
-            .from('profiles')
-            .select('id, full_name, is_active, role, line_poy_display, admin_poy_display, member_code')
-            .eq('id', privateSession.target_user_id)
-            .eq('is_active', true)
-            .maybeSingle();
-          if (targetProfile) {
-            profile = targetProfile;
-          }
-        }
 
-        const groupMemberPoy = memberRecord?.poy_display || null;
-        const groupMemberAdminPoy = memberRecord?.admin_poy_display || 'normal';
-        const globalPoy = groupLink?.poy_display || 'normal';
-
-        let senderPoyDisplay = groupMemberPoy || 'full';
-
-        console.log(`[LINE BOT MSG] managerRecord lookup result:`, { managerRecord, managerErr, hasGroupAssistant: !!groupAssistant });
-
-        // If the user has NOT bound their ID and is not staff or manager
-        if (!profile && !isDealer && !isAdmin && !isManager) {
-          // Display their LINE User ID every time they perform any activity (send any message)
-          await sendLineReply(replyToken, [
-            `❌ คุณยังไม่ได้เชื่อมบัญชี LINE ของคุณกับระบบ Big Lotto\nกรุณานำ LINE User ID ด้านล่างไปใส่ในเมนูโปรไฟล์บนเว็บเพื่อเชื่อมต่อ \nหรือแจ้ง admin เพื่อช่วยเหลือในการเชื่อมต่อ`,
-            userId
-          ]);
-          continue;
-        }
-
-        let parsedBets: ParsedBet[] = [];
-        if (isMalayLotteryType(lotteryType)) {
-          const { malayBets, remainingText, errors: malayErrors } = extractMalay4DLines(text);
-          const regularBets = remainingText
-            ? parseMultiLinePaste(remainingText, 'lao', {
+          let parsedBets: ParsedBet[] = [];
+          if (isMalayLotteryType(lotteryType)) {
+            const { malayBets, remainingText, errors: malayErrors } = extractMalay4DLines(text);
+            const regularBets = remainingText
+              ? parseMultiLinePaste(remainingText, 'lao', {
                 x_separator_behavior: xSeparatorBehavior,
                 hyphen_separator_behavior: hyphenSeparatorBehavior,
                 three_digit_perm_mode: threeDigitPermMode,
                 asterisk_separator_behavior: asteriskSeparatorBehavior
               })
-            : [];
-          parsedBets = [
-            ...malayBets.map(mb => ({
-              betType: mb.bet_type,
-              numbers: mb.numbers,
-              amount: mb.amount,
-              formattedLine: mb.formattedLine,
-              typeLabel: mb.typeLabel,
-              malayGroupKey: mb.groupKey
-            } as unknown as ParsedBet)),
-            ...regularBets
-          ];
-          if (malayErrors.length > 0 && parsedBets.length === 0) {
-            await sendLineReply(replyToken, `❌ ${malayErrors.join('\n')}`);
-            continue;
-          }
-        } else {
-          parsedBets = parseMultiLinePaste(text, lotteryType, {
-            x_separator_behavior: xSeparatorBehavior,
-            hyphen_separator_behavior: hyphenSeparatorBehavior,
-            three_digit_perm_mode: threeDigitPermMode,
-            asterisk_separator_behavior: asteriskSeparatorBehavior
-          });
-        }
-        const isStaffSender = isDealer || isAdmin || isManager;
-        let originalSenderId = profile?.id || null;
-
-        if (isStaffSender && groupLink) {
-          if (parsedBets.length > 0) {
-            const targetRepId = resolveStaffRepresentativeProfileId(groupLink);
-            // Check if group settings allow staff betting and have a valid target member (forced primary for single_primary)
-            if (!groupLink.allow_staff_bet || !targetRepId) {
-              if (groupLink.allow_staff_bet && isSinglePrimaryGroup(groupLink) && !groupLink.primary_profile_id) {
-                await sendLineReply(replyToken, `⚠️ กลุ่มนี้เปิด "ส่งเลขแทน" แล้ว แต่ยังไม่ได้ตั้งค่าบัญชีหลักของกลุ่ม กรุณาเลือกบัญชีหลักในหน้าตั้งค่า LINE Bot ก่อนค่ะ`);
-              } else {
-                await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์ ซื้อเลข(แทง)ในกลุ่มนี้`);
-              }
+              : [];
+            parsedBets = [
+              ...malayBets.map(mb => ({
+                betType: mb.bet_type,
+                numbers: mb.numbers,
+                amount: mb.amount,
+                formattedLine: mb.formattedLine,
+                typeLabel: mb.typeLabel,
+                malayGroupKey: mb.groupKey
+              } as unknown as ParsedBet)),
+              ...regularBets
+            ];
+            if (malayErrors.length > 0 && parsedBets.length === 0) {
+              await sendLineReply(replyToken, `❌ ${malayErrors.join('\n')}`);
               continue;
             }
+          } else {
+            parsedBets = parseMultiLinePaste(text, lotteryType, {
+              x_separator_behavior: xSeparatorBehavior,
+              hyphen_separator_behavior: hyphenSeparatorBehavior,
+              three_digit_perm_mode: threeDigitPermMode,
+              asterisk_separator_behavior: asteriskSeparatorBehavior
+            });
+          }
+          const isStaffSender = isDealer || isAdmin || isManager;
+          let originalSenderId = profile?.id || null;
 
-            // Reuse preloaded primary profile if already fetched in parallel batch
-            const repProfile = (preloadedPrimaryProfile && preloadedPrimaryProfile.id === targetRepId)
-              ? preloadedPrimaryProfile
-              : (await supabase
+          if (isStaffSender && groupLink) {
+            if (parsedBets.length > 0) {
+              const targetRepId = resolveStaffRepresentativeProfileId(groupLink);
+              // Check if group settings allow staff betting and have a valid target member (forced primary for single_primary)
+              if (!groupLink.allow_staff_bet || !targetRepId) {
+                if (groupLink.allow_staff_bet && isSinglePrimaryGroup(groupLink) && !groupLink.primary_profile_id) {
+                  await sendLineReply(replyToken, `⚠️ กลุ่มนี้เปิด "ส่งเลขแทน" แล้ว แต่ยังไม่ได้ตั้งค่าบัญชีหลักของกลุ่ม กรุณาเลือกบัญชีหลักในหน้าตั้งค่า LINE Bot ก่อนค่ะ`);
+                } else {
+                  await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์ ซื้อเลข(แทง)ในกลุ่มนี้`);
+                }
+                continue;
+              }
+
+              // Reuse preloaded primary profile if already fetched in parallel batch
+              const repProfile = (preloadedPrimaryProfile && preloadedPrimaryProfile.id === targetRepId)
+                ? preloadedPrimaryProfile
+                : (await supabase
                   .from('profiles')
                   .select('id, full_name, role, is_active, line_poy_display, admin_poy_display')
                   .eq('id', targetRepId)
                   .eq('is_active', true)
                   .maybeSingle()).data;
 
-            if (!repProfile) {
-              await sendLineReply(replyToken, `❌ ไม่พบหรือไม่สามารถใช้งานบัญชีสมาชิกตัวแทนที่เจ้ามือตั้งค่าไว้ได้`);
+              if (!repProfile) {
+                await sendLineReply(replyToken, `❌ ไม่พบหรือไม่สามารถใช้งานบัญชีสมาชิกตัวแทนที่เจ้ามือตั้งค่าไว้ได้`);
+                continue;
+              }
+
+              // Override profile with the representative profile for the bet process
+              profile = repProfile;
+            } else {
+              // It's not a bet format, ignore
+              continue;
+            }
+          } else {
+            // For linked members, check if the text contains a bet. If not, ignore silently
+            if (parsedBets.length === 0) {
+              // Random chat message, ignore it
               continue;
             }
 
-            // Override profile with the representative profile for the bet process
-            profile = repProfile;
-          } else {
-            // It's not a bet format, ignore
-            continue;
-          }
-        } else {
-          // For linked members, check if the text contains a bet. If not, ignore silently
-          if (parsedBets.length === 0) {
-            // Random chat message, ignore it
-            continue;
+            // Check if bets are allowed for members
+            if (groupLink && groupLink.member_permissions?.bet === false) {
+              await sendLineReply(replyToken, `❌ ดีลเลอร์ปิดการรับยอดแทงผ่านแชท LINE ในกลุ่มนี้สำหรับสมาชิกทั่วไป`);
+              continue;
+            }
           }
 
-          // Check if bets are allowed for members
-          if (groupLink && groupLink.member_permissions?.bet === false) {
-            await sendLineReply(replyToken, `❌ ดีลเลอร์ปิดการรับยอดแทงผ่านแชท LINE ในกลุ่มนี้สำหรับสมาชิกทั่วไป`);
-            continue;
+          // Re-evaluate senderPoyDisplay based on active profile/membership and sender role
+          const finalPoyDisplay = resolveGroupPoyDisplay({ groupLink, memberRecord });
+          if (groupLink) {
+            const logMsg = `[LINE BOT RENDER POY] groupId=${groupId}, userId=${userId}, isStaffSender=${isStaffSender}, gDisplay=${groupLink.poy_display || 'open'}, gFormat=${groupLink.poy_format || 'full'}, dGlobal=${groupLink.dealer_poy_display || 'normal'}, groupMemberAdminPoy=${groupMemberAdminPoy}, finalPoyDisplay=${finalPoyDisplay}`;
+            console.log(logMsg);
+            debugInfo = logMsg;
           }
-        }
+          senderPoyDisplay = finalPoyDisplay;
 
-        // Re-evaluate senderPoyDisplay based on active profile/membership and sender role
-        const finalPoyDisplay = resolveGroupPoyDisplay({ groupLink, memberRecord });
-        if (groupLink) {
-          const logMsg = `[LINE BOT RENDER POY] groupId=${groupId}, userId=${userId}, isStaffSender=${isStaffSender}, gDisplay=${groupLink.poy_display || 'open'}, gFormat=${groupLink.poy_format || 'full'}, dGlobal=${groupLink.dealer_poy_display || 'normal'}, groupMemberAdminPoy=${groupMemberAdminPoy}, finalPoyDisplay=${finalPoyDisplay}`;
-          console.log(logMsg);
-          debugInfo = logMsg;
-        }
-        senderPoyDisplay = finalPoyDisplay;
+          const submittedById = originalSenderId || (profile ? profile.id : null);
 
-        const submittedById = originalSenderId || (profile ? profile.id : null);
-
-        // Batch 2: Parallelize membership, open rounds, user settings, and dealer credit lookups
-        const [
-          membershipRes,
-          openRoundsRes,
-          userSettingsRes,
-          dealerSubRes,
-          dealerCreditRes
-        ] = await Promise.all([
-          supabase
-            .from('user_dealer_memberships')
-            .select('id, status')
-            .eq('user_id', profile.id)
-            .eq('dealer_id', dealerId)
-            .maybeSingle(),
-          supabase
-            .from('lottery_rounds')
-            .select('*')
-            .eq('dealer_id', dealerId)
-            .eq('lottery_type', lotteryType)
-            .in('status', ['open', 'closed', 'announced'])
-            .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
-            .order('open_time', { ascending: false }),
-          supabase
-            .from('user_settings')
-            .select('lottery_settings')
-            .eq('user_id', profile.id)
-            .eq('dealer_id', dealerId)
-            .maybeSingle(),
-          supabase
-            .from('dealer_subscriptions')
-            .select(`
+          // Batch 2: Parallelize membership, open rounds, user settings, and dealer credit lookups
+          const [
+            membershipRes,
+            openRoundsRes,
+            userSettingsRes,
+            dealerSubRes,
+            dealerCreditRes
+          ] = await Promise.all([
+            supabase
+              .from('user_dealer_memberships')
+              .select('id, status')
+              .eq('user_id', profile.id)
+              .eq('dealer_id', dealerId)
+              .maybeSingle(),
+            supabase
+              .from('lottery_rounds')
+              .select('*')
+              .eq('dealer_id', dealerId)
+              .eq('lottery_type', lotteryType)
+              .in('status', ['open', 'closed', 'announced'])
+              .is('dealer_deleted_at', null)
+              .is('audit_locked_at', null)
+              .order('open_time', { ascending: false }),
+            supabase
+              .from('user_settings')
+              .select('lottery_settings')
+              .eq('user_id', profile.id)
+              .eq('dealer_id', dealerId)
+              .maybeSingle(),
+            supabase
+              .from('dealer_subscriptions')
+              .select(`
               *,
               subscription_packages (
                 id,
@@ -22326,409 +22492,250 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 min_amount_before_charge
               )
             `)
-            .eq('dealer_id', dealerId)
-            .in('status', ['active', 'trial'])
-            .order('created_at', { ascending: false })
-            .limit(1),
-          supabase
-            .from('dealer_credits')
-            .select('balance, pending_deduction')
-            .eq('dealer_id', dealerId)
-            .single()
-        ]);
+              .eq('dealer_id', dealerId)
+              .in('status', ['active', 'trial'])
+              .order('created_at', { ascending: false })
+              .limit(1),
+            supabase
+              .from('dealer_credits')
+              .select('balance, pending_deduction')
+              .eq('dealer_id', dealerId)
+              .single()
+          ]);
 
-        const membership = membershipRes.data;
-        const openRounds = openRoundsRes.data;
-        const userSettings = userSettingsRes.data;
-        const preloadedSubscription = dealerSubRes.data?.[0] || null;
-        const preloadedCredit = dealerCreditRes.data || null;
+          const membership = membershipRes.data;
+          const openRounds = openRoundsRes.data;
+          const userSettings = userSettingsRes.data;
+          const preloadedSubscription = dealerSubRes.data?.[0] || null;
+          const preloadedCredit = dealerCreditRes.data || null;
 
-        if ((!membership || membership.status !== 'active') && profile.id !== dealerId) {
-          const statusText = membership?.status === 'pending'
-            ? 'อยู่ระหว่างรอเจ้ามืออนุมัติค่ะ'
-            : 'ไม่มีสิทธิ์ส่งโพยกับเจ้ามือรายนี้ หรือสิทธิ์ของท่านถูกระงับ/ปฏิเสธชั่วคราวค่ะ';
-          await sendLineReply(replyToken, `❌ ขออภัยค่ะ คุณ ${profile.full_name} ${statusText}`);
-          continue;
-        }
+          if ((!membership || membership.status !== 'active') && profile.id !== dealerId) {
+            const statusText = membership?.status === 'pending'
+              ? 'อยู่ระหว่างรอเจ้ามืออนุมัติค่ะ'
+              : 'ไม่มีสิทธิ์ส่งโพยกับเจ้ามือรายนี้ หรือสิทธิ์ของท่านถูกระงับ/ปฏิเสธชั่วคราวค่ะ';
+            await sendLineReply(replyToken, `❌ ขออภัยค่ะ คุณ ${profile.full_name} ${statusText}`);
+            continue;
+          }
 
-        const now = new Date();
-        const roundResolution = resolveLineBotBetRound(openRounds, profile.id, now);
+          const now = new Date();
+          const roundResolution = resolveLineBotBetRound(openRounds, profile.id, now);
 
-        if (roundResolution.kind === 'inactive_notice') {
-          await sendLineReply(replyToken, `⏸️ ${roundResolution.message}`);
-          continue;
-        }
+          if (roundResolution.kind === 'inactive_notice') {
+            await sendLineReply(replyToken, `⏸️ ${roundResolution.message}`);
+            continue;
+          }
 
-        if (roundResolution.kind === 'none') {
-          await sendLineReply(
-            replyToken,
-            `❌ ขออภัยค่ะ ขณะนี้ยังไม่มีงวดหวยประเภท ${lotteryType.toUpperCase()} เปิดให้ป้อนข้อมูล หรือยังไม่ถึงเวลาเปิดรับแทงตามที่กลุ่มนี้ผูกอยู่ค่ะ`
-          );
-          continue;
-        }
-
-        const activeRound: any = roundResolution.round;
-
-        // Check member-specific deadline / extension
-        const {
-          hasTempAccess,
-          memberEffectiveCloseTime,
-          expiredAt
-        } = getMemberTempAccessStatus(activeRound, profile.id, now);
-
-        // If member had an individual close time that has already expired
-        if (expiredAt) {
-          const formattedCloseTime = new Date(expiredAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-          await sendLineReply(
-            replyToken,
-            `❌ ขออภัยค่ะ สิ้นสุดเวลาส่งเลขของคุณแล้วค่ะ (ปิดรับ ${formattedCloseTime} น.)`
-          );
-          continue;
-        }
-
-        // If round status is closed/announced or past its close time, check temp_open_member_id & temp_open_members
-        const closeTime = new Date(activeRound.close_time);
-        if (activeRound.status !== 'open' || now >= closeTime) {
-          if (!hasTempAccess) {
+          if (roundResolution.kind === 'none') {
             await sendLineReply(
               replyToken,
-              `หมดเวลารับแทงแล้วนะคะ พบกันใหม่งวดหน้าค่ะ`
+              `❌ ขออภัยค่ะ ขณะนี้ยังไม่มีงวดหวยประเภท ${lotteryType.toUpperCase()} เปิดให้ป้อนข้อมูล หรือยังไม่ถึงเวลาเปิดรับแทงตามที่กลุ่มนี้ผูกอยู่ค่ะ`
             );
             continue;
           }
-          // Member has temp access — fall through to allow betting
-        }
 
-        const effectiveDealerId = activeRound?.dealer_id || dealerId;
+          const activeRound: any = roundResolution.round;
 
-        const returnExcess = !!userSettings?.lottery_settings?.[lotteryType]?.returnExcessOnOverflow;
+          // Check member-specific deadline / extension
+          const {
+            hasTempAccess,
+            memberEffectiveCloseTime,
+            expiredAt
+          } = getMemberTempAccessStatus(activeRound, profile.id, now);
 
-        // Build betTypeBonus dictionary for applying bonuses
-        const getLotteryTypeKey = (lotteryType: string) => {
-          if (lotteryType === 'thai') return 'thai';
-          if (lotteryType === 'lao' || lotteryType === 'hanoi') return 'lao';
-          if (lotteryType === 'stock') return 'stock';
-          if (isMalayLotteryType(lotteryType)) return 'malay';
-          return 'thai';
-        };
-        const lk = getLotteryTypeKey(lotteryType);
-        const tabSettings = userSettings?.lottery_settings?.[lk];
-        const isBonusEnabled = !!tabSettings?.bonusEnabled;
-
-        const isLaoOrHanoiForSettings = ['lao', 'hanoi'].includes(lk);
-        const REVERSE_LAO_MAP: Record<string, string> = { '3_straight': '3_top', '3_tod_single': '3_tod' };
-        const betTypeBonus: Record<string, number> = {};
-        if (isBonusEnabled && tabSettings) {
-          Object.entries(tabSettings).forEach(([key, val]) => {
-            if (key === 'bonusEnabled' || key === '4_set' || typeof val !== 'object') return;
-            const typedVal = val as { bonus?: number };
-            if (typedVal.bonus && typedVal.bonus > 0) {
-              betTypeBonus[key] = typedVal.bonus;
-              if (isLaoOrHanoiForSettings && REVERSE_LAO_MAP[key]) {
-                betTypeBonus[REVERSE_LAO_MAP[key]] = typedVal.bonus;
-              }
-            }
-          });
-        }
-
-        const isSetBasedLottery = ['lao', 'hanoi'].includes(lotteryType);
-
-        // Calculate total bet amount
-        let totalBetAmount = 0;
-        const processedInserts = [];
-
-        // Generate a 6-character readable alphanumeric code for the bill_id
-        // Excludes easily confused characters: 0, 1, I, O (Base32 format)
-        const chars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-        let billId = "";
-        const randomBytes = new Uint8Array(6);
-        crypto.getRandomValues(randomBytes);
-        for (let i = 0; i < 6; i++) {
-          billId += chars[randomBytes[i] % chars.length];
-        }
-
-        const baseTimestamp = new Date();
-        let insertIndex = 0;
-        const buyerNote = extractBuyerNote(text, lotteryType);
-        let finalBillNote: string | null = buyerNote || null;
-        if (!finalBillNote && !groupLink) {
-          let lineDisplayName: string | null = null;
-          try {
-            const lineProfile = await fetchLineUserProfile(groupId, userId, sourceType);
-            if (lineProfile?.displayName) {
-              lineDisplayName = lineProfile.displayName;
-            }
-          } catch (err) {
-            console.error("Failed to fetch current LINE display name:", err);
+          // If member had an individual close time that has already expired
+          if (expiredAt) {
+            const formattedCloseTime = new Date(expiredAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+            await sendLineReply(
+              replyToken,
+              `❌ ขออภัยค่ะ สิ้นสุดเวลาส่งเลขของคุณแล้วค่ะ (ปิดรับ ${formattedCloseTime} น.)`
+            );
+            continue;
           }
-          finalBillNote = lineDisplayName;
-        }
 
-        if (singlePrimaryAssistantMeta) {
-          let assistantDisplayName = singlePrimaryAssistantMeta.assistantDisplayName;
-          if (!assistantDisplayName || assistantDisplayName === 'ผู้ช่วยคีย์') {
+          // If round status is closed/announced or past its close time, check temp_open_member_id & temp_open_members
+          const closeTime = new Date(activeRound.close_time);
+          if (activeRound.status !== 'open' || now >= closeTime) {
+            if (!hasTempAccess) {
+              await sendLineReply(
+                replyToken,
+                `หมดเวลารับแทงแล้วนะคะ พบกันใหม่งวดหน้าค่ะ`
+              );
+              continue;
+            }
+            // Member has temp access — fall through to allow betting
+          }
+
+          const effectiveDealerId = activeRound?.dealer_id || dealerId;
+
+          const returnExcess = !!userSettings?.lottery_settings?.[lotteryType]?.returnExcessOnOverflow;
+
+          // Build betTypeBonus dictionary for applying bonuses
+          const getLotteryTypeKey = (lotteryType: string) => {
+            if (lotteryType === 'thai') return 'thai';
+            if (lotteryType === 'lao' || lotteryType === 'hanoi') return 'lao';
+            if (lotteryType === 'stock') return 'stock';
+            if (isMalayLotteryType(lotteryType)) return 'malay';
+            return 'thai';
+          };
+          const lk = getLotteryTypeKey(lotteryType);
+          const tabSettings = userSettings?.lottery_settings?.[lk];
+          const isBonusEnabled = !!tabSettings?.bonusEnabled;
+
+          const isLaoOrHanoiForSettings = ['lao', 'hanoi'].includes(lk);
+          const REVERSE_LAO_MAP: Record<string, string> = { '3_straight': '3_top', '3_tod_single': '3_tod' };
+          const betTypeBonus: Record<string, number> = {};
+          if (isBonusEnabled && tabSettings) {
+            Object.entries(tabSettings).forEach(([key, val]) => {
+              if (key === 'bonusEnabled' || key === '4_set' || typeof val !== 'object') return;
+              const typedVal = val as { bonus?: number };
+              if (typedVal.bonus && typedVal.bonus > 0) {
+                betTypeBonus[key] = typedVal.bonus;
+                if (isLaoOrHanoiForSettings && REVERSE_LAO_MAP[key]) {
+                  betTypeBonus[REVERSE_LAO_MAP[key]] = typedVal.bonus;
+                }
+              }
+            });
+          }
+
+          const isSetBasedLottery = ['lao', 'hanoi'].includes(lotteryType);
+
+          // Calculate total bet amount
+          let totalBetAmount = 0;
+          const processedInserts = [];
+
+          // Generate a 6-character readable alphanumeric code for the bill_id
+          // Excludes easily confused characters: 0, 1, I, O (Base32 format)
+          const chars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+          let billId = "";
+          const randomBytes = new Uint8Array(6);
+          crypto.getRandomValues(randomBytes);
+          for (let i = 0; i < 6; i++) {
+            billId += chars[randomBytes[i] % chars.length];
+          }
+
+          const baseTimestamp = new Date();
+          let insertIndex = 0;
+          const buyerNote = extractBuyerNote(text, lotteryType);
+          let finalBillNote: string | null = buyerNote || null;
+          if (!finalBillNote && !groupLink) {
+            let lineDisplayName: string | null = null;
             try {
               const lineProfile = await fetchLineUserProfile(groupId, userId, sourceType);
               if (lineProfile?.displayName) {
-                assistantDisplayName = lineProfile.displayName;
+                lineDisplayName = lineProfile.displayName;
               }
             } catch (err) {
-              console.error("Failed to fetch single_primary assistant LINE display name:", err);
+              console.error("Failed to fetch current LINE display name:", err);
             }
+            finalBillNote = lineDisplayName;
           }
-          finalBillNote = formatGroupAssistantBillNote({
-            assistantName: assistantDisplayName,
-            hasOwnPrimaryProfile: singlePrimaryAssistantMeta.hasOwnPrimaryProfile,
-            buyerNote,
-          });
-        } else if (groupAssistant && !isDealer && !isAdmin && !isManager) {
-          let assistantDisplayName = (groupAssistant.assistant_name || '').trim();
-          if (!assistantDisplayName) {
-            try {
-              const lineProfile = await fetchLineUserProfile(groupId, userId, sourceType);
-              if (lineProfile?.displayName) {
-                assistantDisplayName = lineProfile.displayName;
+
+          if (singlePrimaryAssistantMeta) {
+            let assistantDisplayName = singlePrimaryAssistantMeta.assistantDisplayName;
+            if (!assistantDisplayName || assistantDisplayName === 'ผู้ช่วยคีย์') {
+              try {
+                const lineProfile = await fetchLineUserProfile(groupId, userId, sourceType);
+                if (lineProfile?.displayName) {
+                  assistantDisplayName = lineProfile.displayName;
+                }
+              } catch (err) {
+                console.error("Failed to fetch single_primary assistant LINE display name:", err);
               }
-            } catch (err) {
-              console.error("Failed to fetch assistant LINE display name:", err);
             }
-          }
-          finalBillNote = formatAssistantBillNote(assistantDisplayName || 'ผู้ช่วยคีย์', buyerNote);
-        } else if (privateSession && privateSession.is_assistant) {
-          if (privateSession.assistant_name) {
-            finalBillNote = `ผู้ส่ง: ${privateSession.assistant_name}`;
-            if (buyerNote) {
-              finalBillNote += ` (${buyerNote})`;
-            }
-          } else {
-            finalBillNote = buyerNote || null;
-          }
-        }
-
-        // Group bets to fetch commissions
-        const malayEntryIdByGroup = new Map<string, string>();
-        for (const bet of parsedBets) {
-          const malayGroupKey = (bet as any).malayGroupKey as string | undefined;
-          let entryId: string;
-          if (malayGroupKey) {
-            if (!malayEntryIdByGroup.has(malayGroupKey)) {
-              malayEntryIdByGroup.set(malayGroupKey, crypto.randomUUID());
-            }
-            entryId = malayEntryIdByGroup.get(malayGroupKey)!;
-          } else {
-            entryId = crypto.randomUUID(); // Group ID for all sub-bets of this single input line
-          }
-          let straightAmt = bet.amount;
-          let betType = bet.betType;
-
-          // display variables
-          const displayNumbers = bet.formattedLine || bet.numbers;
-          let displayAmount = bet.amount.toString();
-          let displayBetType = bet.typeLabel;
-
-          // 4 ตัวชุด price calculation
-          if (betType === '4_set') {
-            const setPrice = activeRound.set_prices?.['4_set'] || activeRound.set_prices?.['4_top'] || 120;
-            // amount field from parser represents set count
-            const setCount = bet.amount || 1;
-            straightAmt = setCount * setPrice;
-            displayAmount = `${straightAmt} บาท (${setCount} ชุด)`;
-            displayBetType = `4 ตัวชุด`;
-          }
-
-          let permsCount = 1;
-          if (bet.specialType && (bet.specialType === 'set3' || bet.specialType === 'set6' || bet.specialType.startsWith('set'))) {
-            permsCount = getPermutations(bet.numbers).length;
-            displayAmount = `${bet.amount} (${permsCount} ชุด)`;
-            displayBetType = `คูณชุด ${permsCount}`;
-          } else if (bet.specialType === '3xPerm' && bet.amount2) {
-            displayAmount = `${bet.amount}*${bet.amount2}`;
-            displayBetType = 'คูณชุด';
-          } else if (bet.specialType === 'tengTod' && bet.amount2) {
-            displayAmount = `${bet.amount}*${bet.amount2}`;
-            displayBetType = 'เต็งโต๊ด';
-          } else if (bet.specialType === 'reverse' && bet.amount2) {
-            displayAmount = `${bet.amount}*${bet.amount2}`;
-          }
-
-          // Retrieve commission settings for this specific user (using pre-fetched settings)
-          const commInfo = getCommissionInfo(userSettings?.lottery_settings, betType, lotteryType);
-
-          if (bet.specialType && (bet.specialType === 'set3' || bet.specialType === 'set6' || bet.specialType.startsWith('set'))) {
-            // คูณชุด - 3 digits
-            const perms = getPermutations(bet.numbers);
-            const bonusPct = betTypeBonus[betType] || 0;
-            const originalAmount = bet.amount;
-            const boostedAmt = (betType !== '4_set' && bonusPct > 0) ? Math.round(originalAmount * (1 + bonusPct / 100)) : originalAmount;
-            const dispAmt = (betType !== '4_set' && bonusPct > 0) ? boostedAmt.toString() + '\u200B' : originalAmount.toString() + '\u200C';
-
-            const commissionAmount = commInfo.isFixed
-              ? commInfo.rate
-              : (boostedAmt * commInfo.rate) / 100;
-
-            totalBetAmount += boostedAmt * perms.length;
-
-            perms.forEach((perm) => {
-              const timestamp = new Date(baseTimestamp.getTime() + (insertIndex++)).toISOString();
-              processedInserts.push({
-                entry_id: entryId,
-                round_id: activeRound.id,
-                user_id: profile.id,
-                bill_id: billId,
-                bill_note: finalBillNote,
-                bet_type: betType,
-                numbers: perm,
-                amount: boostedAmt,
-                commission_rate: commInfo.rate,
-                commission_amount: commissionAmount,
-                is_deleted: false,
-                is_paid: false,
-                source: 'user',
-                submitted_by: submittedById,
-                submitted_by_type: 'user',
-                display_numbers: displayNumbers,
-                display_amount: dispAmt,
-                display_bet_type: displayBetType,
-                created_at: timestamp,
-                updated_at: timestamp
-              });
+            finalBillNote = formatGroupAssistantBillNote({
+              assistantName: assistantDisplayName,
+              hasOwnPrimaryProfile: singlePrimaryAssistantMeta.hasOwnPrimaryProfile,
+              buyerNote,
             });
-          } else if (bet.specialType === '3xPerm') {
-            // คูณชุด - 4 or 5 digits
-            let combos: string[] = [];
-            if (bet.numbers.length === 4) {
-              combos = getUnique3DigitPermsFrom4(bet.numbers);
-            } else if (bet.numbers.length === 5) {
-              combos = getUnique3DigitPermsFrom5(bet.numbers);
+          } else if (groupAssistant && !isDealer && !isAdmin && !isManager) {
+            let assistantDisplayName = (groupAssistant.assistant_name || '').trim();
+            if (!assistantDisplayName) {
+              try {
+                const lineProfile = await fetchLineUserProfile(groupId, userId, sourceType);
+                if (lineProfile?.displayName) {
+                  assistantDisplayName = lineProfile.displayName;
+                }
+              } catch (err) {
+                console.error("Failed to fetch assistant LINE display name:", err);
+              }
+            }
+            finalBillNote = formatAssistantBillNote(assistantDisplayName || 'ผู้ช่วยคีย์', buyerNote);
+          } else if (privateSession && privateSession.is_assistant) {
+            if (privateSession.assistant_name) {
+              finalBillNote = `ผู้ส่ง: ${privateSession.assistant_name}`;
+              if (buyerNote) {
+                finalBillNote += ` (${buyerNote})`;
+              }
+            } else {
+              finalBillNote = buyerNote || null;
+            }
+          }
+
+          // Group bets to fetch commissions
+          const malayEntryIdByGroup = new Map<string, string>();
+          for (const bet of parsedBets) {
+            const malayGroupKey = (bet as any).malayGroupKey as string | undefined;
+            let entryId: string;
+            if (malayGroupKey) {
+              if (!malayEntryIdByGroup.has(malayGroupKey)) {
+                malayEntryIdByGroup.set(malayGroupKey, crypto.randomUUID());
+              }
+              entryId = malayEntryIdByGroup.get(malayGroupKey)!;
+            } else {
+              entryId = crypto.randomUUID(); // Group ID for all sub-bets of this single input line
+            }
+            let straightAmt = bet.amount;
+            let betType = bet.betType;
+
+            // display variables
+            const displayNumbers = bet.formattedLine || bet.numbers;
+            let displayAmount = bet.amount.toString();
+            let displayBetType = bet.typeLabel;
+
+            // 4 ตัวชุด price calculation
+            if (betType === '4_set') {
+              const setPrice = activeRound.set_prices?.['4_set'] || activeRound.set_prices?.['4_top'] || 120;
+              // amount field from parser represents set count
+              const setCount = bet.amount || 1;
+              straightAmt = setCount * setPrice;
+              displayAmount = `${straightAmt} บาท (${setCount} ชุด)`;
+              displayBetType = `4 ตัวชุด`;
             }
 
-            const bonusPct = betTypeBonus[betType] || 0;
-            const originalAmount = bet.amount;
-            const boostedAmt = (betType !== '4_set' && bonusPct > 0) ? Math.round(originalAmount * (1 + bonusPct / 100)) : originalAmount;
-            const dispAmt = (betType !== '4_set' && bonusPct > 0) ? boostedAmt.toString() + '\u200B' : originalAmount.toString() + '\u200C';
-
-            const commissionAmount = commInfo.isFixed
-              ? commInfo.rate
-              : (boostedAmt * commInfo.rate) / 100;
-
-            totalBetAmount += boostedAmt * combos.length;
-
-            combos.forEach((combo) => {
-              const timestamp = new Date(baseTimestamp.getTime() + (insertIndex++)).toISOString();
-              processedInserts.push({
-                entry_id: entryId,
-                round_id: activeRound.id,
-                user_id: profile.id,
-                bill_id: billId,
-                bill_note: finalBillNote,
-                bet_type: betType,
-                numbers: combo,
-                amount: boostedAmt,
-                commission_rate: commInfo.rate,
-                commission_amount: commissionAmount,
-                is_deleted: false,
-                is_paid: false,
-                source: 'user',
-                submitted_by: submittedById,
-                submitted_by_type: 'user',
-                display_numbers: displayNumbers,
-                display_amount: dispAmt,
-                display_bet_type: displayBetType,
-                created_at: timestamp,
-                updated_at: timestamp
-              });
-            });
-          } else {
-            // Normal straight/single bet (including tengTod and reverse base part)
-            const bonusPct = betTypeBonus[betType] || 0;
-            const boostedStraightAmt = (betType !== '4_set' && bonusPct > 0) ? Math.round(straightAmt * (1 + bonusPct / 100)) : straightAmt;
-            const straightDispAmt = (betType !== '4_set' && bonusPct > 0) ? boostedStraightAmt.toString() + '\u200B' : straightAmt.toString() + '\u200C';
-
-            const commissionAmount = commInfo.isFixed
-              ? commInfo.rate * (betType === '4_set' || betType === '4_top' ? bet.amount : 1)
-              : (boostedStraightAmt * commInfo.rate) / 100;
-
-            totalBetAmount += boostedStraightAmt;
-
-            const timestamp = new Date(baseTimestamp.getTime() + (insertIndex++)).toISOString();
-            processedInserts.push({
-              entry_id: entryId,
-              round_id: activeRound.id,
-              user_id: profile.id,
-              bill_id: billId,
-              bill_note: finalBillNote,
-              bet_type: betType,
-              numbers: (betType === '3_tod' || betType === '4_tod') ? bet.numbers.split('').sort().join('') : bet.numbers,
-              amount: boostedStraightAmt,
-              commission_rate: commInfo.rate,
-              commission_amount: commissionAmount,
-              is_deleted: false,
-              is_paid: false,
-              source: 'user',
-              submitted_by: submittedById,
-              submitted_by_type: 'user',
-              display_numbers: displayNumbers,
-              display_amount: straightDispAmt,
-              display_bet_type: displayBetType,
-              created_at: timestamp,
-              updated_at: timestamp
-            });
-
-            // Special Type - เต็งโต๊ด (3_straight_tod): insert additional tod item
-            if (bet.specialType === 'tengTod' && bet.amount2) {
-              const todAmt = bet.amount2;
-              const sortedNumbers = bet.numbers.split('').sort().join('');
-              const todCommInfo = getCommissionInfo(userSettings?.lottery_settings, '3_tod', lotteryType);
-
-              const todBonusPct = betTypeBonus['3_tod'] || 0;
-              const boostedTodAmt = todBonusPct > 0 ? Math.round(todAmt * (1 + todBonusPct / 100)) : todAmt;
-              const todDispAmt = todBonusPct > 0 ? boostedTodAmt.toString() + '\u200B' : todAmt.toString() + '\u200C';
-
-              const todCommAmt = todCommInfo.isFixed ? todCommInfo.rate : (boostedTodAmt * todCommInfo.rate) / 100;
-
-              totalBetAmount += boostedTodAmt;
-
-              const todTimestamp = new Date(baseTimestamp.getTime() + (insertIndex++)).toISOString();
-              processedInserts.push({
-                entry_id: entryId,
-                round_id: activeRound.id,
-                user_id: profile.id,
-                bill_id: billId,
-                bill_note: finalBillNote,
-                bet_type: '3_tod',
-                numbers: sortedNumbers,
-                amount: boostedTodAmt,
-                commission_rate: todCommInfo.rate,
-                commission_amount: todCommAmt,
-                is_deleted: false,
-                is_paid: false,
-                source: 'user',
-                submitted_by: submittedById,
-                submitted_by_type: 'user',
-                display_numbers: displayNumbers,
-                display_amount: todDispAmt,
-                display_bet_type: displayBetType,
-                created_at: todTimestamp,
-                updated_at: todTimestamp
-              });
+            let permsCount = 1;
+            if (bet.specialType && (bet.specialType === 'set3' || bet.specialType === 'set6' || bet.specialType.startsWith('set'))) {
+              permsCount = getPermutations(bet.numbers).length;
+              displayAmount = `${bet.amount} (${permsCount} ชุด)`;
+              displayBetType = `คูณชุด ${permsCount}`;
+            } else if (bet.specialType === '3xPerm' && bet.amount2) {
+              displayAmount = `${bet.amount}*${bet.amount2}`;
+              displayBetType = 'คูณชุด';
+            } else if (bet.specialType === 'tengTod' && bet.amount2) {
+              displayAmount = `${bet.amount}*${bet.amount2}`;
+              displayBetType = 'เต็งโต๊ด';
+            } else if (bet.specialType === 'reverse' && bet.amount2) {
+              displayAmount = `${bet.amount}*${bet.amount2}`;
             }
 
-            // Special Type - กลับ (reverse): insert other unique permuted numbers
-            if (bet.specialType === 'reverse' && bet.amount2) {
-              const revAmt = bet.amount2;
-              const perms = getPermutations(bet.numbers).filter(p => p !== bet.numbers);
-              
-              const revBonusPct = betTypeBonus[betType] || 0;
-              const boostedRevAmt = revBonusPct > 0 ? Math.round(revAmt * (1 + revBonusPct / 100)) : revAmt;
-              const revDispAmt = revBonusPct > 0 ? boostedRevAmt.toString() + '\u200B' : revAmt.toString() + '\u200C';
+            // Retrieve commission settings for this specific user (using pre-fetched settings)
+            const commInfo = getCommissionInfo(userSettings?.lottery_settings, betType, lotteryType);
 
-              const revCommInfo = getCommissionInfo(userSettings?.lottery_settings, betType, lotteryType);
-              for (const permNum of perms) {
-                const revCommAmt = revCommInfo.isFixed ? revCommInfo.rate : (boostedRevAmt * revCommInfo.rate) / 100;
+            if (bet.specialType && (bet.specialType === 'set3' || bet.specialType === 'set6' || bet.specialType.startsWith('set'))) {
+              // คูณชุด - 3 digits
+              const perms = getPermutations(bet.numbers);
+              const bonusPct = betTypeBonus[betType] || 0;
+              const originalAmount = bet.amount;
+              const boostedAmt = (betType !== '4_set' && bonusPct > 0) ? Math.round(originalAmount * (1 + bonusPct / 100)) : originalAmount;
+              const dispAmt = (betType !== '4_set' && bonusPct > 0) ? boostedAmt.toString() + '\u200B' : originalAmount.toString() + '\u200C';
 
-                totalBetAmount += boostedRevAmt;
+              const commissionAmount = commInfo.isFixed
+                ? commInfo.rate
+                : (boostedAmt * commInfo.rate) / 100;
 
-                const revTimestamp = new Date(baseTimestamp.getTime() + (insertIndex++)).toISOString();
+              totalBetAmount += boostedAmt * perms.length;
+
+              perms.forEach((perm) => {
+                const timestamp = new Date(baseTimestamp.getTime() + (insertIndex++)).toISOString();
                 processedInserts.push({
                   entry_id: entryId,
                   round_id: activeRound.id,
@@ -22736,295 +22743,454 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   bill_id: billId,
                   bill_note: finalBillNote,
                   bet_type: betType,
-                  numbers: permNum,
-                  amount: boostedRevAmt,
-                  commission_rate: revCommInfo.rate,
-                  commission_amount: revCommAmt,
+                  numbers: perm,
+                  amount: boostedAmt,
+                  commission_rate: commInfo.rate,
+                  commission_amount: commissionAmount,
                   is_deleted: false,
                   is_paid: false,
                   source: 'user',
                   submitted_by: submittedById,
                   submitted_by_type: 'user',
                   display_numbers: displayNumbers,
-                  display_amount: revDispAmt,
+                  display_amount: dispAmt,
                   display_bet_type: displayBetType,
-                  created_at: revTimestamp,
-                  updated_at: revTimestamp
+                  created_at: timestamp,
+                  updated_at: timestamp
                 });
+              });
+            } else if (bet.specialType === '3xPerm') {
+              // คูณชุด - 4 or 5 digits
+              let combos: string[] = [];
+              if (bet.numbers.length === 4) {
+                combos = getUnique3DigitPermsFrom4(bet.numbers);
+              } else if (bet.numbers.length === 5) {
+                combos = getUnique3DigitPermsFrom5(bet.numbers);
+              }
+
+              const bonusPct = betTypeBonus[betType] || 0;
+              const originalAmount = bet.amount;
+              const boostedAmt = (betType !== '4_set' && bonusPct > 0) ? Math.round(originalAmount * (1 + bonusPct / 100)) : originalAmount;
+              const dispAmt = (betType !== '4_set' && bonusPct > 0) ? boostedAmt.toString() + '\u200B' : originalAmount.toString() + '\u200C';
+
+              const commissionAmount = commInfo.isFixed
+                ? commInfo.rate
+                : (boostedAmt * commInfo.rate) / 100;
+
+              totalBetAmount += boostedAmt * combos.length;
+
+              combos.forEach((combo) => {
+                const timestamp = new Date(baseTimestamp.getTime() + (insertIndex++)).toISOString();
+                processedInserts.push({
+                  entry_id: entryId,
+                  round_id: activeRound.id,
+                  user_id: profile.id,
+                  bill_id: billId,
+                  bill_note: finalBillNote,
+                  bet_type: betType,
+                  numbers: combo,
+                  amount: boostedAmt,
+                  commission_rate: commInfo.rate,
+                  commission_amount: commissionAmount,
+                  is_deleted: false,
+                  is_paid: false,
+                  source: 'user',
+                  submitted_by: submittedById,
+                  submitted_by_type: 'user',
+                  display_numbers: displayNumbers,
+                  display_amount: dispAmt,
+                  display_bet_type: displayBetType,
+                  created_at: timestamp,
+                  updated_at: timestamp
+                });
+              });
+            } else {
+              // Normal straight/single bet (including tengTod and reverse base part)
+              const bonusPct = betTypeBonus[betType] || 0;
+              const boostedStraightAmt = (betType !== '4_set' && bonusPct > 0) ? Math.round(straightAmt * (1 + bonusPct / 100)) : straightAmt;
+              const straightDispAmt = (betType !== '4_set' && bonusPct > 0) ? boostedStraightAmt.toString() + '\u200B' : straightAmt.toString() + '\u200C';
+
+              const commissionAmount = commInfo.isFixed
+                ? commInfo.rate * (betType === '4_set' || betType === '4_top' ? bet.amount : 1)
+                : (boostedStraightAmt * commInfo.rate) / 100;
+
+              totalBetAmount += boostedStraightAmt;
+
+              const timestamp = new Date(baseTimestamp.getTime() + (insertIndex++)).toISOString();
+              processedInserts.push({
+                entry_id: entryId,
+                round_id: activeRound.id,
+                user_id: profile.id,
+                bill_id: billId,
+                bill_note: finalBillNote,
+                bet_type: betType,
+                numbers: (betType === '3_tod' || betType === '4_tod') ? bet.numbers.split('').sort().join('') : bet.numbers,
+                amount: boostedStraightAmt,
+                commission_rate: commInfo.rate,
+                commission_amount: commissionAmount,
+                is_deleted: false,
+                is_paid: false,
+                source: 'user',
+                submitted_by: submittedById,
+                submitted_by_type: 'user',
+                display_numbers: displayNumbers,
+                display_amount: straightDispAmt,
+                display_bet_type: displayBetType,
+                created_at: timestamp,
+                updated_at: timestamp
+              });
+
+              // Special Type - เต็งโต๊ด (3_straight_tod): insert additional tod item
+              if (bet.specialType === 'tengTod' && bet.amount2) {
+                const todAmt = bet.amount2;
+                const sortedNumbers = bet.numbers.split('').sort().join('');
+                const todCommInfo = getCommissionInfo(userSettings?.lottery_settings, '3_tod', lotteryType);
+
+                const todBonusPct = betTypeBonus['3_tod'] || 0;
+                const boostedTodAmt = todBonusPct > 0 ? Math.round(todAmt * (1 + todBonusPct / 100)) : todAmt;
+                const todDispAmt = todBonusPct > 0 ? boostedTodAmt.toString() + '\u200B' : todAmt.toString() + '\u200C';
+
+                const todCommAmt = todCommInfo.isFixed ? todCommInfo.rate : (boostedTodAmt * todCommInfo.rate) / 100;
+
+                totalBetAmount += boostedTodAmt;
+
+                const todTimestamp = new Date(baseTimestamp.getTime() + (insertIndex++)).toISOString();
+                processedInserts.push({
+                  entry_id: entryId,
+                  round_id: activeRound.id,
+                  user_id: profile.id,
+                  bill_id: billId,
+                  bill_note: finalBillNote,
+                  bet_type: '3_tod',
+                  numbers: sortedNumbers,
+                  amount: boostedTodAmt,
+                  commission_rate: todCommInfo.rate,
+                  commission_amount: todCommAmt,
+                  is_deleted: false,
+                  is_paid: false,
+                  source: 'user',
+                  submitted_by: submittedById,
+                  submitted_by_type: 'user',
+                  display_numbers: displayNumbers,
+                  display_amount: todDispAmt,
+                  display_bet_type: displayBetType,
+                  created_at: todTimestamp,
+                  updated_at: todTimestamp
+                });
+              }
+
+              // Special Type - กลับ (reverse): insert other unique permuted numbers
+              if (bet.specialType === 'reverse' && bet.amount2) {
+                const revAmt = bet.amount2;
+                const perms = getPermutations(bet.numbers).filter(p => p !== bet.numbers);
+
+                const revBonusPct = betTypeBonus[betType] || 0;
+                const boostedRevAmt = revBonusPct > 0 ? Math.round(revAmt * (1 + revBonusPct / 100)) : revAmt;
+                const revDispAmt = revBonusPct > 0 ? boostedRevAmt.toString() + '\u200B' : revAmt.toString() + '\u200C';
+
+                const revCommInfo = getCommissionInfo(userSettings?.lottery_settings, betType, lotteryType);
+                for (const permNum of perms) {
+                  const revCommAmt = revCommInfo.isFixed ? revCommInfo.rate : (boostedRevAmt * revCommInfo.rate) / 100;
+
+                  totalBetAmount += boostedRevAmt;
+
+                  const revTimestamp = new Date(baseTimestamp.getTime() + (insertIndex++)).toISOString();
+                  processedInserts.push({
+                    entry_id: entryId,
+                    round_id: activeRound.id,
+                    user_id: profile.id,
+                    bill_id: billId,
+                    bill_note: finalBillNote,
+                    bet_type: betType,
+                    numbers: permNum,
+                    amount: boostedRevAmt,
+                    commission_rate: revCommInfo.rate,
+                    commission_amount: revCommAmt,
+                    is_deleted: false,
+                    is_paid: false,
+                    source: 'user',
+                    submitted_by: submittedById,
+                    submitted_by_type: 'user',
+                    display_numbers: displayNumbers,
+                    display_amount: revDispAmt,
+                    display_bet_type: displayBetType,
+                    created_at: revTimestamp,
+                    updated_at: revTimestamp
+                  });
+                }
               }
             }
           }
-        }
 
-        // Batch 3: Parallel limits, targeted submissions, and transfers lookups
-        const setPrice = activeRound.set_prices?.['4_set'] || activeRound.set_prices?.['4_top'] || 120;
-        const numbersBeingBet = Array.from(new Set(processedInserts.map(i => i.numbers)));
+          // Batch 3: Parallel limits, targeted submissions, and transfers lookups
+          const setPrice = activeRound.set_prices?.['4_set'] || activeRound.set_prices?.['4_top'] || 120;
+          const numbersBeingBet = Array.from(new Set(processedInserts.map(i => i.numbers)));
 
-        let typeLimitsMap: Record<string, number> = {};
-        const typeCloseTimesMap: Record<string, string | null> = {};
-        const typeCloseTimeBehaviorsMap: Record<string, string> = {};
-        let numberLimits: any[] = [];
-        let currentTotals = new Map<string, number>();
-        let currentExactSetsMap = new Map<string, number>();
-        let current3SetTotalMap = new Map<string, number>();
-        let transfersList: any[] = [];
+          let typeLimitsMap: Record<string, number> = {};
+          const typeCloseTimesMap: Record<string, string | null> = {};
+          const typeCloseTimeBehaviorsMap: Record<string, string> = {};
+          let numberLimits: any[] = [];
+          let currentTotals = new Map<string, number>();
+          let currentExactSetsMap = new Map<string, number>();
+          let current3SetTotalMap = new Map<string, number>();
+          let transfersList: any[] = [];
 
-        const [
-          typeLimitsRes,
-          numberLimitsRes,
-          targetedSubsResult,
-          transfersRes
-        ] = await Promise.all([
-          supabase
-            .from('type_limits')
-            .select('bet_type, max_per_number, close_time, close_time_behavior')
-            .eq('round_id', activeRound.id),
-          supabase
-            .from('number_limits')
-            .select('bet_type, numbers, max_amount, is_active, limit_type, payout_percent, include_reversed, reversed_numbers, time_condition')
-            .eq('round_id', activeRound.id),
-          fetchTargetedSubmissionsTotals(activeRound.id, numbersBeingBet, isSetBasedLottery, setPrice),
-          supabase
-            .from('bet_transfers')
-            .select('bet_type, numbers, amount, status')
-            .eq('round_id', activeRound.id)
-        ]);
+          const [
+            typeLimitsRes,
+            numberLimitsRes,
+            targetedSubsResult,
+            transfersRes
+          ] = await Promise.all([
+            supabase
+              .from('type_limits')
+              .select('bet_type, max_per_number, close_time, close_time_behavior')
+              .eq('round_id', activeRound.id),
+            supabase
+              .from('number_limits')
+              .select('bet_type, numbers, max_amount, is_active, limit_type, payout_percent, include_reversed, reversed_numbers, time_condition')
+              .eq('round_id', activeRound.id),
+            fetchTargetedSubmissionsTotals(activeRound.id, numbersBeingBet, isSetBasedLottery, setPrice),
+            supabase
+              .from('bet_transfers')
+              .select('bet_type, numbers, amount, status')
+              .eq('round_id', activeRound.id)
+          ]);
 
-        const typeLimitsData = typeLimitsRes.data;
-        (typeLimitsData || []).forEach((tl: any) => {
-          typeLimitsMap[tl.bet_type] = Number(tl.max_per_number);
-          typeCloseTimesMap[tl.bet_type] = tl.close_time;
-          typeCloseTimeBehaviorsMap[tl.bet_type] = tl.close_time_behavior || 'close_immediately';
-        });
+          const typeLimitsData = typeLimitsRes.data;
+          (typeLimitsData || []).forEach((tl: any) => {
+            typeLimitsMap[tl.bet_type] = Number(tl.max_per_number);
+            typeCloseTimesMap[tl.bet_type] = tl.close_time;
+            typeCloseTimeBehaviorsMap[tl.bet_type] = tl.close_time_behavior || 'close_immediately';
+          });
 
-        const hasReturnExcessBehaviors = (typeLimitsData || []).some(
-          (tl: any) => tl.close_time && tl.close_time_behavior === 'return_excess'
-        );
-        const shouldLoadLimits = returnExcess || hasReturnExcessBehaviors;
+          const hasReturnExcessBehaviors = (typeLimitsData || []).some(
+            (tl: any) => tl.close_time && tl.close_time_behavior === 'return_excess'
+          );
+          const shouldLoadLimits = returnExcess || hasReturnExcessBehaviors;
 
-        numberLimits = (numberLimitsRes.data || []).filter((nl: any) => nl.is_active === undefined || nl.is_active === true);
-        currentTotals = targetedSubsResult.currentTotals;
-        currentExactSetsMap = targetedSubsResult.currentExactSetsMap;
-        current3SetTotalMap = targetedSubsResult.current3SetTotalMap;
-        transfersList = (transfersRes.data || []).filter((t: any) => t.status !== 'returned');
+          numberLimits = (numberLimitsRes.data || []).filter((nl: any) => nl.is_active === undefined || nl.is_active === true);
+          currentTotals = targetedSubsResult.currentTotals;
+          currentExactSetsMap = targetedSubsResult.currentExactSetsMap;
+          current3SetTotalMap = targetedSubsResult.current3SetTotalMap;
+          transfersList = (transfersRes.data || []).filter((t: any) => t.status !== 'returned');
 
-        const finalInserts = [];
-        const returnedBets: { numbers: string; betType: string; amount: number; typeLabel: string; reason?: 'closed' | 'overflow' | 'blocked'; entry_id?: string; displayNumbers?: string }[] = [];
-        const insertPayoutPercentMap = new Map<any, number>();
+          const finalInserts = [];
+          const returnedBets: { numbers: string; betType: string; amount: number; typeLabel: string; reason?: 'closed' | 'overflow' | 'blocked'; entry_id?: string; displayNumbers?: string }[] = [];
+          const insertPayoutPercentMap = new Map<any, number>();
 
-        for (const insert of processedInserts) {
-          const betType = insert.bet_type;
-          const numbers = insert.numbers;
-          const amount = insert.amount;
+          for (const insert of processedInserts) {
+            const betType = insert.bet_type;
+            const numbers = insert.numbers;
+            const amount = insert.amount;
 
-          // Check specific close time first
-          const specificCloseTimeStr = typeCloseTimesMap[betType];
-          // If member has temp access / extension, the round's general close time does not close them out.
-          // Instead, their effective close time is memberEffectiveCloseTime (or none if unlimited temp access).
-          const defaultCloseTime = hasTempAccess
-            ? memberEffectiveCloseTime
-            : new Date(activeRound.close_time);
-          const typeCloseTime = specificCloseTimeStr && !hasTempAccess
-            ? new Date(specificCloseTimeStr)
-            : defaultCloseTime;
-          const closeBehavior = typeCloseTimeBehaviorsMap[betType] || 'close_immediately';
-          const isPastTypeCloseTime = typeCloseTime ? now >= typeCloseTime : false;
+            // Check specific close time first
+            const specificCloseTimeStr = typeCloseTimesMap[betType];
+            // If member has temp access / extension, the round's general close time does not close them out.
+            // Instead, their effective close time is memberEffectiveCloseTime (or none if unlimited temp access).
+            const defaultCloseTime = hasTempAccess
+              ? memberEffectiveCloseTime
+              : new Date(activeRound.close_time);
+            const typeCloseTime = specificCloseTimeStr && !hasTempAccess
+              ? new Date(specificCloseTimeStr)
+              : defaultCloseTime;
+            const closeBehavior = typeCloseTimeBehaviorsMap[betType] || 'close_immediately';
+            const isPastTypeCloseTime = typeCloseTime ? now >= typeCloseTime : false;
 
-          if (isPastTypeCloseTime) {
-            if (specificCloseTimeStr && !hasTempAccess && closeBehavior === 'return_excess') {
-              // Past close time, but behavior is "return_excess" -> allowed to proceed.
-              // Limits validation will be enforced.
+            if (isPastTypeCloseTime) {
+              if (specificCloseTimeStr && !hasTempAccess && closeBehavior === 'return_excess') {
+                // Past close time, but behavior is "return_excess" -> allowed to proceed.
+                // Limits validation will be enforced.
+              } else {
+                // Closed! Refund this bet completely
+                returnedBets.push({
+                  numbers,
+                  betType,
+                  amount,
+                  typeLabel: getThaiBetTypeLabel(betType, lotteryType),
+                  reason: 'closed',
+                  entry_id: insert.entry_id
+                });
+                continue;
+              }
+            }
+
+            // Always check for blocked numbers (เลขปิด), regardless of returnExcess setting
+            let isBlocked = false;
+            if (isSetBasedLottery && (betType === '4_set' || betType === '4_top') && numbers?.length === 4) {
+              const matching4SetBlock = findMatchingLimit(numberLimits, '4_set', numbers);
+              if (matching4SetBlock && matching4SetBlock.limit_type === 'blocked') {
+                isBlocked = true;
+              }
             } else {
-              // Closed! Refund this bet completely
+              const matchingBlock = findMatchingLimit(numberLimits, betType, numbers);
+              if (matchingBlock && matchingBlock.limit_type === 'blocked') {
+                isBlocked = true;
+              }
+            }
+
+            if (isBlocked) {
               returnedBets.push({
                 numbers,
                 betType,
                 amount,
                 typeLabel: getThaiBetTypeLabel(betType, lotteryType),
-                reason: 'closed',
-                entry_id: insert.entry_id
+                reason: 'blocked',
+                entry_id: insert.entry_id,
+                displayNumbers: insert.display_numbers
               });
               continue;
             }
-          }
 
-          // Always check for blocked numbers (เลขปิด), regardless of returnExcess setting
-          let isBlocked = false;
-          if (isSetBasedLottery && (betType === '4_set' || betType === '4_top') && numbers?.length === 4) {
-            const matching4SetBlock = findMatchingLimit(numberLimits, '4_set', numbers);
-            if (matching4SetBlock && matching4SetBlock.limit_type === 'blocked') {
-              isBlocked = true;
-            }
-          } else {
-            const matchingBlock = findMatchingLimit(numberLimits, betType, numbers);
-            if (matchingBlock && matchingBlock.limit_type === 'blocked') {
-              isBlocked = true;
-            }
-          }
+            const shouldEnforceLimits = returnExcess || (isPastTypeCloseTime && closeBehavior === 'return_excess');
 
-          if (isBlocked) {
-            returnedBets.push({
-              numbers,
-              betType,
-              amount,
-              typeLabel: getThaiBetTypeLabel(betType, lotteryType),
-              reason: 'blocked',
-              entry_id: insert.entry_id,
-              displayNumbers: insert.display_numbers
-            });
-            continue;
-          }
+            if (shouldEnforceLimits) {
+              if (isSetBasedLottery && (betType === '4_set' || betType === '4_top') && numbers?.length === 4) {
+                const proposedSets = amount / setPrice;
+                const last3 = numbers.slice(-3);
 
-          const shouldEnforceLimits = returnExcess || (isPastTypeCloseTime && closeBehavior === 'return_excess');
+                const matching4SetLimit = findMatchingLimit(numberLimits, '4_set', numbers);
+                const payoutPercent4Set = getEffectivePayoutPercent(matching4SetLimit, now);
+                const isRateDef4Set = isRateLimitDefault(matching4SetLimit);
+                const limit4Set = (matching4SetLimit !== null && !isRateDef4Set)
+                  ? (Number(matching4SetLimit.max_amount) / setPrice)
+                  : (typeLimitsMap['4_set'] !== undefined ? typeLimitsMap['4_set'] : (typeLimitsMap['4_top'] !== undefined ? typeLimitsMap['4_top'] : 999999999));
+                const exactTransferred = transfersList
+                  .filter(t => (t.bet_type === '4_set' || t.bet_type === '4_top') && t.numbers === numbers)
+                  .reduce((sum, t) => sum + Math.floor((Number(t.amount) || 0) / setPrice), 0);
+                const effectiveLimit4Set = limit4Set + exactTransferred;
+                const currentExactSets = currentExactSetsMap.get(numbers) || 0;
+                const remaining4Set = Math.max(0, effectiveLimit4Set - currentExactSets);
 
-          if (shouldEnforceLimits) {
-            if (isSetBasedLottery && (betType === '4_set' || betType === '4_top') && numbers?.length === 4) {
-              const proposedSets = amount / setPrice;
-              const last3 = numbers.slice(-3);
+                const matching3SetLimit = findMatchingLimit(numberLimits, '3_set', last3);
+                const isRateDef3Set = isRateLimitDefault(matching3SetLimit);
+                const limit3Set = matching3SetLimit !== null
+                  ? (matching3SetLimit.limit_type === 'blocked' ? 0 : (isRateDef3Set ? (typeLimitsMap['3_set'] !== undefined ? typeLimitsMap['3_set'] : 999999999) : Number(matching3SetLimit.max_amount) / setPrice))
+                  : (typeLimitsMap['3_set'] !== undefined ? typeLimitsMap['3_set'] : 999999999);
+                const totalTransferred3Set = transfersList
+                  .filter(t => (t.bet_type === '4_set' || t.bet_type === '3_set') && t.numbers?.slice(-3) === last3)
+                  .reduce((sum, t) => sum + Math.floor((Number(t.amount) || 0) / setPrice), 0);
+                const effectiveLimit3Set = limit3Set + totalTransferred3Set;
+                const current3SetTotal = current3SetTotalMap.get(last3) || 0;
+                const remaining3Set = Math.max(0, effectiveLimit3Set - current3SetTotal);
 
-              const matching4SetLimit = findMatchingLimit(numberLimits, '4_set', numbers);
-              const payoutPercent4Set = getEffectivePayoutPercent(matching4SetLimit, now);
-              const isRateDef4Set = isRateLimitDefault(matching4SetLimit);
-              const limit4Set = (matching4SetLimit !== null && !isRateDef4Set)
-                ? (Number(matching4SetLimit.max_amount) / setPrice)
-                : (typeLimitsMap['4_set'] !== undefined ? typeLimitsMap['4_set'] : (typeLimitsMap['4_top'] !== undefined ? typeLimitsMap['4_top'] : 999999999));
-              const exactTransferred = transfersList
-                .filter(t => (t.bet_type === '4_set' || t.bet_type === '4_top') && t.numbers === numbers)
-                .reduce((sum, t) => sum + Math.floor((Number(t.amount) || 0) / setPrice), 0);
-              const effectiveLimit4Set = limit4Set + exactTransferred;
-              const currentExactSets = currentExactSetsMap.get(numbers) || 0;
-              const remaining4Set = Math.max(0, effectiveLimit4Set - currentExactSets);
+                const acceptedSets = Math.min(proposedSets, remaining4Set, remaining3Set);
+                const acceptedAmount = acceptedSets * setPrice;
+                const excessAmount = (proposedSets - acceptedSets) * setPrice;
 
-              const matching3SetLimit = findMatchingLimit(numberLimits, '3_set', last3);
-              const isRateDef3Set = isRateLimitDefault(matching3SetLimit);
-              const limit3Set = matching3SetLimit !== null
-                ? (matching3SetLimit.limit_type === 'blocked' ? 0 : (isRateDef3Set ? (typeLimitsMap['3_set'] !== undefined ? typeLimitsMap['3_set'] : 999999999) : Number(matching3SetLimit.max_amount) / setPrice))
-                : (typeLimitsMap['3_set'] !== undefined ? typeLimitsMap['3_set'] : 999999999);
-              const totalTransferred3Set = transfersList
-                .filter(t => (t.bet_type === '4_set' || t.bet_type === '3_set') && t.numbers?.slice(-3) === last3)
-                .reduce((sum, t) => sum + Math.floor((Number(t.amount) || 0) / setPrice), 0);
-              const effectiveLimit3Set = limit3Set + totalTransferred3Set;
-              const current3SetTotal = current3SetTotalMap.get(last3) || 0;
-              const remaining3Set = Math.max(0, effectiveLimit3Set - current3SetTotal);
+                if (acceptedSets > 0) {
+                  insert.amount = acceptedAmount;
+                  const commInfo = getCommissionInfo(userSettings?.lottery_settings, betType, lotteryType);
+                  insert.commission_amount = commInfo.isFixed ? commInfo.rate * acceptedSets : (acceptedAmount * commInfo.rate) / 100;
+                  insert.display_amount = `${acceptedAmount} บาท (${acceptedSets} ชุด)\u200C`;
+                  if (acceptedSets < proposedSets) {
+                    insert.display_numbers = `${numbers}=${acceptedSets} 4ตัวชุด`;
+                  }
+                  finalInserts.push(insert);
 
-              const acceptedSets = Math.min(proposedSets, remaining4Set, remaining3Set);
-              const acceptedAmount = acceptedSets * setPrice;
-              const excessAmount = (proposedSets - acceptedSets) * setPrice;
-
-              if (acceptedSets > 0) {
-                insert.amount = acceptedAmount;
-                const commInfo = getCommissionInfo(userSettings?.lottery_settings, betType, lotteryType);
-                insert.commission_amount = commInfo.isFixed ? commInfo.rate * acceptedSets : (acceptedAmount * commInfo.rate) / 100;
-                insert.display_amount = `${acceptedAmount} บาท (${acceptedSets} ชุด)\u200C`;
-                if (acceptedSets < proposedSets) {
-                  insert.display_numbers = `${numbers}=${acceptedSets} 4ตัวชุด`;
+                  currentExactSetsMap.set(numbers, currentExactSets + acceptedSets);
+                  current3SetTotalMap.set(last3, current3SetTotal + acceptedSets);
+                  if (payoutPercent4Set < 100) {
+                    insertPayoutPercentMap.set(insert, payoutPercent4Set);
+                  }
                 }
-                finalInserts.push(insert);
 
-                currentExactSetsMap.set(numbers, currentExactSets + acceptedSets);
-                current3SetTotalMap.set(last3, current3SetTotal + acceptedSets);
-                if (payoutPercent4Set < 100) {
-                  insertPayoutPercentMap.set(insert, payoutPercent4Set);
+                if (excessAmount > 0) {
+                  returnedBets.push({
+                    numbers,
+                    betType,
+                    amount: excessAmount,
+                    typeLabel: '4 ตัวชุด',
+                    reason: 'overflow',
+                    entry_id: insert.entry_id,
+                    displayNumbers: insert.display_numbers
+                  });
                 }
-              }
-
-              if (excessAmount > 0) {
-                returnedBets.push({
-                  numbers,
-                  betType,
-                  amount: excessAmount,
-                  typeLabel: '4 ตัวชุด',
-                  reason: 'overflow',
-                  entry_id: insert.entry_id,
-                  displayNumbers: insert.display_numbers
-                });
-              }
-            } else {
-              const matchingLimit = findMatchingLimit(numberLimits, betType, numbers);
-              let limit = 999999999;
-              let payoutPercent = 100;
-              if (matchingLimit) {
-                if (isRateLimitDefault(matchingLimit)) {
+              } else {
+                const matchingLimit = findMatchingLimit(numberLimits, betType, numbers);
+                let limit = 999999999;
+                let payoutPercent = 100;
+                if (matchingLimit) {
+                  if (isRateLimitDefault(matchingLimit)) {
+                    const typeLimit = typeLimitsMap[betType];
+                    if (typeLimit !== undefined) {
+                      limit = typeLimit;
+                    }
+                  } else {
+                    limit = Number(matchingLimit.max_amount);
+                  }
+                  payoutPercent = getEffectivePayoutPercent(matchingLimit, now);
+                } else {
                   const typeLimit = typeLimitsMap[betType];
                   if (typeLimit !== undefined) {
                     limit = typeLimit;
                   }
-                } else {
-                  limit = Number(matchingLimit.max_amount);
                 }
-                payoutPercent = getEffectivePayoutPercent(matchingLimit, now);
-              } else {
-                const typeLimit = typeLimitsMap[betType];
-                if (typeLimit !== undefined) {
-                  limit = typeLimit;
-                }
-              }
 
-              const alreadyTransferred = transfersList
-                .filter(t => t.bet_type === betType && t.numbers === numbers)
-                .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-              const effectiveLimit = limit + alreadyTransferred;
-              const currentTotal = currentTotals.get(`${betType}|${numbers}`) || 0;
-              const remaining = Math.max(0, effectiveLimit - currentTotal);
+                const alreadyTransferred = transfersList
+                  .filter(t => t.bet_type === betType && t.numbers === numbers)
+                  .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+                const effectiveLimit = limit + alreadyTransferred;
+                const currentTotal = currentTotals.get(`${betType}|${numbers}`) || 0;
+                const remaining = Math.max(0, effectiveLimit - currentTotal);
 
-              const acceptedAmount = Math.min(amount, remaining);
-              const excessAmount = amount - acceptedAmount;
+                const acceptedAmount = Math.min(amount, remaining);
+                const excessAmount = amount - acceptedAmount;
 
-              if (acceptedAmount > 0) {
-                insert.amount = acceptedAmount;
-                const commInfo = getCommissionInfo(userSettings?.lottery_settings, betType, lotteryType);
-                insert.commission_amount = commInfo.isFixed ? commInfo.rate : (acceptedAmount * commInfo.rate) / 100;
-                
-                const bonusPct = betTypeBonus[betType] || 0;
-                insert.display_amount = (betType !== '4_set' && bonusPct > 0)
-                  ? acceptedAmount.toString() + '\u200B'
-                  : acceptedAmount.toString() + '\u200C';
+                if (acceptedAmount > 0) {
+                  insert.amount = acceptedAmount;
+                  const commInfo = getCommissionInfo(userSettings?.lottery_settings, betType, lotteryType);
+                  insert.commission_amount = commInfo.isFixed ? commInfo.rate : (acceptedAmount * commInfo.rate) / 100;
 
-                if (excessAmount > 0) {
-                  const baseAccepted = (betType !== '4_set' && bonusPct > 0)
-                    ? Math.round(acceptedAmount / (1 + bonusPct / 100))
-                    : acceptedAmount;
-                  if (insert.display_numbers && /^(\d+)=[\d.]+(\s*.*)$/.test(insert.display_numbers)) {
-                    insert.display_numbers = insert.display_numbers.replace(/^(\d+)=[\d.]+(\s*.*)$/, `$1=${baseAccepted}$2`);
+                  const bonusPct = betTypeBonus[betType] || 0;
+                  insert.display_amount = (betType !== '4_set' && bonusPct > 0)
+                    ? acceptedAmount.toString() + '\u200B'
+                    : acceptedAmount.toString() + '\u200C';
+
+                  if (excessAmount > 0) {
+                    const baseAccepted = (betType !== '4_set' && bonusPct > 0)
+                      ? Math.round(acceptedAmount / (1 + bonusPct / 100))
+                      : acceptedAmount;
+                    if (insert.display_numbers && /^(\d+)=[\d.]+(\s*.*)$/.test(insert.display_numbers)) {
+                      insert.display_numbers = insert.display_numbers.replace(/^(\d+)=[\d.]+(\s*.*)$/, `$1=${baseAccepted}$2`);
+                    }
+                  }
+
+                  finalInserts.push(insert);
+
+                  currentTotals.set(`${betType}|${numbers}`, currentTotal + acceptedAmount);
+                  if (payoutPercent < 100) {
+                    insertPayoutPercentMap.set(insert, payoutPercent);
                   }
                 }
-                
-                finalInserts.push(insert);
 
-                currentTotals.set(`${betType}|${numbers}`, currentTotal + acceptedAmount);
-                if (payoutPercent < 100) {
-                  insertPayoutPercentMap.set(insert, payoutPercent);
+                if (excessAmount > 0) {
+                  const bonusPct = betTypeBonus[betType] || 0;
+                  const baseExcess = (betType !== '4_set' && bonusPct > 0)
+                    ? Math.round(excessAmount / (1 + bonusPct / 100))
+                    : excessAmount;
+                  returnedBets.push({
+                    numbers,
+                    betType,
+                    amount: baseExcess,
+                    typeLabel: getThaiBetTypeLabel(betType, lotteryType),
+                    reason: 'overflow',
+                    entry_id: insert.entry_id,
+                    displayNumbers: insert.display_numbers
+                  });
                 }
               }
-
-              if (excessAmount > 0) {
-                const bonusPct = betTypeBonus[betType] || 0;
-                const baseExcess = (betType !== '4_set' && bonusPct > 0)
-                  ? Math.round(excessAmount / (1 + bonusPct / 100))
-                  : excessAmount;
-                returnedBets.push({
-                  numbers,
-                  betType,
-                  amount: baseExcess,
-                  typeLabel: getThaiBetTypeLabel(betType, lotteryType),
-                  reason: 'overflow',
-                  entry_id: insert.entry_id,
-                  displayNumbers: insert.display_numbers
-                });
+            } else {
+              // shouldEnforceLimits is false, accept all bets that didn't fail close time check
+              // Still track & persist payout percent for reduced-rate limits
+              const checkBetType = (isSetBasedLottery && (betType === '4_set' || betType === '4_top')) ? '4_set' : betType;
+              const matchingLimit = findMatchingLimit(numberLimits, checkBetType, numbers);
+              const effPayoutPct = getEffectivePayoutPercent(matchingLimit, now);
+              if (effPayoutPct < 100) {
+                insertPayoutPercentMap.set(insert, effPayoutPct);
               }
+              finalInserts.push(insert);
             }
-          } else {
-            // shouldEnforceLimits is false, accept all bets that didn't fail close time check
-            // Still track & persist payout percent for reduced-rate limits
-            const checkBetType = (isSetBasedLottery && (betType === '4_set' || betType === '4_top')) ? '4_set' : betType;
-            const matchingLimit = findMatchingLimit(numberLimits, checkBetType, numbers);
-            const effPayoutPct = getEffectivePayoutPercent(matchingLimit, now);
-            if (effPayoutPct < 100) {
-              insertPayoutPercentMap.set(insert, effPayoutPct);
-            }
-            finalInserts.push(insert);
           }
-        }
 
           // Replace processedInserts with finalInserts
           processedInserts.length = 0;
@@ -23074,190 +23240,190 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             continue;
           }
 
-        if (activeRound?.is_test_round) {
-          // Enforce SuperAdmin-configured Test Round item/amount quota
-          const quotaCheck = await checkTestRoundSubmissionQuotaDeno(activeRound, processedInserts.length, totalBetAmount);
-          if (!quotaCheck.allowed) {
-            await sendLineReply(replyToken, `❌ ส่งโพยไม่สำเร็จ: ${quotaCheck.reason}`);
+          if (activeRound?.is_test_round) {
+            // Enforce SuperAdmin-configured Test Round item/amount quota
+            const quotaCheck = await checkTestRoundSubmissionQuotaDeno(activeRound, processedInserts.length, totalBetAmount);
+            if (!quotaCheck.allowed) {
+              await sendLineReply(replyToken, `❌ ส่งโพยไม่สำเร็จ: ${quotaCheck.reason}`);
+              continue;
+            }
+          } else {
+            // Verify Credit Limit of Dealer (using preloaded credit in 0ms)
+            const creditCheck = await checkDealerCreditForBet(dealerId, totalBetAmount, preloadedSubscription, preloadedCredit);
+            if (!creditCheck.allowed) {
+              await sendLineReply(replyToken, `❌ ส่งโพยไม่สำเร็จ: เครดิตห้องของเจ้ามือไม่เพียงพอกรุณาแจ้งเจ้ามือเพื่อเพิ่มเครดิตค่ะ\n(${creditCheck.message})`);
+              continue;
+            }
+          }
+
+          // Write Submissions to Database (always track actual LINE UID who keyed the bet & actual_payout_percent)
+          const rowsToInsert = processedInserts.map((row) => ({
+            ...row,
+            actual_payout_percent: insertPayoutPercentMap.get(row) ?? row.actual_payout_percent ?? 100,
+            submitted_by_line_user_id: userId
+          }));
+          const { error: insertErr } = await supabase
+            .from('submissions')
+            .insert(rowsToInsert);
+
+          if (insertErr) {
+            console.error("Submissions insert failed:", insertErr);
+            await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการบันทึกข้อมูลโพย กรุณาส่งใหม่อีกครั้ง`);
             continue;
           }
-        } else {
-          // Verify Credit Limit of Dealer (using preloaded credit in 0ms)
-          const creditCheck = await checkDealerCreditForBet(dealerId, totalBetAmount, preloadedSubscription, preloadedCredit);
-          if (!creditCheck.allowed) {
-            await sendLineReply(replyToken, `❌ ส่งโพยไม่สำเร็จ: เครดิตห้องของเจ้ามือไม่เพียงพอกรุณาแจ้งเจ้ามือเพื่อเพิ่มเครดิตค่ะ\n(${creditCheck.message})`);
-            continue;
+
+          // Trigger Credit pending calculation update in background (skip for test rounds)
+          if (!activeRound?.is_test_round) {
+            updatePendingDeduction(dealerId).catch(err => {
+              console.error("Failed updating credit pending:", err);
+            });
           }
-        }
 
-        // Write Submissions to Database (always track actual LINE UID who keyed the bet & actual_payout_percent)
-        const rowsToInsert = processedInserts.map((row) => ({
-          ...row,
-          actual_payout_percent: insertPayoutPercentMap.get(row) ?? row.actual_payout_percent ?? 100,
-          submitted_by_line_user_id: userId
-        }));
-        const { error: insertErr } = await supabase
-          .from('submissions')
-          .insert(rowsToInsert);
-
-        if (insertErr) {
-          console.error("Submissions insert failed:", insertErr);
-          await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการบันทึกข้อมูลโพย กรุณาส่งใหม่อีกครั้ง`);
-          continue;
-        }
-
-        // Trigger Credit pending calculation update in background (skip for test rounds)
-        if (!activeRound?.is_test_round) {
-          updatePendingDeduction(dealerId).catch(err => {
-            console.error("Failed updating credit pending:", err);
-          });
-        }
-
-        // Format and send confirmation ticket
-        const isGroupAssistantSubmit = Boolean((singlePrimaryAssistantMeta || groupAssistant) && !isDealer && !isAdmin && !isManager);
-        const ticketProfile = isGroupAssistantSubmit ? profile : (senderProfile || profile);
-        const baseSenderName = ticketProfile?.full_name || 'ผู้ใช้ LINE';
-        const senderName = singlePrimaryAssistantMeta
-          ? (singlePrimaryAssistantMeta.hasOwnPrimaryProfile
+          // Format and send confirmation ticket
+          const isGroupAssistantSubmit = Boolean((singlePrimaryAssistantMeta || groupAssistant) && !isDealer && !isAdmin && !isManager);
+          const ticketProfile = isGroupAssistantSubmit ? profile : (senderProfile || profile);
+          const baseSenderName = ticketProfile?.full_name || 'ผู้ใช้ LINE';
+          const senderName = singlePrimaryAssistantMeta
+            ? (singlePrimaryAssistantMeta.hasOwnPrimaryProfile
               ? `${baseSenderName} (${singlePrimaryAssistantMeta.assistantDisplayName})`
               : `${baseSenderName} (ผู้ช่วย: ${singlePrimaryAssistantMeta.assistantDisplayName})`)
-          : (isGroupAssistantSubmit
+            : (isGroupAssistantSubmit
               ? `${baseSenderName} (ผู้ช่วย: ${groupAssistant.assistant_name || 'ผู้ช่วยคีย์'})`
               : baseSenderName);
-        const senderIdVal = ticketProfile?.member_code || (ticketProfile?.id ? ticketProfile.id.substring(0, 5) : '-');
+          const senderIdVal = ticketProfile?.member_code || (ticketProfile?.id ? ticketProfile.id.substring(0, 5) : '-');
 
-        let summaryText = activeRound?.is_test_round
-          ? `✅บันทึกโพยสำเร็จ! (🧪 งวดทดลอง)✅\n`
-          : `✅บันทึกโพยสำเร็จ!✅\n`;
-        summaryText += `ผู้ส่งโพย: ${senderName}\n`;
-        summaryText += `ID: ${senderIdVal}\n`;
-        summaryText += `------------------------\n`;
-
-        const formattedDetailLines: string[] = [];
-        if (senderPoyDisplay === 'full') {
-          const entryGroups = new Map<string, any[]>();
-          processedInserts.forEach((insert) => {
-            const gid = insert.entry_id;
-            if (gid) {
-              if (!entryGroups.has(gid)) {
-                entryGroups.set(gid, []);
-              }
-              entryGroups.get(gid)!.push(insert);
-            }
-          });
-
-          entryGroups.forEach((group) => {
-            const first = group[0];
-            const count = group.length;
-            const disp = first.display_numbers || '';
-            const alreadyHasCountSuffix = /\(\d+\)\s*$/.test(disp);
-            const countSuffix = (count > 1 && !alreadyHasCountSuffix) ? ` (${count})` : '';
-            // Check for payout percent annotation (เลขอั้นเฉพาะจ่าย%)
-            let payoutSuffix = '';
-            const insertWithPayout = group.find(i => insertPayoutPercentMap.has(i));
-            if (insertWithPayout) {
-              const pct = insertPayoutPercentMap.get(insertWithPayout)!;
-              payoutSuffix = ` (${pct}%)`;
-            }
-            formattedDetailLines.push(`${disp}${countSuffix}${payoutSuffix}`);
-          });
-        }
-
-        const totalBaseAmount = processedInserts.reduce((sum, insert) => {
-          const bt = insert.bet_type;
-          const bonusPct = betTypeBonus[bt] || 0;
-          const base = (bt !== '4_set' && bonusPct > 0)
-            ? Math.round(insert.amount / (1 + bonusPct / 100))
-            : insert.amount;
-          return sum + base;
-        }, 0);
-        const totalBonusAmount = totalBetAmount - totalBaseAmount;
-
-        let returnedText: string | null = null;
-
-        if (returnedBets && returnedBets.length > 0) {
-          const setPrice = activeRound?.set_prices?.['4_set'] || activeRound?.set_prices?.['4_top'] || 120;
-          const totalReturnedAmount = returnedBets.reduce((sum, rb) => sum + rb.amount, 0);
-          const originalTotalAmount = totalBaseAmount + totalReturnedAmount;
-
-          const successfulParsedCount = new Set(processedInserts.map(i => i.entry_id)).size;
-          const returnedParsedCount = new Set(returnedBets.map(rb => rb.entry_id)).size;
-
-          summaryText += `ส่งเลข: ${parsedBets.length} รายการ\n`;
-          summaryText += `ยอดรวม: ฿${originalTotalAmount.toLocaleString('th-TH')}\n`;
-          summaryText += `==============\n`;
-          summaryText += `ส่งเลขสำเร็จ: ${successfulParsedCount} รายการ\n`;
-          summaryText += `ยอดส่งสำเร็จ: ฿${totalBetAmount.toLocaleString('th-TH')}\n`;
-          if (senderPoyDisplay === 'full' && formattedDetailLines.length > 0) {
-            summaryText += `-------------------\n`;
-            summaryText += formattedDetailLines.join('\n') + '\n';
-          }
-          summaryText = summaryText.trimEnd();
-
-          // Separate returned numbers into a dedicated bubble placed right above the cancel message
-          // so members never miss returned numbers on long bills.
-          let retMsg = `⚠️ เลขคืนสมาชิก ⚠️\n`;
-          retMsg += `ผู้ส่งโพย: ${senderName} (ID: ${senderIdVal})\n`;
-          retMsg += `-------------------\n`;
-          retMsg += `คืนเลข: ${returnedParsedCount} รายการ\n`;
-          retMsg += `ยอดคืน: ฿${totalReturnedAmount.toLocaleString('th-TH')}\n`;
-          retMsg += `-------------------\n`;
-
-          // Group and summarize returned bets
-          const groupedReturned = new Map<string, { numbers: string; betType: string; typeLabel: string; amount: number; reason?: string; displayNumbers?: string }>();
-          returnedBets.forEach(rb => {
-            const key = `${rb.numbers}|${rb.typeLabel}`;
-            const existing = groupedReturned.get(key);
-            if (existing) {
-              existing.amount += rb.amount;
-            } else {
-              groupedReturned.set(key, { ...rb });
-            }
-          });
-
-          for (const rb of groupedReturned.values()) {
-            const cleanTypeLabel = rb.typeLabel.replace(/\s+/g, '');
-            const blockedSuffix = rb.reason === 'blocked' ? ' (คืน)' : '';
-            if (isSetBasedLottery && (rb.betType === '4_set' || rb.betType === '4_top')) {
-              const sets = Math.round(rb.amount / setPrice);
-              retMsg += `${rb.numbers} (${cleanTypeLabel}) คืน: ${sets} ชุด=฿${rb.amount.toLocaleString('th-TH')}${blockedSuffix}\n`;
-            } else {
-              retMsg += `${rb.numbers} (${cleanTypeLabel}) คืน: ฿${rb.amount.toLocaleString('th-TH')}${blockedSuffix}\n`;
-            }
-          }
-          returnedText = retMsg.trimEnd();
-        } else {
-          summaryText += `จำนวน: ${parsedBets.length} รายการ\n`;
-          if (totalBonusAmount > 0) {
-            summaryText += `ยอดแทง: ฿${totalBaseAmount.toLocaleString('th-TH')}\n`;
-            summaryText += `ยอดแถม: ฿${totalBonusAmount.toLocaleString('th-TH')}\n`;
-          } else {
-            summaryText += `ยอดรวม: ฿${totalBetAmount.toLocaleString('th-TH')}\n`;
-          }
+          let summaryText = activeRound?.is_test_round
+            ? `✅บันทึกโพยสำเร็จ! (🧪 งวดทดลอง)✅\n`
+            : `✅บันทึกโพยสำเร็จ!✅\n`;
+          summaryText += `ผู้ส่งโพย: ${senderName}\n`;
+          summaryText += `ID: ${senderIdVal}\n`;
           summaryText += `------------------------\n`;
-          if (senderPoyDisplay === 'full' && formattedDetailLines.length > 0) {
-            summaryText += formattedDetailLines.join('\n') + '\n';
-            summaryText += `------------------------\n`;
+
+          const formattedDetailLines: string[] = [];
+          if (senderPoyDisplay === 'full') {
+            const entryGroups = new Map<string, any[]>();
+            processedInserts.forEach((insert) => {
+              const gid = insert.entry_id;
+              if (gid) {
+                if (!entryGroups.has(gid)) {
+                  entryGroups.set(gid, []);
+                }
+                entryGroups.get(gid)!.push(insert);
+              }
+            });
+
+            entryGroups.forEach((group) => {
+              const first = group[0];
+              const count = group.length;
+              const disp = first.display_numbers || '';
+              const alreadyHasCountSuffix = /\(\d+\)\s*$/.test(disp);
+              const countSuffix = (count > 1 && !alreadyHasCountSuffix) ? ` (${count})` : '';
+              // Check for payout percent annotation (เลขอั้นเฉพาะจ่าย%)
+              let payoutSuffix = '';
+              const insertWithPayout = group.find(i => insertPayoutPercentMap.has(i));
+              if (insertWithPayout) {
+                const pct = insertPayoutPercentMap.get(insertWithPayout)!;
+                payoutSuffix = ` (${pct}%)`;
+              }
+              formattedDetailLines.push(`${disp}${countSuffix}${payoutSuffix}`);
+            });
           }
-          summaryText = summaryText.trimEnd();
-        }
 
-        // Guard against LINE's 5,000-character limit per text bubble on very long bills
-        if (summaryText.length > 4800) {
-          summaryText = summaryText.slice(0, 4750).trimEnd() + '\n... (มีรายการเพิ่มเติม)';
-        }
-        if (returnedText && returnedText.length > 4800) {
-          returnedText = returnedText.slice(0, 4750).trimEnd() + '\n... (มีเลขคืนเพิ่มเติม)';
-        }
+          const totalBaseAmount = processedInserts.reduce((sum, insert) => {
+            const bt = insert.bet_type;
+            const bonusPct = betTypeBonus[bt] || 0;
+            const base = (bt !== '4_set' && bonusPct > 0)
+              ? Math.round(insert.amount / (1 + bonusPct / 100))
+              : insert.amount;
+            return sum + base;
+          }, 0);
+          const totalBonusAmount = totalBetAmount - totalBaseAmount;
 
-        if (senderPoyDisplay !== 'none' || (returnedBets && returnedBets.length > 0)) {
-          const cancelMsg = `/ยกเลิก ${billId}`;
-          const replyMessages = returnedText
-            ? [summaryText, returnedText, cancelMsg]
-            : [summaryText, cancelMsg];
-          await sendLineReply(replyToken, replyMessages);
+          let returnedText: string | null = null;
+
+          if (returnedBets && returnedBets.length > 0) {
+            const setPrice = activeRound?.set_prices?.['4_set'] || activeRound?.set_prices?.['4_top'] || 120;
+            const totalReturnedAmount = returnedBets.reduce((sum, rb) => sum + rb.amount, 0);
+            const originalTotalAmount = totalBaseAmount + totalReturnedAmount;
+
+            const successfulParsedCount = new Set(processedInserts.map(i => i.entry_id)).size;
+            const returnedParsedCount = new Set(returnedBets.map(rb => rb.entry_id)).size;
+
+            summaryText += `ส่งเลข: ${parsedBets.length} รายการ\n`;
+            summaryText += `ยอดรวม: ฿${originalTotalAmount.toLocaleString('th-TH')}\n`;
+            summaryText += `==============\n`;
+            summaryText += `ส่งเลขสำเร็จ: ${successfulParsedCount} รายการ\n`;
+            summaryText += `ยอดส่งสำเร็จ: ฿${totalBetAmount.toLocaleString('th-TH')}\n`;
+            if (senderPoyDisplay === 'full' && formattedDetailLines.length > 0) {
+              summaryText += `-------------------\n`;
+              summaryText += formattedDetailLines.join('\n') + '\n';
+            }
+            summaryText = summaryText.trimEnd();
+
+            // Separate returned numbers into a dedicated bubble placed right above the cancel message
+            // so members never miss returned numbers on long bills.
+            let retMsg = `⚠️ เลขคืนสมาชิก ⚠️\n`;
+            retMsg += `ผู้ส่งโพย: ${senderName} (ID: ${senderIdVal})\n`;
+            retMsg += `-------------------\n`;
+            retMsg += `คืนเลข: ${returnedParsedCount} รายการ\n`;
+            retMsg += `ยอดคืน: ฿${totalReturnedAmount.toLocaleString('th-TH')}\n`;
+            retMsg += `-------------------\n`;
+
+            // Group and summarize returned bets
+            const groupedReturned = new Map<string, { numbers: string; betType: string; typeLabel: string; amount: number; reason?: string; displayNumbers?: string }>();
+            returnedBets.forEach(rb => {
+              const key = `${rb.numbers}|${rb.typeLabel}`;
+              const existing = groupedReturned.get(key);
+              if (existing) {
+                existing.amount += rb.amount;
+              } else {
+                groupedReturned.set(key, { ...rb });
+              }
+            });
+
+            for (const rb of groupedReturned.values()) {
+              const cleanTypeLabel = rb.typeLabel.replace(/\s+/g, '');
+              const blockedSuffix = rb.reason === 'blocked' ? ' (คืน)' : '';
+              if (isSetBasedLottery && (rb.betType === '4_set' || rb.betType === '4_top')) {
+                const sets = Math.round(rb.amount / setPrice);
+                retMsg += `${rb.numbers} (${cleanTypeLabel}) คืน: ${sets} ชุด=฿${rb.amount.toLocaleString('th-TH')}${blockedSuffix}\n`;
+              } else {
+                retMsg += `${rb.numbers} (${cleanTypeLabel}) คืน: ฿${rb.amount.toLocaleString('th-TH')}${blockedSuffix}\n`;
+              }
+            }
+            returnedText = retMsg.trimEnd();
+          } else {
+            summaryText += `จำนวน: ${parsedBets.length} รายการ\n`;
+            if (totalBonusAmount > 0) {
+              summaryText += `ยอดแทง: ฿${totalBaseAmount.toLocaleString('th-TH')}\n`;
+              summaryText += `ยอดแถม: ฿${totalBonusAmount.toLocaleString('th-TH')}\n`;
+            } else {
+              summaryText += `ยอดรวม: ฿${totalBetAmount.toLocaleString('th-TH')}\n`;
+            }
+            summaryText += `------------------------\n`;
+            if (senderPoyDisplay === 'full' && formattedDetailLines.length > 0) {
+              summaryText += formattedDetailLines.join('\n') + '\n';
+              summaryText += `------------------------\n`;
+            }
+            summaryText = summaryText.trimEnd();
+          }
+
+          // Guard against LINE's 5,000-character limit per text bubble on very long bills
+          if (summaryText.length > 4800) {
+            summaryText = summaryText.slice(0, 4750).trimEnd() + '\n... (มีรายการเพิ่มเติม)';
+          }
+          if (returnedText && returnedText.length > 4800) {
+            returnedText = returnedText.slice(0, 4750).trimEnd() + '\n... (มีเลขคืนเพิ่มเติม)';
+          }
+
+          if (senderPoyDisplay !== 'none' || (returnedBets && returnedBets.length > 0)) {
+            const cancelMsg = `/ยกเลิก ${billId}`;
+            const replyMessages = returnedText
+              ? [summaryText, returnedText, cancelMsg]
+              : [summaryText, cancelMsg];
+            await sendLineReply(replyToken, replyMessages);
+          }
         }
-      }
       } catch (error: any) {
         console.error('Error handling loop event:', error);
         if (replyToken) {
@@ -23272,7 +23438,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
     if (isProcessingQueue || currentQueueId) {
       await supabase
         .from('line_webhook_queue')
-        .update({ 
+        .update({
           status: 'completed',
           error_message: debugInfo || null
         })

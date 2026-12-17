@@ -2,6 +2,10 @@ import { describe, it, expect } from 'vitest'
 import {
   selectTransferBankAccount,
   extractBankFlagFromParam,
+  computePostAnnouncementPaymentSummary,
+  formatPostAnnouncementPaymentText,
+  buildPostAnnouncementPaymentFlexContents,
+  buildPayoutModeQuickReplyItems,
   formatTransferBankText,
   buildTransferBankFlexContents,
 } from './transferBankHelper'
@@ -102,11 +106,96 @@ describe('transferBankHelper', () => {
     expect(flex[1].type).toBe('box')
   })
 
-  it('extracts trailing บช / บัญชี flag from /สรุป and /ยอดรวม params', () => {
-    expect(extractBankFlagFromParam('10057 บช')).toEqual({ cleanedParam: '10057', showDealerBank: true })
-    expect(extractBankFlagFromParam('10057 บัญชี')).toEqual({ cleanedParam: '10057', showDealerBank: true })
-    expect(extractBankFlagFromParam('10057/16-12-69 บช')).toEqual({ cleanedParam: '10057/16-12-69', showDealerBank: true })
-    expect(extractBankFlagFromParam('บช')).toEqual({ cleanedParam: '', showDealerBank: true })
-    expect(extractBankFlagFromParam('10057')).toEqual({ cleanedParam: '10057', showDealerBank: false })
+  it('extracts trailing บช / บัญชี / จ่ายรางวัล / จ่ายยอดสุทธิ flags from /สรุป and /ยอดรวม params', () => {
+    expect(extractBankFlagFromParam('10057 บช')).toEqual({ cleanedParam: '10057', showDealerBank: true, payoutMode: 'net', hasExplicitPayoutMode: false })
+    expect(extractBankFlagFromParam('10057 บัญชี')).toEqual({ cleanedParam: '10057', showDealerBank: true, payoutMode: 'net', hasExplicitPayoutMode: false })
+    expect(extractBankFlagFromParam('10057/16-12-69 บช')).toEqual({ cleanedParam: '10057/16-12-69', showDealerBank: true, payoutMode: 'net', hasExplicitPayoutMode: false })
+    expect(extractBankFlagFromParam('10033 จ่ายเงินรางวัล')).toEqual({ cleanedParam: '10033', showDealerBank: false, payoutMode: 'prize', hasExplicitPayoutMode: true })
+    expect(extractBankFlagFromParam('10033 ชำระยอดสุทธิ')).toEqual({ cleanedParam: '10033', showDealerBank: false, payoutMode: 'net', hasExplicitPayoutMode: true })
+    expect(extractBankFlagFromParam('10033 จ่ายรางวัล')).toEqual({ cleanedParam: '10033', showDealerBank: false, payoutMode: 'prize', hasExplicitPayoutMode: true })
+    expect(extractBankFlagFromParam('10033 จ่ายยอดสุทธิ')).toEqual({ cleanedParam: '10033', showDealerBank: false, payoutMode: 'net', hasExplicitPayoutMode: true })
+    expect(extractBankFlagFromParam('จ่ายรางวัล')).toEqual({ cleanedParam: '', showDealerBank: false, payoutMode: 'prize', hasExplicitPayoutMode: true })
+    expect(extractBankFlagFromParam('บช')).toEqual({ cleanedParam: '', showDealerBank: true, payoutMode: 'net', hasExplicitPayoutMode: false })
+    expect(extractBankFlagFromParam('10057')).toEqual({ cleanedParam: '10057', showDealerBank: false, payoutMode: 'net', hasExplicitPayoutMode: false })
+  })
+
+  it('computes cross-round due now (pastDebt - currentWin) and due next round (currentRemaining) when past debt exists', () => {
+    const summary = computePostAnnouncementPaymentSummary({
+      currentRemaining: 2939,
+      currentWin: 0,
+      pastDebtTotal: 1551,
+    })
+    expect(summary).toMatchObject({
+      hasPastDebt: true,
+      dueNowAmount: 1551,
+      dueNextRoundAmount: 2939,
+      memberNetForBank: -1551,
+      dueNowLabel: 'ต้องจ่าย ฿1,551',
+    })
+    const text = formatPostAnnouncementPaymentText(summary)
+    expect(text).toContain('ยอดที่ต้องชำระงวดนี้: ต้องจ่าย ฿1,551')
+    expect(text).toContain('ยอดที่ต้องชำระงวดหน้า: ฿2,939')
+    expect(buildPostAnnouncementPaymentFlexContents(summary).length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('computes dealer-to-member refund when currentWin exceeds pastDebtTotal', () => {
+    const summary = computePostAnnouncementPaymentSummary({
+      currentRemaining: 2939,
+      currentWin: 2000,
+      pastDebtTotal: 1551,
+    })
+    expect(summary).toMatchObject({
+      hasPastDebt: true,
+      dueNowAmount: -449,
+      dueNextRoundAmount: 2939,
+      memberNetForBank: 449,
+      dueNowLabel: 'ต้องเก็บ ฿449',
+    })
+  })
+
+  it('computes current round net (currentRemaining - currentWin) with no next-round line when pastDebtTotal is 0', () => {
+    const summary = computePostAnnouncementPaymentSummary({
+      currentRemaining: 2451,
+      currentWin: 900,
+      pastDebtTotal: 0,
+    })
+    expect(summary).toMatchObject({
+      hasPastDebt: false,
+      dueNowAmount: 1551,
+      dueNextRoundAmount: null,
+      memberNetForBank: -1551,
+      dueNowLabel: 'ต้องจ่าย ฿1,551',
+    })
+    const text = formatPostAnnouncementPaymentText(summary)
+    expect(text).toContain('ยอดที่ต้องชำระงวดนี้: ต้องจ่าย ฿1,551')
+    expect(text).not.toContain('ยอดที่ต้องชำระงวดหน้า')
+    expect(summary.canTogglePayoutMode).toBe(true)
+  })
+
+  it('supports จ่ายรางวัล mode when no past debt and currentWin > 0', () => {
+    const summary = computePostAnnouncementPaymentSummary({
+      currentRemaining: 9769,
+      currentWin: 2000,
+      pastDebtTotal: 0,
+      payoutMode: 'prize',
+    })
+    expect(summary).toMatchObject({
+      hasPastDebt: false,
+      payoutMode: 'prize',
+      canTogglePayoutMode: true,
+      dueNowAmount: -2000,
+      dueNextRoundAmount: 9769,
+      memberNetForBank: 2000,
+      dueNowLabel: 'จ่ายรางวัล ฿2,000',
+    })
+    const text = formatPostAnnouncementPaymentText(summary)
+    expect(text).toContain('ยอดที่ต้องชำระงวดนี้: จ่ายรางวัล ฿2,000')
+    expect(text).toContain('ยอดที่ต้องชำระงวดหน้า: ฿9,769')
+
+    const qrItems = buildPayoutModeQuickReplyItems('/สรุป 10033')
+    expect(qrItems).toHaveLength(3)
+    expect(qrItems[0].action.text).toBe('/สรุป 10033 จ่ายเงินรางวัล')
+    expect(qrItems[1].action.text).toBe('/สรุป 10033 ชำระยอดสุทธิ')
+    expect(qrItems[2].action.text).toBe('/ยกเลิกโหมด')
   })
 })
