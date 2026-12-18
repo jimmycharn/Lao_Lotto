@@ -417,9 +417,9 @@ describe('calculateRoundOutstandingDetails', () => {
         const transfers = [
             { target_dealer_name: 'เจ้ามือ 1', amount: 2000, bet_type: '2_top', winnings: 0 }
         ]
-        // 2000 * 0.28 = 560 comm -> init balance 1440
+        // 2000 * 0.15 (DEFAULT_COMMISSIONS['2_top']) = 300 comm -> init balance 1700
         const upstreamPayments = [
-            { upstream_dealer_name: 'เจ้ามือ 1', amount: 1440, direction: 'dealer_to_upstream' }
+            { upstream_dealer_name: 'เจ้ามือ 1', amount: 1700, direction: 'dealer_to_upstream' }
         ]
 
         const result = calculateRoundOutstandingDetails({

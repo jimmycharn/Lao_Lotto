@@ -235,16 +235,29 @@ export function calculateTransferCommission(t, setPrice = 120, upstreamSource = 
         return amt * rate
     }
 
-    // Fallback if no custom settings configured
-    if (t?.bet_type === '3_top' || t?.bet_type === '3_tod' || t?.bet_type === '3_front' || t?.bet_type === '3_straight') {
-        return Math.round(amt * 0.30)
-    } else if (t?.bet_type === '2_top' || t?.bet_type === '2_bottom' || t?.bet_type === '2_front' || t?.bet_type === '2_spread') {
-        return Math.round(amt * 0.28)
-    } else if (t?.bet_type === '1_top' || t?.bet_type === '1_bottom' || t?.bet_type === 'run_top') {
-        return Math.round(amt * 0.12)
-    } else {
-        return (lKey === 'lao' || lKey === 'hanoi') ? Math.round(amt * (25 / 120)) : Math.round(amt * 0.25)
+    // Fallback if no custom settings configured — must match RoundAccordionItem.getFallbackCommission & line-bot
+    if (!t?.bet_type && (lKey === 'lao' || lKey === 'hanoi')) {
+        return Math.round(amt * (25 / 120))
     }
+    const normalizedBt = normalizeBetType(t?.bet_type)
+    if (lKey === 'lao' || lKey === 'hanoi') {
+        const LAO_DEFAULTS = {
+            'run_top': 10, 'run_bottom': 10,
+            'pak_top': 20, 'pak_bottom': 20,
+            '2_top': 20, '2_bottom': 20, '2_front': 20, '2_center': 20, '2_spread': 20, '2_run': 20,
+            '3_top': 20, '3_tod': 20, '3_bottom': 20,
+            '4_top': 25, '4_set': 25, '4_float': 20,
+            '5_float': 20
+        }
+        const rate = LAO_DEFAULTS[normalizedBt] !== undefined
+            ? LAO_DEFAULTS[normalizedBt]
+            : (LAO_DEFAULTS[t?.bet_type] !== undefined ? LAO_DEFAULTS[t?.bet_type] : 20)
+        return amt * (rate / 100)
+    }
+    const thaiRate = DEFAULT_COMMISSIONS[normalizedBt] !== undefined
+        ? DEFAULT_COMMISSIONS[normalizedBt]
+        : (DEFAULT_COMMISSIONS[t?.bet_type] !== undefined ? DEFAULT_COMMISSIONS[t?.bet_type] : 15)
+    return amt * (thaiRate / 100)
 }
 
 /**
