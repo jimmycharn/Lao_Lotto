@@ -670,13 +670,16 @@ export function calculateRoundOutstandingDetails({
             groupedMap[groupKeys[0]].commission_earned = outComm
         } else if (groupKeys.length > 1) {
             const totalAmt = Object.values(groupedMap).reduce((s, g) => s + (g.amount || 0), 0)
-            if (totalAmt > 0) {
+            const useCommWeight = totalGroupedComm > 0
+            const weightDenom = useCommWeight ? totalGroupedComm : totalAmt
+            if (weightDenom > 0) {
                 let assigned = 0
                 groupKeys.forEach((k, idx) => {
                     if (idx === groupKeys.length - 1) {
                         groupedMap[k].commission_earned = outComm - assigned
                     } else {
-                        const share = Math.round(outComm * (groupedMap[k].amount / totalAmt))
+                        const weight = useCommWeight ? (groupedMap[k].commission_earned || 0) : (groupedMap[k].amount || 0)
+                        const share = Math.round(outComm * (weight / weightDenom))
                         groupedMap[k].commission_earned = share
                         assigned += share
                     }

@@ -943,6 +943,55 @@ describe('calculateRoundOutstandingDetails', () => {
             expect(summary.profitLoss).toBe(200000 + 50 - 240)
         })
     })
+
+    describe('Multi-upstream dealer commission reconciliation', () => {
+        it('preserves each upstream dealer commission when multiple upstream dealers have different commission rates', () => {
+            // Reproduces real-world Thai lottery round where:
+            // - พี่จิมมี่: 2-digit (15%) + 3-digit (30%) => total 16,979, comm 3,893, winnings 304,150
+            //   => net upstream owes dealer = 304,150 + 3,893 - 16,979 = 291,064
+            // - เสี่ยเกมส์: 3-digit (30%) => total 10,914, comm 3,274, winnings 0
+            //   => net dealer owes upstream = 10,914 - 3,274 = 7,640
+            // Total upstream_commission in round_history = 3,893 + 3,274 = 7,167
+            const history = {
+                id: 'round-thai-17dec',
+                lottery_type: 'thai',
+                total_entries: 0,
+                total_amount: 0,
+                transferred_amount: 27893,
+                upstream_commission: 7167,
+                upstream_winnings: 304150
+            }
+            const upstreamSettings = {
+                'พี่จิมมี่': {
+                    thai: {
+                        '2_top': { commission: 15, payout: 65 },
+                        '3_top': { commission: 30, payout: 550 }
+                    }
+                },
+                'เสี่ยเกมส์': {
+                    thai: {
+                        '3_top': { commission: 30, payout: 550 }
+                    }
+                }
+            }
+            const transfers = [
+                { target_dealer_name: 'พี่จิมมี่', bet_type: '2_top', amount: 8000, winnings: 0 }, // 15% => 1200
+                { target_dealer_name: 'พี่จิมมี่', bet_type: '3_top', amount: 8979, winnings: 304150 }, // 30% => 2693.7 => total 3893.7 -> 3893
+                { target_dealer_name: 'เสี่ยเกมส์', bet_type: '3_top', amount: 10914, winnings: 0 } // 30% => 3274.2 -> 3274
+            ]
+            const details = calculateRoundOutstandingDetails({
+                history,
+                userHistories: [],
+                memberPayments: [],
+                transfers,
+                upstreamPayments: [],
+                upstreamSettings
+            })
+            // Before fix, amount-based split gave พี่จิมมี่ 4,363 (+470 error) -> upstreamOwesDealer = 291,534 instead of 291,064
+            expect(details.upstreamOwesDealer).toBe(291064)
+            expect(details.dealerOwesUpstream).toBe(7640)
+        })
+    })
 })
 
 

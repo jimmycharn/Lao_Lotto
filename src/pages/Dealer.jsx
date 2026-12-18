@@ -1469,20 +1469,26 @@ export default function Dealer() {
             }
         }
 
-        // Preserve outComm from round_history if recorded
+        // Preserve outComm from round_history if recorded.
+        // Weight by each dealer's actual calculated commission (not raw amount) when available,
+        // because different upstream dealers can have different commission rates / bet-type mixes.
         if (outComm > 0) {
             const groupKeys = Object.keys(groupedMap)
             if (groupKeys.length === 1) {
                 groupedMap[groupKeys[0]].commission_earned = outComm
             } else if (groupKeys.length > 1) {
+                const totalGroupedComm = Object.values(groupedMap).reduce((s, g) => s + (g.commission_earned || 0), 0)
                 const totalAmt = Object.values(groupedMap).reduce((s, g) => s + (g.amount || 0), 0)
-                if (totalAmt > 0) {
+                const useCommWeight = totalGroupedComm > 0
+                const weightDenom = useCommWeight ? totalGroupedComm : totalAmt
+                if (weightDenom > 0) {
                     let assigned = 0
                     groupKeys.forEach((k, idx) => {
                         if (idx === groupKeys.length - 1) {
                             groupedMap[k].commission_earned = outComm - assigned
                         } else {
-                            const share = Math.round(outComm * (groupedMap[k].amount / totalAmt))
+                            const weight = useCommWeight ? (groupedMap[k].commission_earned || 0) : (groupedMap[k].amount || 0)
+                            const share = Math.round(outComm * (weight / weightDenom))
                             groupedMap[k].commission_earned = share
                             assigned += share
                         }
@@ -3194,14 +3200,18 @@ export default function Dealer() {
                         }
                     } else if (roundTransfers.length > 1) {
                         const totalAmt = roundTransfers.reduce((s, t) => s + (t.amount || 0), 0)
+                        const totalCalcComm = roundTransfers.reduce((s, t) => s + (t.commission_earned || 0), 0)
                         if (totalAmt > 0) {
                             if (histComm > 0) {
+                                const useCommWeight = totalCalcComm > 0
+                                const weightDenom = useCommWeight ? totalCalcComm : totalAmt
                                 let assignedComm = 0
                                 roundTransfers.forEach((t, idx) => {
                                     if (idx === roundTransfers.length - 1) {
                                         t.commission_earned = histComm - assignedComm
                                     } else {
-                                        const share = Math.round(histComm * ((t.amount || 0) / totalAmt))
+                                        const weight = useCommWeight ? (t.commission_earned || 0) : (t.amount || 0)
+                                        const share = Math.round(histComm * (weight / weightDenom))
                                         t.commission_earned = share
                                         assignedComm += share
                                     }

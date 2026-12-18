@@ -1018,8 +1018,13 @@ export function findUpstreamPastUnpaidRounds({
                         return trStr === canonicalRoundId || existing.aliases?.has(trStr) || (idToCanonicalMap.get(trStr) === canonicalRoundId)
                     })
                     const totalRoundAmt = roundTransfers.reduce((s, tr) => s + Number(tr.amount || 0), 0)
+                    const totalRoundComm = roundTransfers.reduce((s, tr) => s + Number(tr.commission_earned || 0), 0)
                     if (totalRoundAmt > 0 && Math.abs(totalRoundAmt - existing.amount) > 1 && histAmt > 0) {
-                        existing.commission_earned = Math.round(histComm * (existing.amount / histAmt))
+                        if (totalRoundComm > 0 && existing.commission_earned > 0) {
+                            existing.commission_earned = Math.round(histComm * (existing.commission_earned / totalRoundComm))
+                        } else {
+                            existing.commission_earned = Math.round(histComm * (existing.amount / histAmt))
+                        }
                     } else {
                         existing.commission_earned = histComm
                     }
