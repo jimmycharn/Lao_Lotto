@@ -474,6 +474,7 @@ export default function Dealer() {
         }
     }, [settlementOverview, historyDetails])
     const [upstreamDealers, setUpstreamDealers] = useState([])
+    const [linkedUpstreamSettingsByDealerId, setLinkedUpstreamSettingsByDealerId] = useState({})
     const [loadingUpstream, setLoadingUpstream] = useState(false)
     const roundHeaderSummaryCacheRef = useRef({})
     const roundUpstreamSummaryCacheRef = useRef({})
@@ -481,25 +482,33 @@ export default function Dealer() {
 
     const upstreamSettingsMap = useMemo(() => {
         const map = {}
+        Object.entries(linkedUpstreamSettingsByDealerId || {}).forEach(([dealerKey, settings]) => {
+            if (settings && typeof settings === 'object' && Object.keys(settings).length > 0) {
+                map[dealerKey] = settings
+            }
+        })
         if (!upstreamDealers || upstreamDealers.length === 0) return map
         upstreamDealers.forEach(d => {
             if (!d) return
-            const settings = d.lottery_settings
-            if (settings) {
+            const linkedOverride = d.upstream_dealer_id ? linkedUpstreamSettingsByDealerId?.[d.upstream_dealer_id] : null
+            const rawSettings = (linkedOverride && Object.keys(linkedOverride).length > 0)
+                ? linkedOverride
+                : d.lottery_settings
+            if (rawSettings && typeof rawSettings === 'object' && Object.keys(rawSettings).length > 0) {
                 if (d.upstream_name) {
-                    map[d.upstream_name.trim()] = settings
-                    map[d.upstream_name] = settings
+                    map[d.upstream_name.trim()] = rawSettings
+                    map[d.upstream_name] = rawSettings
                 }
-                if (d.upstream_dealer_id) map[d.upstream_dealer_id] = settings
-                if (d.id) map[d.id] = settings
+                if (d.upstream_dealer_id) map[d.upstream_dealer_id] = rawSettings
+                if (d.id) map[d.id] = rawSettings
                 if (d.upstream_profile?.full_name) {
-                    map[d.upstream_profile.full_name.trim()] = settings
-                    map[d.upstream_profile.full_name] = settings
+                    map[d.upstream_profile.full_name.trim()] = rawSettings
+                    map[d.upstream_profile.full_name] = rawSettings
                 }
             }
         })
         return map
-    }, [upstreamDealers])
+    }, [upstreamDealers, linkedUpstreamSettingsByDealerId])
 
     // Fetch details for an expanded history round
     async function fetchHistoryDetails(historyItem, force = false) {
@@ -2820,32 +2829,25 @@ export default function Dealer() {
 
             // Merge commission/payout settings from user_settings for linked in-system upstream dealers
             // (upstream dealers set our rates in user_settings where user_id = us, dealer_id = upstream_dealer_id)
-            const linkedUpstreamIds = [...new Set(
-                allDealers
-                    .filter(d => d.is_linked && d.upstream_dealer_id)
-                    .map(d => d.upstream_dealer_id)
-            )]
-            if (linkedUpstreamIds.length > 0) {
-                const { data: linkedSettingsData } = await supabase
-                    .from('user_settings')
-                    .select('dealer_id, lottery_settings')
-                    .eq('user_id', user.id)
-                    .in('dealer_id', linkedUpstreamIds)
-                if (linkedSettingsData && linkedSettingsData.length > 0) {
-                    const linkedSettingsByDealer = {}
-                    linkedSettingsData.forEach(s => {
-                        if (s.dealer_id && s.lottery_settings) {
-                            linkedSettingsByDealer[s.dealer_id] = s.lottery_settings
-                        }
-                    })
-                    allDealers = allDealers.map(d => {
-                        if (d.is_linked && d.upstream_dealer_id && linkedSettingsByDealer[d.upstream_dealer_id]) {
-                            return { ...d, lottery_settings: linkedSettingsByDealer[d.upstream_dealer_id] }
-                        }
-                        return d
-                    })
-                }
+            const { data: linkedSettingsData } = await supabase
+                .from('user_settings')
+                .select('dealer_id, lottery_settings')
+                .eq('user_id', user.id)
+            const linkedSettingsByDealer = {}
+            if (linkedSettingsData && linkedSettingsData.length > 0) {
+                linkedSettingsData.forEach(s => {
+                    if (s.dealer_id && s.lottery_settings && Object.keys(s.lottery_settings).length > 0) {
+                        linkedSettingsByDealer[s.dealer_id] = s.lottery_settings
+                    }
+                })
+                allDealers = allDealers.map(d => {
+                    if (d.upstream_dealer_id && linkedSettingsByDealer[d.upstream_dealer_id]) {
+                        return { ...d, lottery_settings: linkedSettingsByDealer[d.upstream_dealer_id] }
+                    }
+                    return d
+                })
             }
+            setLinkedUpstreamSettingsByDealerId(linkedSettingsByDealer)
 
             setUpstreamDealers(allDealers)
         } catch (error) {

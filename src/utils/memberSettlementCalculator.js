@@ -151,33 +151,49 @@ export function calculateTransferCommission(t, setPrice = 120, upstreamSource = 
     if (amt <= 0) return 0
 
     // Resolve upstream settings
+    const pickNonEmpty = (obj) => {
+        if (!obj || typeof obj !== 'object') return null
+        const inner = obj.lottery_settings && typeof obj.lottery_settings === 'object' ? obj.lottery_settings : obj
+        return Object.keys(inner).length > 0 ? inner : null
+    }
     let connSettings = null
     const dName = (t?.upstream_dealer?.full_name || t?.target_dealer_name || t?.dealerName || '').trim()
+    const targetName = (t?.target_dealer_name || '').trim()
     const dId = t?.upstream_dealer_id
 
     if (upstreamSource) {
-        if (upstreamSource.lottery_settings) {
+        if (upstreamSource.lottery_settings && Object.keys(upstreamSource.lottery_settings).length > 0) {
             connSettings = upstreamSource.lottery_settings
         } else if (upstreamSource.thai || upstreamSource.lao || upstreamSource.hanoi || upstreamSource.stock) {
             connSettings = upstreamSource
         } else if (Array.isArray(upstreamSource)) {
-            const found = upstreamSource.find(d => 
-                (d.upstream_name && d.upstream_name.trim() === dName) ||
-                (dId && d.upstream_dealer_id === dId) ||
-                (d.id === dId)
-            )
-            connSettings = found?.lottery_settings || null
+            const found = (t?.is_linked && dId
+                ? upstreamSource.find(d => d.upstream_dealer_id === dId || d.id === dId)
+                : null) || upstreamSource.find(d =>
+                    (d.upstream_name && (d.upstream_name.trim() === dName || (targetName && d.upstream_name.trim() === targetName))) ||
+                    (dId && d.upstream_dealer_id === dId) ||
+                    (d.id === dId)
+                )
+            connSettings = pickNonEmpty(found?.lottery_settings)
         } else if (typeof upstreamSource === 'object') {
-            connSettings = (dName && (upstreamSource[dName]?.lottery_settings || upstreamSource[dName])) ||
-                           (dId && (upstreamSource[dId]?.lottery_settings || upstreamSource[dId])) ||
-                           null
+            if (t?.is_linked && dId) {
+                connSettings = pickNonEmpty(upstreamSource[dId]) ||
+                               (dName && pickNonEmpty(upstreamSource[dName])) ||
+                               (targetName && pickNonEmpty(upstreamSource[targetName])) ||
+                               null
+            } else {
+                connSettings = (dName && pickNonEmpty(upstreamSource[dName])) ||
+                               (targetName && pickNonEmpty(upstreamSource[targetName])) ||
+                               (dId && pickNonEmpty(upstreamSource[dId])) ||
+                               null
+            }
         }
     }
     if (!connSettings && t?.upstream_settings) {
-        connSettings = t.upstream_settings.lottery_settings || t.upstream_settings
+        connSettings = pickNonEmpty(t.upstream_settings)
     }
     if (!connSettings && t?.lottery_settings) {
-        connSettings = t.lottery_settings
+        connSettings = pickNonEmpty(t.lottery_settings)
     }
 
     // Resolve lotteryKey (thai | lao | hanoi | stock)
