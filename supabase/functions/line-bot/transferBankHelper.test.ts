@@ -8,6 +8,7 @@ import {
   buildPayoutModeQuickReplyItems,
   formatTransferBankText,
   buildTransferBankFlexContents,
+  appendBankAccountCopyMessage,
 } from './transferBankHelper'
 
 describe('transferBankHelper', () => {
@@ -110,6 +111,8 @@ describe('transferBankHelper', () => {
     expect(extractBankFlagFromParam('10057 บช')).toEqual({ cleanedParam: '10057', showDealerBank: true, payoutMode: 'net', hasExplicitPayoutMode: false })
     expect(extractBankFlagFromParam('10057 บัญชี')).toEqual({ cleanedParam: '10057', showDealerBank: true, payoutMode: 'net', hasExplicitPayoutMode: false })
     expect(extractBankFlagFromParam('10057/16-12-69 บช')).toEqual({ cleanedParam: '10057/16-12-69', showDealerBank: true, payoutMode: 'net', hasExplicitPayoutMode: false })
+    expect(extractBankFlagFromParam('10033 รับเฉพาะรางวัล')).toEqual({ cleanedParam: '10033', showDealerBank: false, payoutMode: 'prize', hasExplicitPayoutMode: true })
+    expect(extractBankFlagFromParam('10033 ชำระสุทธิ')).toEqual({ cleanedParam: '10033', showDealerBank: false, payoutMode: 'net', hasExplicitPayoutMode: true })
     expect(extractBankFlagFromParam('10033 จ่ายเงินรางวัล')).toEqual({ cleanedParam: '10033', showDealerBank: false, payoutMode: 'prize', hasExplicitPayoutMode: true })
     expect(extractBankFlagFromParam('10033 ชำระยอดสุทธิ')).toEqual({ cleanedParam: '10033', showDealerBank: false, payoutMode: 'net', hasExplicitPayoutMode: true })
     expect(extractBankFlagFromParam('10033 จ่ายรางวัล')).toEqual({ cleanedParam: '10033', showDealerBank: false, payoutMode: 'prize', hasExplicitPayoutMode: true })
@@ -133,8 +136,8 @@ describe('transferBankHelper', () => {
       dueNowLabel: 'ต้องจ่าย ฿1,551',
     })
     const text = formatPostAnnouncementPaymentText(summary)
-    expect(text).toContain('ยอดที่ต้องชำระงวดนี้: ต้องจ่าย ฿1,551')
-    expect(text).toContain('ยอดที่ต้องชำระงวดหน้า: ฿2,939')
+    expect(text).toContain('ยอดชำระงวดนี้: ต้องจ่าย ฿1,551')
+    expect(text).toContain('ยอดชำระงวดหน้า: ฿2,939')
     expect(buildPostAnnouncementPaymentFlexContents(summary).length).toBeGreaterThanOrEqual(4)
   })
 
@@ -167,8 +170,8 @@ describe('transferBankHelper', () => {
       dueNowLabel: 'ต้องจ่าย ฿1,551',
     })
     const text = formatPostAnnouncementPaymentText(summary)
-    expect(text).toContain('ยอดที่ต้องชำระงวดนี้: ต้องจ่าย ฿1,551')
-    expect(text).not.toContain('ยอดที่ต้องชำระงวดหน้า')
+    expect(text).toContain('ยอดชำระงวดนี้: ต้องจ่าย ฿1,551')
+    expect(text).not.toContain('ยอดชำระงวดหน้า')
     expect(summary.canTogglePayoutMode).toBe(true)
   })
 
@@ -189,13 +192,51 @@ describe('transferBankHelper', () => {
       dueNowLabel: 'จ่ายรางวัล ฿2,000',
     })
     const text = formatPostAnnouncementPaymentText(summary)
-    expect(text).toContain('ยอดที่ต้องชำระงวดนี้: จ่ายรางวัล ฿2,000')
-    expect(text).toContain('ยอดที่ต้องชำระงวดหน้า: ฿9,769')
+    expect(text).toContain('ยอดชำระงวดนี้: จ่ายรางวัล ฿2,000')
+    expect(text).toContain('ยอดชำระงวดหน้า: ฿9,769')
 
     const qrItems = buildPayoutModeQuickReplyItems('/สรุป 10033')
     expect(qrItems).toHaveLength(3)
-    expect(qrItems[0].action.text).toBe('/สรุป 10033 จ่ายเงินรางวัล')
-    expect(qrItems[1].action.text).toBe('/สรุป 10033 ชำระยอดสุทธิ')
+    expect(qrItems[0].action.text).toBe('/สรุป 10033 รับเฉพาะรางวัล')
+    expect(qrItems[1].action.text).toBe('/สรุป 10033 ชำระสุทธิ')
     expect(qrItems[2].action.text).toBe('/ยกเลิกโหมด')
+  })
+
+  it('appends a separate text bubble with only the bank account number when present', () => {
+    const flex = { type: 'flex', altText: 'summary', contents: { type: 'bubble' } }
+    expect(appendBankAccountCopyMessage(flex, null)).toBe(flex)
+    expect(appendBankAccountCopyMessage(flex, '   ')).toBe(flex)
+
+    const withCopy = appendBankAccountCopyMessage(flex, ' 9972081291 ')
+    expect(Array.isArray(withCopy)).toBe(true)
+    expect(withCopy).toEqual([
+      flex,
+      { type: 'text', text: '9972081291' },
+    ])
+
+    const fromArray = appendBankAccountCopyMessage([flex], '6621607806')
+    expect(fromArray).toEqual([
+      flex,
+      { type: 'text', text: '6621607806' },
+    ])
+  })
+
+  it('includes a LINE clipboard copy button inside buildTransferBankFlexContents', () => {
+    const contents = buildTransferBankFlexContents({
+      direction: 'member_to_dealer',
+      title: '🏦 บัญชีสำหรับโอนชำระ (เจ้ามือ)',
+      bankName: 'ธนาคารไทยพาณิชย์',
+      bankAccount: '9972081291',
+      accountName: 'ยุทธศักดิ์ ทองมั่นคง',
+    })
+    expect(contents).toHaveLength(2)
+    const boxContents = contents[1].contents
+    const copyBtn = boxContents.find((item: any) => item.type === 'button')
+    expect(copyBtn).toBeDefined()
+    expect(copyBtn.action).toEqual({
+      type: 'clipboard',
+      label: '📋 คัดลอกเลขบัญชี',
+      clipboardText: '9972081291',
+    })
   })
 })

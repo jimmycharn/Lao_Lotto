@@ -18,7 +18,8 @@ import {
   buildPostAnnouncementPaymentFlexContents,
   buildPayoutModeQuickReplyItems,
   formatTransferBankText,
-  buildTransferBankFlexContents
+  buildTransferBankFlexContents,
+  appendBankAccountCopyMessage
 } from "./transferBankHelper.ts"
 import {
   parseMemberBankCommand,
@@ -4446,7 +4447,7 @@ async function generateRoundSummaryFlex(
     forceShowDealerBank?: boolean;
     payoutMode?: 'net' | 'prize';
   }
-): Promise<{ summaryText: string; flexMessage: any; canTogglePayoutMode?: boolean }> {
+): Promise<{ summaryText: string; flexMessage: any; canTogglePayoutMode?: boolean; targetMemberIdentifier?: string; transferBankAccount?: string | null }> {
   const dealerId = activeRound.dealer_id;
   const isAnnounced = activeRound.is_result_announced === true && !!activeRound.winning_numbers;
   const hideCommission = options?.hideCommission === true;
@@ -4676,6 +4677,8 @@ async function generateRoundSummaryFlex(
 
   let summaryText = '';
   let canTogglePayoutMode = false;
+  let targetMemberIdentifier = '';
+  let transferBankAccount: string | null = null;
   let flexMessage: any;
 
   if (showOwnOnly) {
@@ -4720,6 +4723,7 @@ async function generateRoundSummaryFlex(
         payoutMode: options?.payoutMode || 'net'
       });
       canTogglePayoutMode = paymentSummary.canTogglePayoutMode;
+      targetMemberIdentifier = u.memberCode || u.userId || '';
     }
     const paymentSummaryText = formatPostAnnouncementPaymentText(paymentSummary);
 
@@ -4739,6 +4743,7 @@ async function generateRoundSummaryFlex(
           : null))
       : null;
     const transferBankText = formatTransferBankText(transferBankInfo);
+    transferBankAccount = transferBankInfo?.bankAccount || null;
 
     summaryText = hideCommission
       ? `📊 สรุปยอดคีย์ของคุณ ${displayOwnName}\n`
@@ -5431,7 +5436,7 @@ async function generateRoundSummaryFlex(
     }
   }
 
-  return { summaryText, flexMessage, canTogglePayoutMode };
+  return { summaryText, flexMessage, canTogglePayoutMode, targetMemberIdentifier, transferBankAccount };
 }
 
 async function fetchAllDealerMembers(dealerId: string): Promise<any[]> {
@@ -10899,6 +10904,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           }
 
           // ─── MANAGER COMMANDS ROUTER ───
+          if (text === '/ยกเลิกโหมด') {
+            await sendLineReply(replyToken, `ยกเลิกแล้วค่ะ`);
+            continue;
+          }
+
           const isManagerCommand =
             text.startsWith('/stats') || text.startsWith('/สมาชิก') || text.startsWith('/ยอดสมาชิก') ||
             text.startsWith('/ส่งแทน') ||
@@ -10927,6 +10937,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
             text.startsWith('/กำไร') ||
             text.startsWith('/สร้าง') ||
             text === '/เปิด' || text.startsWith('/เปิด ') || text === '/ปิด' || text === '/เริ่มขาย' ||
+            text === '/ยกเลิกโหมด' ||
+            parseMemberBankCommand(text) !== null ||
             text.toLowerCase() === 'y' || text === 'ยืนยัน';
 
           if (isManagerCommand) {
@@ -13272,7 +13284,22 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const requestedSessionNum = parsed?.sessionNumber || null;
 
               if (memberLookupParam !== '') {
-                if (showOwnOnly || !permissions.can_view_total) {
+                let isSelfSummaryParam = false;
+                if (showOwnOnly && profile?.id) {
+                  let ownCode = profile.member_code ? String(profile.member_code).trim() : '';
+                  if (!ownCode) {
+                    const { data: ownProf } = await supabase
+                      .from('profiles')
+                      .select('member_code')
+                      .eq('id', profile.id)
+                      .maybeSingle();
+                    ownCode = ownProf?.member_code ? String(ownProf.member_code).trim() : '';
+                  }
+                  isSelfSummaryParam =
+                    memberLookupParam.trim() === profile.id ||
+                    (ownCode !== '' && memberLookupParam.trim() === ownCode);
+                }
+                if (!isSelfSummaryParam && (showOwnOnly || !permissions.can_view_total)) {
                   await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์ดูสรุปของสมาชิกคนอื่น\nพิมพ์ /สรุป เพื่อดูสรุปของตัวเอง`);
                   continue;
                 }
@@ -13518,7 +13545,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const isAnnounced = activeRound.is_result_announced === true && !!activeRound.winning_numbers;
 
               // Generate the summary Flex Message and ALT text using the helper function
-              const { flexMessage, canTogglePayoutMode } = await generateRoundSummaryFlex(
+              const { flexMessage, canTogglePayoutMode, targetMemberIdentifier, transferBankAccount } = await generateRoundSummaryFlex(
                 activeRound,
                 showOwnOnly,
                 showOwnOnly && targetUserId ? targetUserId : null,
@@ -13533,13 +13560,14 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 }
               );
 
+              const effectiveQuickMemberParam = memberLookupParam || targetMemberIdentifier || '';
               const summaryQuickBase = [
                 isSummaryTh ? '/สรุป' : '/summary',
-                memberLookupParam || '',
+                effectiveQuickMemberParam,
                 rawDateParam || ''
               ].filter(Boolean).join(' ');
 
-              if (canTogglePayoutMode && !summaryHasExplicitMode) {
+              if (isStaffOrManager && canTogglePayoutMode && !summaryHasExplicitMode) {
                 const promptName = memberProfileName || profile?.full_name || 'สมาชิก';
                 const promptDate = getRoundDisplayDate(activeRound, false);
                 const promptText = `📋 เลือกรูปแบบการสรุปยอดชำระ\nคุณ ${promptName} (งวด ${promptDate})\nกรุณากดปุ่มด้านล่างเพื่อเลือกค่ะ`;
@@ -13568,7 +13596,22 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               const requestedTotalSession = parsed?.sessionNumber || null;
 
               if (searchArg !== '') {
-                if (showOwnOnly || !permissions.can_view_total) {
+                let isSelfTotalParam = false;
+                if (showOwnOnly && profile?.id) {
+                  let ownCode = profile.member_code ? String(profile.member_code).trim() : '';
+                  if (!ownCode) {
+                    const { data: ownProf } = await supabase
+                      .from('profiles')
+                      .select('member_code')
+                      .eq('id', profile.id)
+                      .maybeSingle();
+                    ownCode = ownProf?.member_code ? String(ownProf.member_code).trim() : '';
+                  }
+                  isSelfTotalParam =
+                    searchArg.trim() === profile.id ||
+                    (ownCode !== '' && searchArg.trim() === ownCode);
+                }
+                if (!isSelfTotalParam && (showOwnOnly || !permissions.can_view_total)) {
                   await sendLineReply(replyToken, `❌ คุณไม่มีสิทธิ์เข้าถึงรายงานยอดรวมของสมาชิกรายอื่น`);
                   continue;
                 }
@@ -13624,7 +13667,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               let matchedUserId: string | null = null;
               let matchedUserName = '';
 
-              if (searchArg !== '') {
+              if (searchArg !== '' && !showOwnOnly) {
                 // 1. Fetch dealer's active memberships
                 const { data: memberships, error: memErr } = await supabase
                   .from('user_dealer_memberships')
@@ -14281,6 +14324,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
 
               let footerBoxContents: any[] = [];
               let totalCanTogglePayoutMode = false;
+              let totalTransferBankAccount: string | null = null;
 
               if (isAnnounced) {
                 let totalPaymentSummary = null;
@@ -14308,6 +14352,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   })
                   : null;
                 const totalTransferBankText = formatTransferBankText(totalTransferBankInfo);
+                totalTransferBankAccount = totalTransferBankInfo?.bankAccount || null;
 
                 summaryText += `--------------------------\n`;
                 summaryText += `💰 ยอดรวมทั้งหมด: ฿${roundedGrandTotal.toLocaleString('th-TH')}\n`;
@@ -14476,6 +14521,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   })
                   : null;
                 const unannouncedDealerBankText = formatTransferBankText(unannouncedDealerBankInfo);
+                totalTransferBankAccount = unannouncedDealerBankInfo?.bankAccount || null;
 
                 summaryText += `--------------------------\n`;
                 summaryText += `💰 ยอดรวมทั้งหมด: ฿${roundedGrandTotal.toLocaleString('th-TH')}\n`;
@@ -14598,13 +14644,22 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 }
               };
 
+              let totalQuickMemberParam = searchArg || '';
+              if (!totalQuickMemberParam && totalCanTogglePayoutMode && targetIdForSubmissions) {
+                const { data: targetProf } = await supabase
+                  .from('profiles')
+                  .select('member_code')
+                  .eq('id', targetIdForSubmissions)
+                  .maybeSingle();
+                totalQuickMemberParam = (targetProf?.member_code ? String(targetProf.member_code).trim() : '') || targetIdForSubmissions;
+              }
               const totalQuickBase = [
                 '/ยอดรวม',
-                searchArg || '',
+                totalQuickMemberParam,
                 rawDateParam || ''
               ].filter(Boolean).join(' ');
 
-              if (totalCanTogglePayoutMode && !totalHasExplicitMode) {
+              if (isStaffOrManager && totalCanTogglePayoutMode && !totalHasExplicitMode) {
                 const promptName = matchedUserName || memberProfileName || 'สมาชิก';
                 const promptDate = getRoundDisplayDate(activeRound, false);
                 const promptText = `📋 เลือกรูปแบบการสรุปยอดชำระ\nคุณ ${promptName} (งวด ${promptDate})\nกรุณากดปุ่มด้านล่างเพื่อเลือกค่ะ`;
@@ -18879,7 +18934,7 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
           }
 
           // ─── COMMAND 4: /ยกเลิก หรือ /cancel ───
-          if (text.startsWith('/cancel') || text.startsWith('/ยกเลิก')) {
+          if ((text.startsWith('/cancel') || text.startsWith('/ยกเลิก')) && text !== '/ยกเลิกโหมด' && text !== '/ยกเลิกลบบช') {
             if (groupLink && groupLink.member_permissions?.cancel === false) {
               const { data: senderProfile } = await supabase
                 .from('profiles')

@@ -1,4 +1,5 @@
 import { parseMemberAndRoundDateParam } from './memberCode.ts'
+import { extractBankFlagFromParam } from './transferBankHelper.ts'
 
 export const ADMIN_GROUP_ONLY_MESSAGE = '🔒 คำสั่งนี้ใช้ได้เฉพาะในกลุ่มแอดมินเท่านั้น'
 
@@ -37,12 +38,14 @@ export function isSummaryCommandAllowedInMemberGroup(
   isValidWinningAnnouncement: boolean
 ): boolean {
   if (isValidWinningAnnouncement) return false
-  const parsed = parseMemberAndRoundDateParam(rawParam)
+  const { cleanedParam } = extractBankFlagFromParam(rawParam)
+  const parsed = parseMemberAndRoundDateParam(cleanedParam)
   return Boolean(parsed?.memberParam && parsed.memberParam.trim() !== '')
 }
 
 export function isTotalCommandAllowedInMemberGroup(rawParam: string): boolean {
-  const parsed = parseMemberAndRoundDateParam(rawParam)
+  const { cleanedParam } = extractBankFlagFromParam(rawParam)
+  const parsed = parseMemberAndRoundDateParam(cleanedParam)
   return Boolean(parsed?.memberParam && parsed.memberParam.trim() !== '')
 }
 

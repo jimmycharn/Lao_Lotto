@@ -100,6 +100,18 @@ describe('groupScopeHelper - Admin vs Member group command scoping', () => {
           isValidSummaryWinningNum: true,
         })
       ).toBe(true)
+      // Mode/bank flags without member ID must ALSO be blocked in member groups!
+      expect(shouldBlockAdminCommandInMemberGroup({ text: '/สรุป ชำระสุทธิ', ctx: adminInMemberGroup })).toBe(true)
+      expect(shouldBlockAdminCommandInMemberGroup({ text: '/สรุป รับเฉพาะรางวัล', ctx: adminInMemberGroup })).toBe(true)
+      expect(shouldBlockAdminCommandInMemberGroup({ text: '/สรุป ชำระยอดสุทธิ', ctx: adminInMemberGroup })).toBe(true)
+      expect(shouldBlockAdminCommandInMemberGroup({ text: '/สรุป จ่ายเงินรางวัล', ctx: adminInMemberGroup })).toBe(true)
+      expect(shouldBlockAdminCommandInMemberGroup({ text: '/สรุป บช', ctx: adminInMemberGroup })).toBe(true)
+      expect(shouldBlockAdminCommandInMemberGroup({ text: '/ยอดรวม ชำระยอดสุทธิ', ctx: adminInMemberGroup })).toBe(true)
+      expect(shouldBlockAdminCommandInMemberGroup({ text: '/ยอดรวม จ่ายเงินรางวัล', ctx: adminInMemberGroup })).toBe(true)
+      // Mode flags WITH a specific member ID are allowed in member groups
+      expect(shouldBlockAdminCommandInMemberGroup({ text: '/สรุป 10057 ชำระยอดสุทธิ', ctx: adminInMemberGroup })).toBe(false)
+      expect(shouldBlockAdminCommandInMemberGroup({ text: '/สรุป 10057 จ่ายเงินรางวัล', ctx: adminInMemberGroup })).toBe(false)
+      expect(shouldBlockAdminCommandInMemberGroup({ text: '/ยอดรวม 10057 ชำระยอดสุทธิ', ctx: adminInMemberGroup })).toBe(false)
     })
 
     it('allows /สรุป [id] and /สรุป [id] [งวดวันที่] in member groups', () => {

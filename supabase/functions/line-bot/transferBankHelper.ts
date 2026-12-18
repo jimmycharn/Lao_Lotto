@@ -256,13 +256,13 @@ export function formatPostAnnouncementPaymentText(summary: PostAnnouncementPayme
   if (!summary) return '';
   const lines: string[] = [];
   if (summary.hasPastDebt) {
-    lines.push(`- ยอดที่ต้องชำระงวดนี้: ${summary.dueNowLabel} (หนี้เก่า ฿${summary.pastDebtTotal.toLocaleString('th-TH')} - รางวัล ฿${summary.currentWin.toLocaleString('th-TH')})`);
-    lines.push(`- ยอดที่ต้องชำระงวดหน้า: ฿${(summary.dueNextRoundAmount ?? 0).toLocaleString('th-TH')}`);
+    lines.push(`- ยอดชำระงวดนี้: ${summary.dueNowLabel} (หนี้เก่า ฿${summary.pastDebtTotal.toLocaleString('th-TH')} - รางวัล ฿${summary.currentWin.toLocaleString('th-TH')})`);
+    lines.push(`- ยอดชำระงวดหน้า: ฿${(summary.dueNextRoundAmount ?? 0).toLocaleString('th-TH')}`);
   } else if (summary.payoutMode === 'prize') {
-    lines.push(`- ยอดที่ต้องชำระงวดนี้: ${summary.dueNowLabel}`);
-    lines.push(`- ยอดที่ต้องชำระงวดหน้า: ฿${(summary.dueNextRoundAmount ?? 0).toLocaleString('th-TH')}`);
+    lines.push(`- ยอดชำระงวดนี้: ${summary.dueNowLabel}`);
+    lines.push(`- ยอดชำระงวดหน้า: ฿${(summary.dueNextRoundAmount ?? 0).toLocaleString('th-TH')}`);
   } else {
-    lines.push(`- ยอดที่ต้องชำระงวดนี้: ${summary.dueNowLabel}`);
+    lines.push(`- ยอดชำระงวดนี้: ${summary.dueNowLabel}`);
   }
   return lines.join('\n');
 }
@@ -283,7 +283,7 @@ export function buildPostAnnouncementPaymentFlexContents(summary: PostAnnounceme
       contents: [
         {
           type: 'text',
-          text: 'ยอดที่ต้องชำระงวดนี้:',
+          text: 'ยอดชำระงวดนี้:',
           size: 'sm',
           weight: 'bold',
           color: '#0f172a',
@@ -332,7 +332,7 @@ export function buildPostAnnouncementPaymentFlexContents(summary: PostAnnounceme
       contents: [
         {
           type: 'text',
-          text: 'ยอดที่ต้องชำระงวดหน้า:',
+          text: 'ยอดชำระงวดหน้า:',
           size: 'sm',
           color: '#475569',
           flex: 5,
@@ -363,16 +363,16 @@ export function buildPayoutModeQuickReplyItems(baseCommand: string): any[] {
       type: 'action',
       action: {
         type: 'message',
-        label: '🏆 จ่ายเงินรางวัล',
-        text: `${base} จ่ายเงินรางวัล`,
+        label: '🏆 รับเฉพาะรางวัล',
+        text: `${base} รับเฉพาะรางวัล`,
       },
     },
     {
       type: 'action',
       action: {
         type: 'message',
-        label: '💰 ชำระยอดสุทธิ',
-        text: `${base} ชำระยอดสุทธิ`,
+        label: '💰 ชำระสุทธิ',
+        text: `${base} ชำระสุทธิ`,
       },
     },
     {
@@ -397,16 +397,16 @@ export function extractBankFlagFromParam(rawParam: string): {
   let payoutMode: PayoutDisplayMode = 'net';
   let hasExplicitPayoutMode = false;
 
-  // Peel trailing flags in any order: จ่ายเงินรางวัล | จ่ายรางวัล | ชำระยอดสุทธิ | จ่ายยอดสุทธิ | บช | บัญชี
+  // Peel trailing flags in any order: รับเฉพาะรางวัล | จ่ายเงินรางวัล | จ่ายรางวัล | ชำระสุทธิ | ชำระยอดสุทธิ | จ่ายยอดสุทธิ | บช | บัญชี
   for (let i = 0; i < 3; i++) {
-    const prizeM = working.match(/^(.*?)(?:^|\s+)(?:จ่ายเงินรางวัล|จ่ายรางวัล)$/);
+    const prizeM = working.match(/^(.*?)(?:^|\s+)(?:รับเฉพาะรางวัล|จ่ายเงินรางวัล|จ่ายรางวัล)$/);
     if (prizeM) {
       working = (prizeM[1] || '').trim();
       payoutMode = 'prize';
       hasExplicitPayoutMode = true;
       continue;
     }
-    const netM = working.match(/^(.*?)(?:^|\s+)(?:ชำระยอดสุทธิ|จ่ายยอดสุทธิ)$/);
+    const netM = working.match(/^(.*?)(?:^|\s+)(?:ชำระสุทธิ|ชำระยอดสุทธิ|จ่ายยอดสุทธิ)$/);
     if (netM) {
       working = (netM[1] || '').trim();
       payoutMode = 'net';
@@ -479,6 +479,22 @@ export function buildTransferBankFlexContents(bank: TransferBankInfo | null): an
     });
   }
 
+  const cleanedAccount = String(bank.bankAccount || '').trim();
+  if (cleanedAccount) {
+    boxContents.push({
+      type: 'button',
+      style: 'primary',
+      height: 'sm',
+      margin: 'md',
+      color: accentColor,
+      action: {
+        type: 'clipboard',
+        label: '📋 คัดลอกเลขบัญชี',
+        clipboardText: cleanedAccount,
+      },
+    });
+  }
+
   return [
     {
       type: 'separator',
@@ -495,4 +511,17 @@ export function buildTransferBankFlexContents(bank: TransferBankInfo | null): an
       contents: boxContents,
     },
   ];
+}
+
+export function appendBankAccountCopyMessage(
+  payload: Record<string, any> | Array<string | Record<string, any>>,
+  bankAccount?: string | null
+): Record<string, any> | Array<string | Record<string, any>> {
+  const cleaned = String(bankAccount || '').trim();
+  if (!cleaned) return payload;
+  const copyMessage = { type: 'text', text: cleaned };
+  if (Array.isArray(payload)) {
+    return [...payload, copyMessage];
+  }
+  return [payload, copyMessage];
 }
