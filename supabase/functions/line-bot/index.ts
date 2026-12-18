@@ -4164,24 +4164,40 @@ async function calculateRoundOutgoingProfit(
   outgoingTotalWin: number;
   outgoingProfit: number;
   outgoingTicketCount: number;
+  upstreamSummaries: Array<{
+    dealerName: string;
+    totalBet: number;
+    totalCommission: number;
+    totalWin: number;
+    winCount: number;
+    ticketCount: number;
+  }>;
 }> {
   let outgoingTotalBet = 0;
   let outgoingTotalCommission = 0;
   let outgoingTotalWin = 0;
   let outgoingTicketCount = 0;
 
-  const { data: transData, error: transErr } = await supabase
-    .from('bet_transfers')
-    .select('*')
-    .eq('round_id', activeRound.id);
+  const { data: transData, error: transErr } = await fetchAllRows((from, to) =>
+    supabase
+      .from('bet_transfers')
+      .select('*, upstream_dealer:upstream_dealer_id(full_name)')
+      .eq('round_id', activeRound.id)
+      .order('id', { ascending: true })
+      .range(from, to)
+  );
 
   if (transErr || !transData || transData.length === 0) {
+    if (transErr) {
+      console.error('Error fetching bet_transfers in calculateRoundOutgoingProfit:', transErr);
+    }
     return {
       outgoingTotalBet: 0,
       outgoingTotalCommission: 0,
       outgoingTotalWin: 0,
       outgoingProfit: 0,
-      outgoingTicketCount: 0
+      outgoingTicketCount: 0,
+      upstreamSummaries: []
     };
   }
 
@@ -4245,6 +4261,14 @@ async function calculateRoundOutgoingProfit(
   }
 
   const lotteryKey = activeRound.lottery_type === 'thai' ? 'thai' : activeRound.lottery_type === 'lao' ? 'lao' : activeRound.lottery_type === 'hanoi' ? 'hanoi' : 'thai';
+  const upstreamSummariesMap: Record<string, {
+    dealerName: string;
+    totalBet: number;
+    totalCommission: number;
+    totalWin: number;
+    winCount: number;
+    ticketCount: number;
+  }> = {};
 
   transfers.forEach((t: any) => {
     const amt = Number(t.amount || 0);
@@ -4323,16 +4347,37 @@ async function calculateRoundOutgoingProfit(
       }
     }
     outgoingTotalWin += win;
+
+    const resolvedUpstreamName = (t.target_dealer_name || t.upstream_dealer?.full_name || 'เจ้ามือรับตีออก').trim();
+    if (!upstreamSummariesMap[resolvedUpstreamName]) {
+      upstreamSummariesMap[resolvedUpstreamName] = {
+        dealerName: resolvedUpstreamName,
+        totalBet: 0,
+        totalCommission: 0,
+        totalWin: 0,
+        winCount: 0,
+        ticketCount: 0
+      };
+    }
+    upstreamSummariesMap[resolvedUpstreamName].totalBet += amt;
+    upstreamSummariesMap[resolvedUpstreamName].totalCommission += comm;
+    upstreamSummariesMap[resolvedUpstreamName].totalWin += win;
+    upstreamSummariesMap[resolvedUpstreamName].ticketCount++;
+    if (isAnnounced && win > 0) {
+      upstreamSummariesMap[resolvedUpstreamName].winCount++;
+    }
   });
 
   const outgoingProfit = outgoingTotalWin + outgoingTotalCommission - outgoingTotalBet;
+  const upstreamSummaries = Object.values(upstreamSummariesMap).sort((a, b) => b.totalBet - a.totalBet);
 
   return {
     outgoingTotalBet,
     outgoingTotalCommission,
     outgoingTotalWin,
     outgoingProfit,
-    outgoingTicketCount
+    outgoingTicketCount,
+    upstreamSummaries
   };
 }
 
@@ -4637,6 +4682,14 @@ async function generateRoundSummaryFlex(
   let outgoingTotalWin = 0;
   let outgoingProfit = 0;
   let outgoingTicketCount = 0;
+  let sortedUpstreamSummaries: Array<{
+    dealerName: string;
+    totalBet: number;
+    totalCommission: number;
+    totalWin: number;
+    winCount: number;
+    ticketCount: number;
+  }> = [];
 
   if (!showOwnOnly) {
     const outRes = await calculateRoundOutgoingProfit(activeRound, dealerId, isAnnounced);
@@ -4645,6 +4698,7 @@ async function generateRoundSummaryFlex(
     outgoingTotalWin = outRes.outgoingTotalWin;
     outgoingProfit = outRes.outgoingProfit;
     outgoingTicketCount = outRes.outgoingTicketCount;
+    sortedUpstreamSummaries = outRes.upstreamSummaries || [];
   }
 
   const totalCombinedProfit = dealerProfit + outgoingProfit;
@@ -5122,6 +5176,119 @@ async function generateRoundSummaryFlex(
       };
     };
 
+    const createUpstreamSummaryBox = (up: any, idx: number) => {
+      const roundedBet = Math.round(up.totalBet);
+      const roundedComm = Math.round(up.totalCommission);
+      const roundedRemaining = roundedBet - roundedComm;
+      const roundedWin = Math.round(up.totalWin);
+      const roundedNet = roundedWin - roundedRemaining;
+
+      let netLabel = '';
+      let netColor = '#64748b';
+      if (roundedNet > 0) {
+        netLabel = `รับคืน ฿${roundedNet.toLocaleString('th-TH')}`;
+        netColor = '#10b981';
+      } else if (roundedNet < 0) {
+        netLabel = `ต้องจ่าย ฿${Math.abs(roundedNet).toLocaleString('th-TH')}`;
+        netColor = '#ef4444';
+      } else {
+        netLabel = 'เสมอ';
+        netColor = '#64748b';
+      }
+
+      return {
+        "type": "box",
+        "layout": "vertical",
+        "backgroundColor": "#ffffff",
+        "cornerRadius": "md",
+        "paddingAll": "md",
+        "margin": "md",
+        "contents": [
+          {
+            "type": "box",
+            "layout": "horizontal",
+            "contents": [
+              {
+                "type": "text",
+                "size": "sm",
+                "flex": 7,
+                "wrap": true,
+                "contents": [
+                  {
+                    "type": "span",
+                    "text": `${idx + 1}. ${up.dealerName}`,
+                    "weight": "bold",
+                    "color": "#0f172a"
+                  },
+                  {
+                    "type": "span",
+                    "text": ` (${up.ticketCount} รายการ)`,
+                    "size": "xs",
+                    "weight": "regular",
+                    "color": "#64748b"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": netLabel,
+                "weight": "bold",
+                "size": "sm",
+                "color": netColor,
+                "align": "end",
+                "flex": 5
+              }
+            ]
+          },
+          {
+            "type": "box",
+            "layout": "horizontal",
+            "margin": "xs",
+            "contents": [
+              {
+                "type": "text",
+                "text": `ส่ง: ฿${roundedBet.toLocaleString('th-TH')}`,
+                "size": "xs",
+                "color": "#64748b",
+                "flex": 5
+              },
+              {
+                "type": "text",
+                "text": `เหลือส่ง: ฿${roundedRemaining.toLocaleString('th-TH')}`,
+                "size": "xs",
+                "color": "#ef4444",
+                "weight": "bold",
+                "align": "end",
+                "flex": 6
+              }
+            ]
+          },
+          {
+            "type": "box",
+            "layout": "horizontal",
+            "margin": "xs",
+            "contents": [
+              {
+                "type": "text",
+                "text": `คอม: ฿${roundedComm.toLocaleString('th-TH')}`,
+                "size": "xs",
+                "color": "#64748b",
+                "flex": 5
+              },
+              {
+                "type": "text",
+                "text": isAnnounced ? `ถูก: ${up.winCount} ครั้ง/฿${roundedWin.toLocaleString('th-TH')}` : "ถูก: -",
+                "size": "xs",
+                "color": "#64748b",
+                "align": "end",
+                "flex": 6
+              }
+            ]
+          }
+        ]
+      };
+    };
+
     if (sortedUserSummaries.length === 0) {
       summaryText += `ยังไม่มียอดแทงส่งเข้ามาค่ะ\n`;
     } else {
@@ -5147,6 +5314,25 @@ async function generateRoundSummaryFlex(
         summaryText += `${idx + 1}. คุณ ${u.userName}${memberCodeStr}\n`;
         summaryText += `- ยอดแทง: ฿${roundedBet.toLocaleString('th-TH')} | ค่าคอม: ฿${roundedComm.toLocaleString('th-TH')} | เหลือ: ฿${roundedRemaining.toLocaleString('th-TH')}\n`;
         summaryText += `- ถูก/ยอดได้: ${isAnnounced ? `${u.winCount} ครั้ง/฿${roundedWin.toLocaleString('th-TH')}` : '-'}\n`;
+        summaryText += `- สรุป: ${netLabel}\n\n`;
+      });
+    }
+
+    if (sortedUpstreamSummaries.length > 0) {
+      summaryText += `--------------------------\n`;
+      summaryText += `3. รายละเอียดเจ้ามือตีออก\n`;
+      sortedUpstreamSummaries.forEach((up, idx) => {
+        const roundedBet = Math.round(up.totalBet);
+        const roundedComm = Math.round(up.totalCommission);
+        const roundedRemaining = roundedBet - roundedComm;
+        const roundedWin = Math.round(up.totalWin);
+        const roundedNet = roundedWin - roundedRemaining;
+        const netLabel = roundedNet > 0
+          ? `รับคืน ฿${roundedNet.toLocaleString('th-TH')}`
+          : (roundedNet < 0 ? `ต้องจ่าย ฿${Math.abs(roundedNet).toLocaleString('th-TH')}` : 'เสมอ');
+        summaryText += `${idx + 1}. ${up.dealerName} (${up.ticketCount} รายการ)\n`;
+        summaryText += `- ส่ง: ฿${roundedBet.toLocaleString('th-TH')} | คอม: ฿${roundedComm.toLocaleString('th-TH')} | เหลือส่ง: ฿${roundedRemaining.toLocaleString('th-TH')}\n`;
+        summaryText += `- ถูก/รับคืน: ${isAnnounced ? `${up.winCount} ครั้ง/฿${roundedWin.toLocaleString('th-TH')}` : '-'}\n`;
         summaryText += `- สรุป: ${netLabel}\n\n`;
       });
     }
@@ -5356,7 +5542,30 @@ async function generateRoundSummaryFlex(
       }
     };
 
+    const upstreamSectionContents: any[] = sortedUpstreamSummaries.length > 0
+      ? [
+        {
+          "type": "box",
+          "layout": "vertical",
+          "margin": "lg",
+          "contents": [
+            {
+              "type": "text",
+              "text": "3. รายละเอียดเจ้ามือตีออก",
+              "weight": "bold",
+              "size": "sm",
+              "color": "#0f172a"
+            }
+          ]
+        },
+        ...sortedUpstreamSummaries.map((up, idx) => createUpstreamSummaryBox(up, idx))
+      ]
+      : [];
+
     if (totalCards === 1) {
+      if (upstreamSectionContents.length > 0) {
+        card1.contents.body.contents.push(...upstreamSectionContents);
+      }
       flexMessage = card1;
     } else {
       const cards: any[] = [card1];
@@ -5431,6 +5640,49 @@ async function generateRoundSummaryFlex(
             }
           }
         });
+      }
+      if (upstreamSectionContents.length > 0) {
+        if (cards.length < 5) {
+          cards.push({
+            "type": "flex",
+            "altText": `🚀 รายละเอียดเจ้ามือตีออก - งวดวันที่ ${getRoundDisplayDate(activeRound, false)}`,
+            "contents": {
+              "type": "bubble",
+              "size": "giga",
+              "header": {
+                "type": "box",
+                "layout": "vertical",
+                "backgroundColor": "#dc2626",
+                "paddingAll": "md",
+                "contents": [
+                  {
+                    "type": "text",
+                    "text": "3. รายละเอียดเจ้ามือตีออก",
+                    "weight": "bold",
+                    "size": "sm",
+                    "color": "#ffffff"
+                  },
+                  {
+                    "type": "text",
+                    "text": `งวดวันที่: ${getRoundDisplayDate(activeRound, false)} (${sortedUpstreamSummaries.length} เจ้ามือ)`,
+                    "size": "xs",
+                    "color": "#fecaca",
+                    "margin": "xs"
+                  }
+                ]
+              },
+              "body": {
+                "type": "box",
+                "layout": "vertical",
+                "backgroundColor": "#f8fafc",
+                "paddingAll": "md",
+                "contents": sortedUpstreamSummaries.map((up, idx) => createUpstreamSummaryBox(up, idx))
+              }
+            }
+          });
+        } else {
+          cards[cards.length - 1].contents.body.contents.push(...upstreamSectionContents);
+        }
       }
       flexMessage = cards;
     }

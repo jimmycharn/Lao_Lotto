@@ -614,24 +614,41 @@ export default function Dealer() {
                 if (transData) {
                     let activeSettings = upstreamSettingsMap
                     if (Object.keys(activeSettings).length === 0) {
-                        const { data: directUpstream } = await supabase
-                            .from('dealer_upstream_connections')
-                            .select('*')
-                            .eq('dealer_id', user.id)
-                        if (directUpstream && directUpstream.length > 0) {
-                            const fallbackMap = {}
-                            directUpstream.forEach(d => {
-                                if (d.lottery_settings) {
-                                    if (d.upstream_name) {
-                                        fallbackMap[d.upstream_name.trim()] = d.lottery_settings
-                                        fallbackMap[d.upstream_name] = d.lottery_settings
-                                    }
-                                    if (d.upstream_dealer_id) fallbackMap[d.upstream_dealer_id] = d.lottery_settings
-                                    if (d.id) fallbackMap[d.id] = d.lottery_settings
+                        const [{ data: directUpstream }, { data: linkedUpstreamUserSettings }] = await Promise.all([
+                            supabase
+                                .from('dealer_upstream_connections')
+                                .select('*, upstream_profile:upstream_dealer_id(id, full_name)')
+                                .eq('dealer_id', user.id),
+                            supabase
+                                .from('user_settings')
+                                .select('dealer_id, lottery_settings')
+                                .eq('user_id', user.id)
+                        ])
+                        const fallbackMap = {}
+                        const linkedByDealerId = {}
+                        ;(linkedUpstreamUserSettings || []).forEach(s => {
+                            if (s.dealer_id && s.lottery_settings) {
+                                linkedByDealerId[s.dealer_id] = s.lottery_settings
+                                fallbackMap[s.dealer_id] = s.lottery_settings
+                            }
+                        })
+                        ;(directUpstream || []).forEach(d => {
+                            const resolvedSettings = (d.is_linked && d.upstream_dealer_id && linkedByDealerId[d.upstream_dealer_id])
+                                || d.lottery_settings
+                            if (resolvedSettings) {
+                                if (d.upstream_name) {
+                                    fallbackMap[d.upstream_name.trim()] = resolvedSettings
+                                    fallbackMap[d.upstream_name] = resolvedSettings
                                 }
-                            })
-                            activeSettings = fallbackMap
-                        }
+                                if (d.upstream_profile?.full_name) {
+                                    fallbackMap[d.upstream_profile.full_name.trim()] = resolvedSettings
+                                    fallbackMap[d.upstream_profile.full_name] = resolvedSettings
+                                }
+                                if (d.upstream_dealer_id) fallbackMap[d.upstream_dealer_id] = resolvedSettings
+                                if (d.id) fallbackMap[d.id] = resolvedSettings
+                            }
+                        })
+                        activeSettings = fallbackMap
                     }
 
                     transfers = transData.map(t => {
@@ -2801,6 +2818,35 @@ export default function Dealer() {
                 allDealers = [...allDealers, ...newDealers]
             }
 
+            // Merge commission/payout settings from user_settings for linked in-system upstream dealers
+            // (upstream dealers set our rates in user_settings where user_id = us, dealer_id = upstream_dealer_id)
+            const linkedUpstreamIds = [...new Set(
+                allDealers
+                    .filter(d => d.is_linked && d.upstream_dealer_id)
+                    .map(d => d.upstream_dealer_id)
+            )]
+            if (linkedUpstreamIds.length > 0) {
+                const { data: linkedSettingsData } = await supabase
+                    .from('user_settings')
+                    .select('dealer_id, lottery_settings')
+                    .eq('user_id', user.id)
+                    .in('dealer_id', linkedUpstreamIds)
+                if (linkedSettingsData && linkedSettingsData.length > 0) {
+                    const linkedSettingsByDealer = {}
+                    linkedSettingsData.forEach(s => {
+                        if (s.dealer_id && s.lottery_settings) {
+                            linkedSettingsByDealer[s.dealer_id] = s.lottery_settings
+                        }
+                    })
+                    allDealers = allDealers.map(d => {
+                        if (d.is_linked && d.upstream_dealer_id && linkedSettingsByDealer[d.upstream_dealer_id]) {
+                            return { ...d, lottery_settings: linkedSettingsByDealer[d.upstream_dealer_id] }
+                        }
+                        return d
+                    })
+                }
+            }
+
             setUpstreamDealers(allDealers)
         } catch (error) {
             clearTimeout(timeoutId)
@@ -2826,7 +2872,8 @@ export default function Dealer() {
                 { data: allUserHistories, error: uhErr },
                 { data: allMemberPayments, error: mpErr },
                 { data: allUpstreamPayments, error: upErr },
-                directUpstreamRes
+                directUpstreamRes,
+                linkedUpstreamUserSettingsRes
             ] = await Promise.all([
                 fetchAllRows((from, to) =>
                     supabase
@@ -2874,9 +2921,13 @@ export default function Dealer() {
                 needFallbackUpstreamSettings
                     ? supabase
                         .from('dealer_upstream_connections')
-                        .select('*')
+                        .select('*, upstream_profile:upstream_dealer_id(id, full_name)')
                         .eq('dealer_id', user.id)
-                    : Promise.resolve({ data: null })
+                    : Promise.resolve({ data: null }),
+                supabase
+                    .from('user_settings')
+                    .select('dealer_id, lottery_settings')
+                    .eq('user_id', user.id)
             ])
 
             if (rhErr) console.error('Error fetching round_history:', rhErr)
@@ -2899,20 +2950,31 @@ export default function Dealer() {
                 dealerUserSettings.forEach(s => { userSettingsMap[s.user_id] = s })
             }
 
-            let activeUpstreamSettings = upstreamSettingsMap
+            let activeUpstreamSettings = { ...upstreamSettingsMap }
+            const linkedByDealerId = {}
+            ;(linkedUpstreamUserSettingsRes?.data || []).forEach(s => {
+                if (s.dealer_id && s.lottery_settings) {
+                    linkedByDealerId[s.dealer_id] = s.lottery_settings
+                    activeUpstreamSettings[s.dealer_id] = s.lottery_settings
+                }
+            })
             if (needFallbackUpstreamSettings && directUpstreamRes?.data?.length > 0) {
-                const fallbackMap = {}
                 directUpstreamRes.data.forEach(d => {
-                    if (d.lottery_settings) {
+                    const resolvedSettings = (d.is_linked && d.upstream_dealer_id && linkedByDealerId[d.upstream_dealer_id])
+                        || d.lottery_settings
+                    if (resolvedSettings) {
                         if (d.upstream_name) {
-                            fallbackMap[d.upstream_name.trim()] = d.lottery_settings
-                            fallbackMap[d.upstream_name] = d.lottery_settings
+                            activeUpstreamSettings[d.upstream_name.trim()] = resolvedSettings
+                            activeUpstreamSettings[d.upstream_name] = resolvedSettings
                         }
-                        if (d.upstream_dealer_id) fallbackMap[d.upstream_dealer_id] = d.lottery_settings
-                        if (d.id) fallbackMap[d.id] = d.lottery_settings
+                        if (d.upstream_profile?.full_name) {
+                            activeUpstreamSettings[d.upstream_profile.full_name.trim()] = resolvedSettings
+                            activeUpstreamSettings[d.upstream_profile.full_name] = resolvedSettings
+                        }
+                        if (d.upstream_dealer_id) activeUpstreamSettings[d.upstream_dealer_id] = resolvedSettings
+                        if (d.id) activeUpstreamSettings[d.id] = resolvedSettings
                     }
                 })
-                activeUpstreamSettings = fallbackMap
             }
 
             const activeHistoryItems = []
@@ -8619,6 +8681,35 @@ function SubmissionsModal({ round, onClose }) {
                 const existingIds = allDealers.map(d => d.upstream_dealer_id).filter(Boolean)
                 const newDealers = membershipDealers.filter(d => !existingIds.includes(d.upstream_dealer_id))
                 allDealers = [...allDealers, ...newDealers]
+            }
+
+            // Merge commission/payout settings from user_settings for linked in-system upstream dealers
+            // (upstream dealers set our rates in user_settings where user_id = us, dealer_id = upstream_dealer_id)
+            const linkedUpstreamIds = [...new Set(
+                allDealers
+                    .filter(d => d.is_linked && d.upstream_dealer_id)
+                    .map(d => d.upstream_dealer_id)
+            )]
+            if (linkedUpstreamIds.length > 0) {
+                const { data: linkedSettingsData } = await supabase
+                    .from('user_settings')
+                    .select('dealer_id, lottery_settings')
+                    .eq('user_id', user.id)
+                    .in('dealer_id', linkedUpstreamIds)
+                if (linkedSettingsData && linkedSettingsData.length > 0) {
+                    const linkedSettingsByDealer = {}
+                    linkedSettingsData.forEach(s => {
+                        if (s.dealer_id && s.lottery_settings) {
+                            linkedSettingsByDealer[s.dealer_id] = s.lottery_settings
+                        }
+                    })
+                    allDealers = allDealers.map(d => {
+                        if (d.is_linked && d.upstream_dealer_id && linkedSettingsByDealer[d.upstream_dealer_id]) {
+                            return { ...d, lottery_settings: linkedSettingsByDealer[d.upstream_dealer_id] }
+                        }
+                        return d
+                    })
+                }
             }
 
             setUpstreamDealers(allDealers)
