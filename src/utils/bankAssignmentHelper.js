@@ -71,6 +71,31 @@ export function buildUpdatedBankMap(currentMap, lotteryType, bankAccountId) {
     return next
 }
 
+export const MALAY_SUBTYPE_LABELS = {
+    malay_magnum: 'Magnum',
+    malay_toto: 'Toto',
+    malay_damacai: 'Da Ma Cai'
+}
+
+/**
+ * Returns a concise parenthesized subtitle for the 'malay' tab showing which Malay 4D providers
+ * are enabled (e.g. "(Magnum)", "(Magnum / Toto)", "(Magnum / Toto / Da Ma Cai)").
+ */
+export function getMalaySubtitle(allowedLotteryTypes) {
+    const orderedKeys = ['malay_magnum', 'malay_toto', 'malay_damacai']
+    if (!Array.isArray(allowedLotteryTypes) || allowedLotteryTypes.length === 0) {
+        return '(Magnum / Toto / Da Ma Cai)'
+    }
+    const normalized = new Set(allowedLotteryTypes.map(t => String(t || '').trim().toLowerCase()))
+    const matched = orderedKeys
+        .filter(k => normalized.has(k))
+        .map(k => MALAY_SUBTYPE_LABELS[k])
+    if (matched.length === 0) {
+        return '(Magnum / Toto / Da Ma Cai)'
+    }
+    return `(${matched.join(' / ')})`
+}
+
 /**
  * Selects the matching bank account object from a list, falling back to is_default then first item.
  */

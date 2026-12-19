@@ -7155,6 +7155,7 @@ export default function Dealer() {
                                                 onDelete={() => member.is_dealer ? null : handleDeleteMember(member)}
                                                 onDisconnect={member.is_dealer ? () => handleDisconnectDealer(member) : null}
                                                 dealerBankAccounts={dealerBankAccounts}
+                                                allowedLotteryTypes={allowedLotteryTypes}
                                                 onUpdateBank={(bankAccountId) => handleUpdateMemberBank(member, bankAccountId)}
                                                 onUpdateBankByType={(lotteryType, bankAccountId) => handleUpdateMemberBankByType(member, lotteryType, bankAccountId)}
                                                 onUpdateMemberPayoutBankByType={(lotteryType, bankAccountId) => handleUpdateMemberPayoutBankByType(member, lotteryType, bankAccountId)}

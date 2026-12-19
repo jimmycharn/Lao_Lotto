@@ -24,7 +24,7 @@ import BankAccountCard from '../BankAccountCard'
 import CopyButton from '../CopyButton'
 
 // Member Accordion Item Component
-export default function MemberAccordionItem({ member, formatDate, isExpanded, onToggle, onBlock, onDelete, onDisconnect, dealerBankAccounts = [], onUpdateBank, onUpdateBankByType, onUpdateMemberPayoutBankByType, isDealer = false, onCopyCredentials, isPerUserYearly = false, onRenew, onUpdateLineUserId, assistants = [], onAddAssistant, onToggleAssistantSummary, onDeleteAssistant }) {
+export default function MemberAccordionItem({ member, formatDate, isExpanded, onToggle, onBlock, onDelete, onDisconnect, dealerBankAccounts = [], allowedLotteryTypes = null, onUpdateBank, onUpdateBankByType, onUpdateMemberPayoutBankByType, isDealer = false, onCopyCredentials, isPerUserYearly = false, onRenew, onUpdateLineUserId, assistants = [], onAddAssistant, onToggleAssistantSummary, onDeleteAssistant }) {
     // Membership expiry helpers
     const membershipExpired = isPerUserYearly && !isDealer && member.membership_expires_at
         ? new Date(member.membership_expires_at) < new Date()
@@ -1097,6 +1097,7 @@ export default function MemberAccordionItem({ member, formatDate, isExpanded, on
                                 <MemberSettings
                                     member={member}
                                     dealerBankAccounts={dealerBankAccounts}
+                                    allowedLotteryTypes={allowedLotteryTypes}
                                     onUpdateBankByType={onUpdateBankByType}
                                     onUpdateMemberPayoutBankByType={onUpdateMemberPayoutBankByType}
                                     isInline={true}

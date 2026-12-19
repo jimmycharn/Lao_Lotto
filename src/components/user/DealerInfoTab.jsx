@@ -18,7 +18,8 @@ import {
     resolveAssignedDealerBankId,
     resolveAssignedMemberBankId,
     buildUpdatedBankMap,
-    resolveBankFromList
+    resolveBankFromList,
+    getMalaySubtitle
 } from '../../utils/bankAssignmentHelper'
 
 // Dealer Info Tab Component - Shows selected dealer's information
@@ -127,19 +128,27 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
         }
     }
 
-    // Available lottery tabs for this dealer (excluding blocked types for this member)
+    // Available lottery tabs for this dealer (respects SuperAdmin allowed_lottery_types and excludes blocked types)
     const blockedLotteryTypes = (userSettings?.lottery_settings?._blocked_lottery_types || []).map(normalizeBankLotteryKey)
+    const dealerAllowedKeys = Array.isArray(dealerProfile?.allowed_lottery_types) && dealerProfile.allowed_lottery_types.length > 0
+        ? Array.from(new Set(dealerProfile.allowed_lottery_types.map(normalizeBankLotteryKey).filter(Boolean)))
+        : null
     const explicitBankTypeKeys = Array.from(new Set([
         ...Object.keys(assignedBanksByType || {}),
         ...Object.keys(memberBanksByType || {})
     ].map(normalizeBankLotteryKey).filter(Boolean)))
-    const candidateTypeKeys = dealerLotteryTypes.length > 0
-        ? Array.from(new Set([...dealerLotteryTypes, ...explicitBankTypeKeys]))
-        : BANK_LOTTERY_TABS.map(t => t.key)
+    const candidateTypeKeys = dealerAllowedKeys
+        ? dealerAllowedKeys
+        : (dealerLotteryTypes.length > 0
+            ? Array.from(new Set([...dealerLotteryTypes, ...explicitBankTypeKeys]))
+            : BANK_LOTTERY_TABS.map(t => t.key))
     const availableBankTabs = BANK_LOTTERY_TABS.filter(
         t => candidateTypeKeys.includes(t.key) && !blockedLotteryTypes.includes(t.key)
     )
-    const effectiveBankTabs = availableBankTabs.length > 0 ? availableBankTabs : BANK_LOTTERY_TABS
+    const malayBankSubtitle = getMalaySubtitle(dealerProfile?.allowed_lottery_types)
+    const effectiveBankTabs = (availableBankTabs.length > 0 ? availableBankTabs : BANK_LOTTERY_TABS).map(t => (
+        t.key === 'malay' ? { ...t, subtitle: malayBankSubtitle } : t
+    ))
     const activeBankTab = effectiveBankTabs.some(t => t.key === bankTab)
         ? bankTab
         : effectiveBankTabs[0].key
@@ -532,8 +541,25 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
                                     type="button"
                                     className={`rates-tab ${activeBankTab === tab.key ? 'active' : ''}`}
                                     onClick={() => setBankTab(tab.key)}
+                                    style={{
+                                        display: 'inline-flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        lineHeight: 1.25
+                                    }}
                                 >
-                                    {tab.label}
+                                    <span>{tab.label}</span>
+                                    {tab.subtitle && (
+                                        <span style={{
+                                            fontSize: '0.68rem',
+                                            opacity: 0.78,
+                                            fontWeight: 400,
+                                            marginTop: '2px'
+                                        }}>
+                                            {tab.subtitle}
+                                        </span>
+                                    )}
                                 </button>
                             ))}
                         </div>

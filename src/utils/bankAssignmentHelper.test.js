@@ -4,7 +4,8 @@ import {
     resolveAssignedDealerBankId,
     resolveAssignedMemberBankId,
     buildUpdatedBankMap,
-    resolveBankFromList
+    resolveBankFromList,
+    getMalaySubtitle
 } from './bankAssignmentHelper'
 
 describe('bankAssignmentHelper', () => {
@@ -58,5 +59,12 @@ describe('bankAssignmentHelper', () => {
         expect(resolveBankFromList(banks, 'b1')?.id).toBe('b1')
         expect(resolveBankFromList(banks, 'missing')?.id).toBe('b2')
         expect(resolveBankFromList(banks, null)?.id).toBe('b2')
+    })
+
+    it('formats Malay provider subtitle based on allowed lottery types', () => {
+        expect(getMalaySubtitle(['thai', 'lao', 'malay_magnum'])).toBe('(Magnum)')
+        expect(getMalaySubtitle(['malay_toto', 'malay_damacai'])).toBe('(Toto / Da Ma Cai)')
+        expect(getMalaySubtitle(['malay_magnum', 'malay_toto', 'malay_damacai'])).toBe('(Magnum / Toto / Da Ma Cai)')
+        expect(getMalaySubtitle(null)).toBe('(Magnum / Toto / Da Ma Cai)')
     })
 })

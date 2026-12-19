@@ -14,7 +14,7 @@ import {
 } from 'react-icons/fi'
 import CopyButton from '../CopyButton'
 import { THAI_BANKS } from '../../constants/bankConstants'
-import { resolveBankFromList } from '../../utils/bankAssignmentHelper'
+import { resolveBankFromList, normalizeBankLotteryKey, getMalaySubtitle } from '../../utils/bankAssignmentHelper'
 import '../../pages/Dealer.css'
 import '../../pages/SettingsTabs.css'
 
@@ -23,6 +23,7 @@ import '../../pages/SettingsTabs.css'
 export default function MemberSettings({
     member,
     dealerBankAccounts = [],
+    allowedLotteryTypes = null,
     onUpdateBankByType,
     onUpdateMemberPayoutBankByType,
     onClose,
@@ -597,13 +598,30 @@ export default function MemberSettings({
         e.target.select()
     }
 
-    const LOTTERY_TABS = [
+    const malaySubtitle = getMalaySubtitle(allowedLotteryTypes)
+    const ALL_LOTTERY_TABS = [
         { key: 'thai', label: 'หวยไทย' },
         { key: 'lao', label: 'หวยลาว' },
         { key: 'hanoi', label: 'หวยฮานอย' },
-        { key: 'malay', label: 'หวยมาเลย์' },
+        { key: 'malay', label: 'หวยมาเลย์', subtitle: malaySubtitle },
         { key: 'stock', label: 'หวยหุ้น' }
     ]
+
+    const allowedTabKeys = Array.isArray(allowedLotteryTypes) && allowedLotteryTypes.length > 0
+        ? new Set(allowedLotteryTypes.map(normalizeBankLotteryKey).filter(Boolean))
+        : null
+
+    const filteredTabs = allowedTabKeys
+        ? ALL_LOTTERY_TABS.filter(tab => allowedTabKeys.has(tab.key))
+        : ALL_LOTTERY_TABS
+
+    const LOTTERY_TABS = filteredTabs.length > 0 ? filteredTabs : ALL_LOTTERY_TABS
+
+    useEffect(() => {
+        if (LOTTERY_TABS.length > 0 && !LOTTERY_TABS.some(t => t.key === activeTab)) {
+            setActiveTab(LOTTERY_TABS[0].key)
+        }
+    }, [allowedLotteryTypes, activeTab])
 
     const content = (
         <div className={isInline ? "member-settings-inline" : "modal modal-xl"} onClick={e => !isInline && e.stopPropagation()}>
@@ -635,8 +653,25 @@ export default function MemberSettings({
                                     key={tab.key}
                                     className={`settings-tab ${activeTab === tab.key ? 'active' : ''}`}
                                     onClick={() => setActiveTab(tab.key)}
+                                    style={{
+                                        display: 'inline-flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        lineHeight: 1.25
+                                    }}
                                 >
-                                    {tab.label}
+                                    <span>{tab.label}</span>
+                                    {tab.subtitle && (
+                                        <span style={{
+                                            fontSize: '0.68rem',
+                                            opacity: 0.78,
+                                            fontWeight: 400,
+                                            marginTop: '2px'
+                                        }}>
+                                            {tab.subtitle}
+                                        </span>
+                                    )}
                                 </button>
                             ))}
                         </div>
