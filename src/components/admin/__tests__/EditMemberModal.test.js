@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { generateSecurePassword, validateEmailFormat } from '../EditMemberModal'
+import { THAI_BANKS, matchBankOption } from '../../../constants/bankConstants'
 
 describe('EditMemberModal Helpers', () => {
     describe('generateSecurePassword', () => {
@@ -52,6 +53,18 @@ describe('EditMemberModal Helpers', () => {
             expect(userWithMulti.allow_multi_device_login === true).toBe(true)
             expect(userWithoutMulti.allow_multi_device_login === true).toBe(false)
             expect(userDefault.allow_multi_device_login === true).toBe(false)
+        })
+    })
+
+    describe('Thai banks options', () => {
+        it('includes expanded Thai banks matching bankConstants and maps legacy bank names', () => {
+            expect(THAI_BANKS).toContain('ธนาคารอาคารสงเคราะห์')
+            expect(THAI_BANKS).toContain('ธนาคารยูโอบี')
+            expect(THAI_BANKS).toContain('ธนาคารซีไอเอ็มบี')
+            expect(THAI_BANKS).toContain('ธนาคารเกียรตินาคินภัทร')
+            expect(THAI_BANKS).toContain('ธนาคารแลนด์ แอนด์ เฮ้าส์')
+            expect(matchBankOption('ธนาคารกสิกรไทย (KBANK)')).toBe('ธนาคารกสิกรไทย')
+            expect(matchBankOption('พร้อมเพย์ (PromptPay)')).toBe('พร้อมเพย์')
         })
     })
 })

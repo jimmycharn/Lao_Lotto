@@ -4786,13 +4786,15 @@ async function generateRoundSummaryFlex(
         ? await fetchTransferBankAccount(supabase, {
           dealerId: activeRound.dealer_id || dealerId,
           memberUserId: u.userId,
-          memberNet: paymentSummary.memberNetForBank
+          memberNet: paymentSummary.memberNetForBank,
+          lotteryType: activeRound.lottery_type
         })
         : (!isAnnounced && options?.forceShowDealerBank
           ? await fetchTransferBankAccount(supabase, {
             dealerId: activeRound.dealer_id || dealerId,
             memberUserId: u.userId,
-            memberNet: -1
+            memberNet: -1,
+            lotteryType: activeRound.lottery_type
           })
           : null))
       : null;
@@ -14600,7 +14602,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   ? await fetchTransferBankAccount(supabase, {
                     dealerId: activeRound.dealer_id || dealerId,
                     memberUserId: targetIdForSubmissions,
-                    memberNet: totalPaymentSummary.memberNetForBank
+                    memberNet: totalPaymentSummary.memberNetForBank,
+                    lotteryType: activeRound.lottery_type
                   })
                   : null;
                 const totalTransferBankText = formatTransferBankText(totalTransferBankInfo);
@@ -14769,7 +14772,8 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                   ? await fetchTransferBankAccount(supabase, {
                     dealerId: activeRound.dealer_id || dealerId,
                     memberUserId: targetIdForSubmissions,
-                    memberNet: -1
+                    memberNet: -1,
+                    lotteryType: activeRound.lottery_type
                   })
                   : null;
                 const unannouncedDealerBankText = formatTransferBankText(unannouncedDealerBankInfo);

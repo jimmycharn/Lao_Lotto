@@ -6,14 +6,28 @@ import {
     FiSettings,
     FiPackage,
     FiCheck,
-    FiX
+    FiX,
+    FiCreditCard,
+    FiStar,
+    FiRefreshCw,
+    FiPlus
 } from 'react-icons/fi'
+import CopyButton from '../CopyButton'
+import { THAI_BANKS } from '../../constants/bankConstants'
+import { resolveBankFromList } from '../../utils/bankAssignmentHelper'
 import '../../pages/Dealer.css'
 import '../../pages/SettingsTabs.css'
 
 // Member Settings Component - With Lottery Type Tabs
 // Refactored from UserSettingsModal to support inline rendering
-export default function MemberSettings({ member, onClose, isInline = false }) {
+export default function MemberSettings({
+    member,
+    dealerBankAccounts = [],
+    onUpdateBankByType,
+    onUpdateMemberPayoutBankByType,
+    onClose,
+    isInline = false
+}) {
     const { user } = useAuth()
     const { toast } = useToast()
     const [loading, setLoading] = useState(true)
@@ -149,6 +163,161 @@ export default function MemberSettings({ member, onClose, isInline = false }) {
 
     const [settings, setSettings] = useState(getDefaultSettings())
     const [blockedLotteryTypes, setBlockedLotteryTypes] = useState([])
+    const [memberBankAccounts, setMemberBankAccounts] = useState(member?.member_bank_accounts || [])
+    const [dealerBanksByType, setDealerBanksByType] = useState(member?.assigned_bank_accounts_by_type || {})
+    const [memberBanksByType, setMemberBanksByType] = useState(member?.member_bank_accounts_by_type || {})
+    const [loadingMemberBanks, setLoadingMemberBanks] = useState(false)
+    const [savingBankKey, setSavingBankKey] = useState(null)
+    const [showAddMemberBankForm, setShowAddMemberBankForm] = useState(false)
+    const [addingMemberBank, setAddingMemberBank] = useState(false)
+    const [newMemberBank, setNewMemberBank] = useState({
+        bank_name: '',
+        bank_account: '',
+        account_name: ''
+    })
+
+    useEffect(() => {
+        setDealerBanksByType(member?.assigned_bank_accounts_by_type || {})
+        setMemberBanksByType(member?.member_bank_accounts_by_type || {})
+        if (Array.isArray(member?.member_bank_accounts) && member.member_bank_accounts.length > 0) {
+            setMemberBankAccounts(member.member_bank_accounts)
+        }
+    }, [member?.id, member?.assigned_bank_accounts_by_type, member?.member_bank_accounts_by_type, member?.member_bank_accounts])
+
+    async function fetchMemberBankAccounts() {
+        if (!member?.id) return
+        setLoadingMemberBanks(true)
+        try {
+            const [{ data: banksData }, { data: membershipData }] = await Promise.all([
+                supabase
+                    .from('user_bank_accounts')
+                    .select('*')
+                    .eq('user_id', member.id)
+                    .order('is_default', { ascending: false })
+                    .order('created_at', { ascending: true }),
+                user?.id
+                    ? supabase
+                        .from('user_dealer_memberships')
+                        .select('assigned_bank_accounts_by_type, member_bank_accounts_by_type')
+                        .eq('dealer_id', user.id)
+                        .eq('user_id', member.id)
+                        .maybeSingle()
+                    : Promise.resolve({ data: null })
+            ])
+            if (banksData) {
+                setMemberBankAccounts(banksData)
+            }
+            if (membershipData) {
+                if (membershipData.assigned_bank_accounts_by_type) {
+                    setDealerBanksByType(membershipData.assigned_bank_accounts_by_type)
+                }
+                if (membershipData.member_bank_accounts_by_type) {
+                    setMemberBanksByType(membershipData.member_bank_accounts_by_type)
+                }
+            }
+        } catch (err) {
+            console.error('Error fetching member bank accounts in MemberSettings:', err)
+        } finally {
+            setLoadingMemberBanks(false)
+        }
+    }
+
+    useEffect(() => {
+        fetchMemberBankAccounts()
+    }, [member?.id, user?.id])
+
+    const handleDealerBankChange = async (bankId) => {
+        const nextVal = bankId || null
+        setSavingBankKey('dealer')
+        try {
+            const nextMap = { ...(dealerBanksByType || {}) }
+            if (nextVal) nextMap[activeTab] = nextVal
+            else delete nextMap[activeTab]
+            setDealerBanksByType(nextMap)
+            if (onUpdateBankByType) {
+                const ok = await onUpdateBankByType(activeTab, nextVal)
+                if (!ok) setDealerBanksByType(member?.assigned_bank_accounts_by_type || {})
+            }
+        } finally {
+            setSavingBankKey(null)
+        }
+    }
+
+    const handleMemberPayoutBankChange = async (bankId) => {
+        const nextVal = bankId || null
+        setSavingBankKey('member')
+        try {
+            const nextMap = { ...(memberBanksByType || {}) }
+            if (nextVal) nextMap[activeTab] = nextVal
+            else delete nextMap[activeTab]
+            setMemberBanksByType(nextMap)
+            if (onUpdateMemberPayoutBankByType) {
+                const ok = await onUpdateMemberPayoutBankByType(activeTab, nextVal)
+                if (!ok) setMemberBanksByType(member?.member_bank_accounts_by_type || {})
+            }
+        } finally {
+            setSavingBankKey(null)
+        }
+    }
+
+    const handleDealerAddMemberBank = async () => {
+        if (!member?.id) return
+        const bankName = String(newMemberBank.bank_name || '').trim()
+        const bankAccount = String(newMemberBank.bank_account || '').trim()
+        const accountName = String(newMemberBank.account_name || '').trim()
+
+        if (!bankName) {
+            toast?.error('กรุณาเลือกธนาคาร')
+            return
+        }
+        if (!bankAccount) {
+            toast?.error('กรุณากรอกเลขที่บัญชี')
+            return
+        }
+
+        const cleanDigits = bankAccount.replace(/[^0-9]/g, '')
+        const isDuplicate = (memberBankAccounts || []).some(b => {
+            const existingDigits = String(b.bank_account || '').replace(/[^0-9]/g, '')
+            return existingDigits && cleanDigits && existingDigits === cleanDigits
+        })
+        if (isDuplicate) {
+            toast?.error('สมาชิกมีเลขที่บัญชีนี้ในระบบแล้ว')
+            return
+        }
+
+        setAddingMemberBank(true)
+        try {
+            const isFirstBank = (memberBankAccounts || []).length === 0
+            const { data: inserted, error } = await supabase
+                .from('user_bank_accounts')
+                .insert({
+                    user_id: member.id,
+                    bank_name: bankName,
+                    bank_account: bankAccount,
+                    account_name: accountName || member.full_name || null,
+                    is_default: isFirstBank
+                })
+                .select()
+                .single()
+
+            if (error) throw error
+
+            setMemberBankAccounts(prev => [...(prev || []), inserted])
+            setNewMemberBank({ bank_name: '', bank_account: '', account_name: '' })
+            setShowAddMemberBankForm(false)
+            toast?.success(`เพิ่มบัญชี ${bankName} ให้สมาชิกเรียบร้อยแล้ว`)
+
+            // Auto-assign the newly added bank to the current lottery tab
+            if (inserted?.id && onUpdateMemberPayoutBankByType) {
+                await handleMemberPayoutBankChange(inserted.id)
+            }
+        } catch (err) {
+            console.error('Error adding member bank account by dealer:', err)
+            toast?.error('ไม่สามารถเพิ่มบัญชีให้สมาชิกได้: ' + (err.message || 'กรุณาตรวจสอบสิทธิ์ RLS'))
+        } finally {
+            setAddingMemberBank(false)
+        }
+    }
 
     // Labels for each bet type
     const BET_LABELS = {
@@ -471,6 +640,328 @@ export default function MemberSettings({ member, onClose, isInline = false }) {
                                 </button>
                             ))}
                         </div>
+
+                        {/* Per-Lottery-Type Bank Account Assignment (Dealer + Member) */}
+                        {(() => {
+                            const activeTabLabel = LOTTERY_TABS.find(t => t.key === activeTab)?.label || activeTab
+                            const selectedDealerBankId = dealerBanksByType?.[activeTab] || ''
+                            const effectiveDealerBankId = selectedDealerBankId || member?.assigned_bank_account_id || null
+                            const defaultDealerBank = resolveBankFromList(dealerBankAccounts, null)
+                            const effectiveDealerBank = resolveBankFromList(dealerBankAccounts, effectiveDealerBankId)
+
+                            const selectedMemberBankId = memberBanksByType?.[activeTab] || ''
+                            const effectiveMemberBankId = selectedMemberBankId || member?.member_bank_account_id || null
+                            const defaultMemberBank = resolveBankFromList(memberBankAccounts, null)
+                            const effectiveMemberBank = resolveBankFromList(memberBankAccounts, effectiveMemberBankId)
+
+                            return (
+                                <div style={{
+                                    margin: '1rem 0',
+                                    padding: '1rem 1.15rem',
+                                    background: 'rgba(212, 175, 55, 0.06)',
+                                    borderRadius: 'var(--radius-md)',
+                                    border: '1px solid rgba(212, 175, 55, 0.25)'
+                                }}>
+                                    <div style={{
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                        gap: '0.5rem',
+                                        marginBottom: '0.75rem',
+                                        flexWrap: 'wrap'
+                                    }}>
+                                        <div style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '0.45rem',
+                                            fontSize: '0.92rem',
+                                            fontWeight: 600,
+                                            color: 'var(--color-primary)'
+                                        }}>
+                                            <FiCreditCard />
+                                            <span>บัญชีธนาคารสำหรับ{activeTabLabel} (แสดงในเว็บ &amp; LINE Bot /สรุป /ยอดรวม)</span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={fetchMemberBankAccounts}
+                                            disabled={loadingMemberBanks}
+                                            style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '0.3rem',
+                                                padding: '0.25rem 0.6rem',
+                                                fontSize: '0.76rem',
+                                                background: 'rgba(255,255,255,0.06)',
+                                                border: '1px solid var(--color-border)',
+                                                borderRadius: '6px',
+                                                color: 'var(--color-text-muted)',
+                                                cursor: loadingMemberBanks ? 'not-allowed' : 'pointer'
+                                            }}
+                                            title="รีเฟรชรายการบัญชีสมาชิก"
+                                        >
+                                            <FiRefreshCw size={12} />
+                                            <span>{loadingMemberBanks ? 'กำลังโหลด...' : 'รีเฟรช'}</span>
+                                        </button>
+                                    </div>
+
+                                    <div style={{
+                                        display: 'grid',
+                                        gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                                        gap: '0.85rem'
+                                    }}>
+                                        {/* 1. Dealer Bank Account (Member -> Dealer) */}
+                                        <div style={{
+                                            padding: '0.85rem',
+                                            background: 'rgba(255, 255, 255, 0.03)',
+                                            borderRadius: '8px',
+                                            border: '1px solid var(--color-border)'
+                                        }}>
+                                            <label style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '0.35rem',
+                                                fontSize: '0.84rem',
+                                                fontWeight: 600,
+                                                color: 'var(--color-primary)',
+                                                marginBottom: '0.4rem'
+                                            }}>
+                                                <FiStar size={13} />
+                                                <span>บัญชีเจ้ามือ (ให้สมาชิกโอนชำระ)</span>
+                                            </label>
+                                            {dealerBankAccounts.length > 0 ? (
+                                                <>
+                                                    <select
+                                                        className="form-input"
+                                                        value={selectedDealerBankId}
+                                                        onChange={(e) => handleDealerBankChange(e.target.value)}
+                                                        disabled={savingBankKey === 'dealer' || !onUpdateBankByType}
+                                                        style={{ width: '100%', fontSize: '0.86rem', padding: '0.55rem 0.75rem' }}
+                                                    >
+                                                        <option value="">
+                                                            {defaultDealerBank
+                                                                ? `ใช้บัญชีหลักของร้าน (${defaultDealerBank.bank_name} - ${defaultDealerBank.bank_account})`
+                                                                : 'ใช้บัญชีหลักของร้าน (Default)'}
+                                                        </option>
+                                                        {dealerBankAccounts.map(bank => (
+                                                            <option key={bank.id} value={bank.id}>
+                                                                {bank.bank_name} - {bank.bank_account}
+                                                                {bank.is_default ? ' (หลัก)' : ''}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    {effectiveDealerBank && (
+                                                        <div style={{
+                                                            marginTop: '0.45rem',
+                                                            fontSize: '0.78rem',
+                                                            color: 'var(--color-text-muted)',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'space-between',
+                                                            gap: '0.4rem'
+                                                        }}>
+                                                            <span>
+                                                                ใช้งาน: <strong style={{ color: 'var(--color-text)' }}>{effectiveDealerBank.bank_name}</strong>{' '}
+                                                                <span style={{ fontFamily: 'monospace' }}>{effectiveDealerBank.bank_account}</span>
+                                                            </span>
+                                                            <CopyButton text={effectiveDealerBank.bank_account} size={12} />
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                                                    ยังไม่มีบัญชีธนาคารของร้าน (เพิ่มได้ที่เมนูโปรไฟล์)
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* 2. Member Payout Bank Account (Dealer -> Member) */}
+                                        <div style={{
+                                            padding: '0.85rem',
+                                            background: 'rgba(34, 197, 94, 0.04)',
+                                            borderRadius: '8px',
+                                            border: '1px solid rgba(34, 197, 94, 0.22)'
+                                        }}>
+                                            <div style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                gap: '0.5rem',
+                                                marginBottom: '0.45rem'
+                                            }}>
+                                                <label style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: '0.35rem',
+                                                    fontSize: '0.84rem',
+                                                    fontWeight: 600,
+                                                    color: '#22c55e',
+                                                    margin: 0
+                                                }}>
+                                                    <FiCreditCard size={13} />
+                                                    <span>บัญชีรับเงินรางวัล (ของสมาชิก)</span>
+                                                </label>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setShowAddMemberBankForm(prev => !prev)
+                                                        setNewMemberBank({
+                                                            bank_name: '',
+                                                            bank_account: '',
+                                                            account_name: member?.full_name || ''
+                                                        })
+                                                    }}
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '0.25rem',
+                                                        padding: '0.2rem 0.55rem',
+                                                        fontSize: '0.75rem',
+                                                        fontWeight: 600,
+                                                        background: showAddMemberBankForm ? 'rgba(239, 68, 68, 0.15)' : 'rgba(34, 197, 94, 0.15)',
+                                                        border: `1px solid ${showAddMemberBankForm ? 'rgba(239, 68, 68, 0.4)' : 'rgba(34, 197, 94, 0.4)'}`,
+                                                        borderRadius: '6px',
+                                                        color: showAddMemberBankForm ? '#f87171' : '#4ade80',
+                                                        cursor: 'pointer'
+                                                    }}
+                                                >
+                                                    {showAddMemberBankForm ? <FiX size={12} /> : <FiPlus size={12} />}
+                                                    <span>{showAddMemberBankForm ? 'ปิด' : 'เพิ่มบัญชี'}</span>
+                                                </button>
+                                            </div>
+
+                                            {showAddMemberBankForm && (
+                                                <div style={{
+                                                    marginBottom: '0.75rem',
+                                                    padding: '0.75rem',
+                                                    background: 'rgba(0, 0, 0, 0.22)',
+                                                    borderRadius: '8px',
+                                                    border: '1px solid rgba(34, 197, 94, 0.25)',
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: '0.5rem'
+                                                }}>
+                                                    <select
+                                                        className="form-input"
+                                                        value={newMemberBank.bank_name}
+                                                        onChange={(e) => setNewMemberBank(prev => ({ ...prev, bank_name: e.target.value }))}
+                                                        disabled={addingMemberBank}
+                                                        style={{ width: '100%', fontSize: '0.84rem', padding: '0.45rem 0.65rem' }}
+                                                    >
+                                                        <option value="">-- เลือกธนาคาร --</option>
+                                                        {THAI_BANKS.map(bank => (
+                                                            <option key={bank} value={bank}>{bank}</option>
+                                                        ))}
+                                                    </select>
+                                                    <input
+                                                        type="text"
+                                                        className="form-input"
+                                                        placeholder="เลขที่บัญชี (เช่น 1234567890)"
+                                                        value={newMemberBank.bank_account}
+                                                        onChange={(e) => setNewMemberBank(prev => ({ ...prev, bank_account: e.target.value }))}
+                                                        disabled={addingMemberBank}
+                                                        style={{ width: '100%', fontSize: '0.84rem', padding: '0.45rem 0.65rem' }}
+                                                    />
+                                                    <input
+                                                        type="text"
+                                                        className="form-input"
+                                                        placeholder="ชื่อบัญชี (ชื่อ-นามสกุล เจ้าของบัญชี)"
+                                                        value={newMemberBank.account_name}
+                                                        onChange={(e) => setNewMemberBank(prev => ({ ...prev, account_name: e.target.value }))}
+                                                        disabled={addingMemberBank}
+                                                        style={{ width: '100%', fontSize: '0.84rem', padding: '0.45rem 0.65rem' }}
+                                                    />
+                                                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.45rem', marginTop: '0.15rem' }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowAddMemberBankForm(false)}
+                                                            disabled={addingMemberBank}
+                                                            style={{
+                                                                padding: '0.35rem 0.75rem',
+                                                                fontSize: '0.78rem',
+                                                                background: 'rgba(255,255,255,0.08)',
+                                                                border: '1px solid var(--color-border)',
+                                                                borderRadius: '6px',
+                                                                color: 'var(--color-text-muted)',
+                                                                cursor: 'pointer'
+                                                            }}
+                                                        >
+                                                            ยกเลิก
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleDealerAddMemberBank}
+                                                            disabled={addingMemberBank}
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '0.3rem',
+                                                                padding: '0.35rem 0.85rem',
+                                                                fontSize: '0.78rem',
+                                                                fontWeight: 600,
+                                                                background: '#16a34a',
+                                                                border: 'none',
+                                                                borderRadius: '6px',
+                                                                color: '#fff',
+                                                                cursor: addingMemberBank ? 'not-allowed' : 'pointer'
+                                                            }}
+                                                        >
+                                                            <FiCheck size={13} />
+                                                            <span>{addingMemberBank ? 'กำลังบันทึก...' : 'บันทึกบัญชี'}</span>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {memberBankAccounts.length > 0 ? (
+                                                <>
+                                                    <select
+                                                        className="form-input"
+                                                        value={selectedMemberBankId}
+                                                        onChange={(e) => handleMemberPayoutBankChange(e.target.value)}
+                                                        disabled={savingBankKey === 'member' || !onUpdateMemberPayoutBankByType}
+                                                        style={{ width: '100%', fontSize: '0.86rem', padding: '0.55rem 0.75rem' }}
+                                                    >
+                                                        <option value="">
+                                                            {defaultMemberBank
+                                                                ? `ใช้บัญชีหลักของสมาชิก (${defaultMemberBank.bank_name} - ${defaultMemberBank.bank_account})`
+                                                                : 'ใช้บัญชีหลักของสมาชิก (Default)'}
+                                                        </option>
+                                                        {memberBankAccounts.map(bank => (
+                                                            <option key={bank.id} value={bank.id}>
+                                                                {bank.bank_name} - {bank.bank_account}
+                                                                {bank.is_default ? ' (หลัก)' : ''}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    {effectiveMemberBank && (
+                                                        <div style={{
+                                                            marginTop: '0.45rem',
+                                                            fontSize: '0.78rem',
+                                                            color: 'var(--color-text-muted)',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'space-between',
+                                                            gap: '0.4rem'
+                                                        }}>
+                                                            <span>
+                                                                รับเงิน: <strong style={{ color: '#22c55e' }}>{effectiveMemberBank.bank_name}</strong>{' '}
+                                                                <span style={{ fontFamily: 'monospace', color: '#22c55e', fontWeight: 600 }}>{effectiveMemberBank.bank_account}</span>
+                                                                {effectiveMemberBank.account_name ? ` (${effectiveMemberBank.account_name})` : ''}
+                                                            </span>
+                                                            <CopyButton text={effectiveMemberBank.bank_account} size={12} />
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                                                    สมาชิกยังไม่ได้เพิ่มบัญชีธนาคารในโปรไฟล์/LINE
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            )
+                        })()}
 
                         {/* Settings Options Bar */}
                         <div style={{

@@ -102,25 +102,62 @@ export function selectTransferBankAccount(input: PickTransferBankInput): Transfe
   return null;
 }
 
+export function normalizeTransferBankLotteryKey(lotteryType?: string | null): string {
+  const raw = String(lotteryType || '').trim().toLowerCase();
+  if (!raw) return '';
+  if (raw === 'thai' || raw.startsWith('thai')) return 'thai';
+  if (raw === 'lao' || raw.startsWith('lao')) return 'lao';
+  if (raw === 'hanoi' || raw.startsWith('hanoi')) return 'hanoi';
+  if (raw === 'malay' || raw.startsWith('malay') || raw.includes('magnum') || raw.includes('toto') || raw.includes('damacai')) return 'malay';
+  if (raw === 'stock' || raw.startsWith('stock')) return 'stock';
+  return raw;
+}
+
+export function resolvePerTypeBankId(
+  byTypeMap?: Record<string, string | null> | null,
+  legacyId?: string | null,
+  lotteryType?: string | null
+): string | null {
+  const key = normalizeTransferBankLotteryKey(lotteryType);
+  if (key && byTypeMap && typeof byTypeMap === 'object' && byTypeMap[key]) {
+    return String(byTypeMap[key]);
+  }
+  return legacyId || null;
+}
+
 /**
  * Fetches membership + bank account rows from Supabase and resolves the transfer bank account.
  */
 export async function fetchTransferBankAccount(
   supabase: any,
-  params: { dealerId?: string | null; memberUserId?: string | null; memberNet: number }
+  params: { dealerId?: string | null; memberUserId?: string | null; memberNet: number; lotteryType?: string | null }
 ): Promise<TransferBankInfo | null> {
-  const { dealerId, memberUserId, memberNet } = params;
+  const { dealerId, memberUserId, memberNet, lotteryType } = params;
   if (!dealerId || !memberUserId || !Number.isFinite(memberNet) || memberNet === 0) {
     return null;
   }
 
   try {
-    const { data: membership } = await supabase
+    let membership: any = null;
+    const { data: membershipWithMaps, error: mapColErr } = await supabase
       .from('user_dealer_memberships')
-      .select('assigned_bank_account_id, member_bank_account_id')
+      .select('assigned_bank_account_id, member_bank_account_id, assigned_bank_accounts_by_type, member_bank_accounts_by_type')
       .eq('dealer_id', dealerId)
       .eq('user_id', memberUserId)
       .maybeSingle();
+
+    if (mapColErr) {
+      // Graceful fallback if migration 290 has not been applied yet
+      const { data: legacyMembership } = await supabase
+        .from('user_dealer_memberships')
+        .select('assigned_bank_account_id, member_bank_account_id')
+        .eq('dealer_id', dealerId)
+        .eq('user_id', memberUserId)
+        .maybeSingle();
+      membership = legacyMembership;
+    } else {
+      membership = membershipWithMaps;
+    }
 
     if (memberNet < 0) {
       const { data: dealerBanks } = await supabase
@@ -130,9 +167,15 @@ export async function fetchTransferBankAccount(
         .order('is_default', { ascending: false })
         .order('created_at', { ascending: true });
 
+      const resolvedDealerBankId = resolvePerTypeBankId(
+        membership?.assigned_bank_accounts_by_type,
+        membership?.assigned_bank_account_id,
+        lotteryType
+      );
+
       return selectTransferBankAccount({
         memberNet,
-        assignedDealerBankId: membership?.assigned_bank_account_id || null,
+        assignedDealerBankId: resolvedDealerBankId,
         dealerBanks: dealerBanks || [],
       });
     }
@@ -151,9 +194,15 @@ export async function fetchTransferBankAccount(
         .maybeSingle(),
     ]);
 
+    const resolvedMemberBankId = resolvePerTypeBankId(
+      membership?.member_bank_accounts_by_type,
+      membership?.member_bank_account_id,
+      lotteryType
+    );
+
     return selectTransferBankAccount({
       memberNet,
-      assignedMemberBankId: membership?.member_bank_account_id || null,
+      assignedMemberBankId: resolvedMemberBankId,
       memberBanks: memberBanksRes?.data || [],
       memberProfileBank: memberProfileRes?.data
         ? {

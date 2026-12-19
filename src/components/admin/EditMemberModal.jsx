@@ -2,20 +2,8 @@ import React, { useState, useEffect } from 'react'
 import { FiX, FiUser, FiMail, FiLock, FiPhone, FiCreditCard, FiEye, FiEyeOff, FiRefreshCw, FiCheck, FiShield } from 'react-icons/fi'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../contexts/ToastContext'
+import { THAI_BANKS, matchBankOption } from '../../constants/bankConstants'
 import './EditMemberModal.css'
-
-const THAI_BANKS = [
-    { code: 'KBANK', name: 'ธนาคารกสิกรไทย (KBANK)' },
-    { code: 'SCB', name: 'ธนาคารไทยพาณิชย์ (SCB)' },
-    { code: 'BBL', name: 'ธนาคารกรุงเทพ (BBL)' },
-    { code: 'KTB', name: 'ธนาคารกรุงไทย (KTB)' },
-    { code: 'TTB', name: 'ธนาคารทหารไทยธนชาต (TTB)' },
-    { code: 'BAY', name: 'ธนาคารกรุงศรีอยุธยา (BAY)' },
-    { code: 'GSB', name: 'ธนาคารออมสิน (GSB)' },
-    { code: 'BAAC', name: 'ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร (ธ.ก.ส.)' },
-    { code: 'PROMPTPAY', name: 'พร้อมเพย์ (PromptPay)' },
-    { code: 'OTHER', name: 'อื่นๆ' }
-]
 
 export const generateSecurePassword = (length = 8) => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
@@ -57,7 +45,7 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
             setRole(user.role || 'user')
             setIsActive(user.is_active !== false)
             setAllowMultiDeviceLogin(user.allow_multi_device_login === true)
-            setBankName(user.bank_name || '')
+            setBankName(matchBankOption(user.bank_name || ''))
             setBankAccountName(user.bank_account_name || '')
             setBankAccountNumber(user.bank_account_number || user.bank_account || '')
             setError('')
@@ -169,13 +157,13 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
                             <span className="user-subtitle">{user.full_name || user.email} ({user.id.slice(0, 8)}...)</span>
                         </div>
                     </div>
-                    <button className="btn-close-modal" onClick={onClose} disabled={submitting}>
+                    <button type="button" className="btn-close-modal" onClick={onClose} disabled={submitting} aria-label="ปิดหน้าต่าง">
                         <FiX />
                     </button>
                 </div>
 
                 {error && (
-                    <div className="edit-member-error">
+                    <div className="edit-member-error" role="alert">
                         {error}
                     </div>
                 )}
@@ -187,13 +175,16 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
                         <h4 className="section-title">
                             <FiMail /> ข้อมูลการเข้าสู่ระบบ (Credentials)
                         </h4>
-                        <div className="form-grid">
+                        <div className="form-grid form-grid-single">
                             <div className="form-group">
-                                <label>อีเมล (Email) <span className="required">*</span></label>
+                                <label htmlFor="edit-member-email">อีเมล (Email) <span className="required">*</span></label>
                                 <div className="input-with-icon">
-                                    <FiMail className="field-icon" />
+                                    <FiMail className="field-icon" aria-hidden="true" />
                                     <input
+                                        id="edit-member-email"
+                                        name="email"
                                         type="email"
+                                        autoComplete="email"
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
                                         placeholder="user@example.com"
@@ -205,12 +196,15 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
                             </div>
 
                             <div className="form-group">
-                                <label>รหัสผ่านใหม่ (New Password)</label>
+                                <label htmlFor="edit-member-password">รหัสผ่านใหม่ (New Password)</label>
                                 <div className="password-input-group">
-                                    <div className="input-with-icon" style={{ flex: 1 }}>
-                                        <FiLock className="field-icon" />
+                                    <div className="input-with-icon has-trailing-action" style={{ flex: 1 }}>
+                                        <FiLock className="field-icon" aria-hidden="true" />
                                         <input
+                                            id="edit-member-password"
+                                            name="newPassword"
                                             type={showPassword ? 'text' : 'password'}
+                                            autoComplete="new-password"
                                             value={newPassword}
                                             onChange={(e) => setNewPassword(e.target.value)}
                                             placeholder="เว้นว่างไว้หากไม่ต้องการเปลี่ยน"
@@ -221,6 +215,7 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
                                             className="toggle-password-btn"
                                             onClick={() => setShowPassword(!showPassword)}
                                             tabIndex={-1}
+                                            aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
                                             title={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
                                         >
                                             {showPassword ? <FiEyeOff /> : <FiEye />}
@@ -249,11 +244,14 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
                         </h4>
                         <div className="form-grid">
                             <div className="form-group">
-                                <label>ชื่อ-นามสกุล <span className="required">*</span></label>
+                                <label htmlFor="edit-member-fullname">ชื่อ-นามสกุล <span className="required">*</span></label>
                                 <div className="input-with-icon">
-                                    <FiUser className="field-icon" />
+                                    <FiUser className="field-icon" aria-hidden="true" />
                                     <input
+                                        id="edit-member-fullname"
+                                        name="fullName"
                                         type="text"
+                                        autoComplete="name"
                                         value={fullName}
                                         onChange={(e) => setFullName(e.target.value)}
                                         placeholder="ชื่อแสดงผลของสมาชิก"
@@ -264,11 +262,14 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
                             </div>
 
                             <div className="form-group">
-                                <label>เบอร์โทรศัพท์</label>
+                                <label htmlFor="edit-member-phone">เบอร์โทรศัพท์</label>
                                 <div className="input-with-icon">
-                                    <FiPhone className="field-icon" />
+                                    <FiPhone className="field-icon" aria-hidden="true" />
                                     <input
+                                        id="edit-member-phone"
+                                        name="phone"
                                         type="tel"
+                                        autoComplete="tel"
                                         value={phone}
                                         onChange={(e) => setPhone(e.target.value)}
                                         placeholder="08xxxxxxxx"
@@ -278,8 +279,10 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
                             </div>
 
                             <div className="form-group">
-                                <label>สิทธิ์การใช้งาน (Role)</label>
+                                <label htmlFor="edit-member-role">สิทธิ์การใช้งาน (Role)</label>
                                 <select
+                                    id="edit-member-role"
+                                    name="role"
                                     value={role}
                                     onChange={(e) => setRole(e.target.value)}
                                     disabled={submitting}
@@ -292,16 +295,18 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
                             </div>
 
                             <div className="form-group">
-                                <label>สถานะบัญชี</label>
+                                <label htmlFor="edit-member-active">สถานะบัญชี</label>
                                 <div className="member-status-toggle-container">
-                                    <label className="member-status-toggle">
+                                    <label className="member-status-toggle" htmlFor="edit-member-active">
                                         <input
+                                            id="edit-member-active"
+                                            name="isActive"
                                             type="checkbox"
                                             checked={isActive}
                                             onChange={(e) => setIsActive(e.target.checked)}
                                             disabled={submitting}
                                         />
-                                        <span className="member-status-slider"></span>
+                                        <span className="member-status-slider" aria-hidden="true"></span>
                                         <span className={`member-status-badge ${isActive ? 'active' : 'blocked'}`}>
                                             {isActive ? 'ใช้งานปกติ (Active)' : 'ระงับการใช้งาน (Blocked)'}
                                         </span>
@@ -309,9 +314,11 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
                                 </div>
                             </div>
 
-                            <div className="form-group">
-                                <label>การเข้าสู่ระบบ (อุปกรณ์)</label>
+                            <div className="form-group form-full-width">
+                                <label htmlFor="edit-member-device-mode">การเข้าสู่ระบบ (อุปกรณ์)</label>
                                 <select
+                                    id="edit-member-device-mode"
+                                    name="allowMultiDeviceLogin"
                                     value={allowMultiDeviceLogin ? 'true' : 'false'}
                                     onChange={(e) => setAllowMultiDeviceLogin(e.target.value === 'true')}
                                     disabled={submitting}
@@ -331,23 +338,30 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
                         </h4>
                         <div className="form-grid">
                             <div className="form-group">
-                                <label>ธนาคาร</label>
+                                <label htmlFor="edit-member-bank-name">ธนาคาร</label>
                                 <select
+                                    id="edit-member-bank-name"
+                                    name="bankName"
                                     value={bankName}
                                     onChange={(e) => setBankName(e.target.value)}
                                     disabled={submitting}
                                     className="bank-select"
                                 >
                                     <option value="">-- เลือกธนาคาร --</option>
-                                    {THAI_BANKS.map(b => (
-                                        <option key={b.code} value={b.name}>{b.name}</option>
+                                    {THAI_BANKS.map(bank => (
+                                        <option key={bank} value={bank}>{bank}</option>
                                     ))}
+                                    {bankName && !THAI_BANKS.includes(bankName) && (
+                                        <option value={bankName}>{bankName}</option>
+                                    )}
                                 </select>
                             </div>
 
                             <div className="form-group">
-                                <label>เลขที่บัญชี</label>
+                                <label htmlFor="edit-member-bank-number">เลขที่บัญชี</label>
                                 <input
+                                    id="edit-member-bank-number"
+                                    name="bankAccountNumber"
                                     type="text"
                                     value={bankAccountNumber}
                                     onChange={(e) => setBankAccountNumber(e.target.value)}
@@ -357,8 +371,10 @@ export default function EditMemberModal({ isOpen, user, onClose, onUpdated }) {
                             </div>
 
                             <div className="form-group form-full-width">
-                                <label>ชื่อบัญชีธนาคาร</label>
+                                <label htmlFor="edit-member-bank-account-name">ชื่อบัญชีธนาคาร</label>
                                 <input
+                                    id="edit-member-bank-account-name"
+                                    name="bankAccountName"
                                     type="text"
                                     value={bankAccountName}
                                     onChange={(e) => setBankAccountName(e.target.value)}

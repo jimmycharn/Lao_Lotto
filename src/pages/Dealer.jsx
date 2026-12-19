@@ -48,6 +48,7 @@ import {
     FiSidebar
 } from 'react-icons/fi'
 import CopyButton from '../components/CopyButton'
+import { buildUpdatedBankMap } from '../utils/bankAssignmentHelper'
 import './Dealer.css'
 import './SettingsTabs.css'
 
@@ -2614,7 +2615,10 @@ export default function Dealer() {
                     approved_at: m.approved_at,
                     blocked_at: m.blocked_at,
                     assigned_bank_account_id: m.assigned_bank_account_id,
+                    assigned_bank_accounts_by_type: m.assigned_bank_accounts_by_type || {},
                     member_bank_account_id: m.member_bank_account_id,
+                    member_bank_accounts_by_type: m.member_bank_accounts_by_type || {},
+                    member_bank_accounts: userBanks,
                     member_bank: memberBank,
                     is_dealer: m.profiles?.role === 'dealer', // Mark if member is also a dealer
                     password_changed: m.profiles?.password_changed || false, // Track if user has changed password
@@ -4130,6 +4134,66 @@ export default function Dealer() {
         } catch (err) {
             console.error('Error deleting member assistant:', err)
             toast.error('เกิดข้อผิดพลาดในการลบผู้ช่วยคีย์: ' + (err.message || ''))
+        }
+    }
+
+    // Update assigned dealer bank account for member (per lottery type)
+    async function handleUpdateMemberBankByType(member, lotteryType, bankAccountId) {
+        try {
+            if (!member.membership_id && !member.id) {
+                toast.error('ไม่พบข้อมูลสมาชิก')
+                return false
+            }
+
+            const nextMap = buildUpdatedBankMap(member.assigned_bank_accounts_by_type, lotteryType, bankAccountId)
+            const query = supabase
+                .from('user_dealer_memberships')
+                .update({ assigned_bank_accounts_by_type: nextMap })
+
+            const { error } = member.membership_id
+                ? await query.eq('id', member.membership_id)
+                : await query.eq('dealer_id', user.id).eq('user_id', member.id)
+
+            if (error) throw error
+
+            toast.success('อัปเดตบัญชีธนาคารของร้านสำหรับประเภทหวยนี้สำเร็จ')
+            setMembers(prev => prev.map(m => m.id === member.id ? { ...m, assigned_bank_accounts_by_type: nextMap } : m))
+            setDownstreamDealers(prev => prev.map(m => m.id === member.id ? { ...m, assigned_bank_accounts_by_type: nextMap } : m))
+            return true
+        } catch (err) {
+            console.error('Error updating assigned bank account by type:', err)
+            toast.error('เกิดข้อผิดพลาดในการอัปเดตบัญชีธนาคาร: ' + err.message)
+            return false
+        }
+    }
+
+    // Update member payout bank account (per lottery type) - dealer can also help select for member
+    async function handleUpdateMemberPayoutBankByType(member, lotteryType, bankAccountId) {
+        try {
+            if (!member.membership_id && !member.id) {
+                toast.error('ไม่พบข้อมูลสมาชิก')
+                return false
+            }
+
+            const nextMap = buildUpdatedBankMap(member.member_bank_accounts_by_type, lotteryType, bankAccountId)
+            const query = supabase
+                .from('user_dealer_memberships')
+                .update({ member_bank_accounts_by_type: nextMap })
+
+            const { error } = member.membership_id
+                ? await query.eq('id', member.membership_id)
+                : await query.eq('dealer_id', user.id).eq('user_id', member.id)
+
+            if (error) throw error
+
+            toast.success('อัปเดตบัญชีรับเงินรางวัลของสมาชิกสำหรับประเภทหวยนี้สำเร็จ')
+            setMembers(prev => prev.map(m => m.id === member.id ? { ...m, member_bank_accounts_by_type: nextMap } : m))
+            setDownstreamDealers(prev => prev.map(m => m.id === member.id ? { ...m, member_bank_accounts_by_type: nextMap } : m))
+            return true
+        } catch (err) {
+            console.error('Error updating member payout bank account by type:', err)
+            toast.error('เกิดข้อผิดพลาดในการอัปเดตบัญชีรับเงินของสมาชิก: ' + err.message)
+            return false
         }
     }
 
@@ -7092,6 +7156,8 @@ export default function Dealer() {
                                                 onDisconnect={member.is_dealer ? () => handleDisconnectDealer(member) : null}
                                                 dealerBankAccounts={dealerBankAccounts}
                                                 onUpdateBank={(bankAccountId) => handleUpdateMemberBank(member, bankAccountId)}
+                                                onUpdateBankByType={(lotteryType, bankAccountId) => handleUpdateMemberBankByType(member, lotteryType, bankAccountId)}
+                                                onUpdateMemberPayoutBankByType={(lotteryType, bankAccountId) => handleUpdateMemberPayoutBankByType(member, lotteryType, bankAccountId)}
                                                 isDealer={member.is_dealer}
                                                 onCopyCredentials={copyMemberCredentials}
                                                 isPerUserYearly={false}

@@ -2033,7 +2033,7 @@ export default function SuperAdmin() {
         { id: 'finance', label: 'การเงิน', title: 'การเงิน & บิล', icon: <FiCreditCard />, badge: pendingTopupCount + stats.pendingPayments },
         { id: 'referrals', label: 'แนะนำ', title: 'ระบบแนะนำเจ้ามือ', icon: <FiShare2 />, badge: stats.pendingReferralWithdrawals },
         { id: 'aiCrawler', label: 'ผล AI', title: 'AI ค้นหาผลรางวัล', icon: <FiCpu /> },
-        { id: 'settings', label: 'ตั้งค่า', title: 'ตั้งค่าระบบ & แพ็คเกจ', icon: <FiSettings /> },
+        { id: 'settings', label: 'ตั้งค่า&แพ็คเกจ', title: 'ตั้งค่าระบบ & แพ็คเกจ', icon: <FiSettings /> },
         { id: 'systemHealth', label: 'สถานะระบบ', title: 'สถานะระบบ & ฐานข้อมูล', icon: <FiActivity />, badge: criticalHealthAlerts.length }
     ]
 

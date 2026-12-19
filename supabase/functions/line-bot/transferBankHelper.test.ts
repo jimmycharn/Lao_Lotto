@@ -9,6 +9,8 @@ import {
   formatTransferBankText,
   buildTransferBankFlexContents,
   appendBankAccountCopyMessage,
+  normalizeTransferBankLotteryKey,
+  resolvePerTypeBankId,
 } from './transferBankHelper'
 
 describe('transferBankHelper', () => {
@@ -238,5 +240,30 @@ describe('transferBankHelper', () => {
       label: '📋 คัดลอกเลขบัญชี',
       clipboardText: '9972081291',
     })
+  })
+
+  it('resolves per-lottery-type bank account ID with fallback to legacy ID and default', () => {
+    expect(normalizeTransferBankLotteryKey('malay_magnum')).toBe('malay')
+    expect(normalizeTransferBankLotteryKey('hanoi_vip')).toBe('hanoi')
+
+    const byType = { thai: 'd2', lao: 'd1' }
+    expect(resolvePerTypeBankId(byType, 'd1', 'thai')).toBe('d2')
+    expect(resolvePerTypeBankId(byType, 'd1', 'lao')).toBe('d1')
+    expect(resolvePerTypeBankId(byType, 'd1', 'hanoi')).toBe('d1')
+    expect(resolvePerTypeBankId(byType, null, 'hanoi')).toBeNull()
+
+    const bankForThai = selectTransferBankAccount({
+      memberNet: -1000,
+      assignedDealerBankId: resolvePerTypeBankId(byType, null, 'thai'),
+      dealerBanks,
+    })
+    expect(bankForThai?.bankAccount).toBe('8112641407')
+
+    const bankForHanoiFallback = selectTransferBankAccount({
+      memberNet: -1000,
+      assignedDealerBankId: resolvePerTypeBankId(byType, null, 'hanoi'),
+      dealerBanks,
+    })
+    expect(bankForHanoiFallback?.bankAccount).toBe('020432578092')
   })
 })

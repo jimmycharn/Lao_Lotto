@@ -24,7 +24,7 @@ import BankAccountCard from '../BankAccountCard'
 import CopyButton from '../CopyButton'
 
 // Member Accordion Item Component
-export default function MemberAccordionItem({ member, formatDate, isExpanded, onToggle, onBlock, onDelete, onDisconnect, dealerBankAccounts = [], onUpdateBank, isDealer = false, onCopyCredentials, isPerUserYearly = false, onRenew, onUpdateLineUserId, assistants = [], onAddAssistant, onToggleAssistantSummary, onDeleteAssistant }) {
+export default function MemberAccordionItem({ member, formatDate, isExpanded, onToggle, onBlock, onDelete, onDisconnect, dealerBankAccounts = [], onUpdateBank, onUpdateBankByType, onUpdateMemberPayoutBankByType, isDealer = false, onCopyCredentials, isPerUserYearly = false, onRenew, onUpdateLineUserId, assistants = [], onAddAssistant, onToggleAssistantSummary, onDeleteAssistant }) {
     // Membership expiry helpers
     const membershipExpired = isPerUserYearly && !isDealer && member.membership_expires_at
         ? new Date(member.membership_expires_at) < new Date()
@@ -460,22 +460,6 @@ export default function MemberAccordionItem({ member, formatDate, isExpanded, on
                         >
                             <FiUsers style={{ marginRight: '0.5rem', verticalAlign: 'text-bottom' }} />
                             ข้อมูลทั่วไป
-                        </button>
-                        <button
-                            onClick={() => setActiveTab('bank')}
-                            style={{
-                                padding: '0.75rem 1rem',
-                                background: 'transparent',
-                                border: 'none',
-                                borderBottom: activeTab === 'bank' ? '2px solid var(--color-primary)' : '2px solid transparent',
-                                color: activeTab === 'bank' ? 'var(--color-primary)' : 'var(--color-text-muted)',
-                                fontWeight: '500',
-                                cursor: 'pointer',
-                                transition: 'all 0.2s'
-                            }}
-                        >
-                            <FiCreditCard style={{ marginRight: '0.5rem', verticalAlign: 'text-bottom' }} />
-                            บัญชีธนาคาร
                         </button>
                         <button
                             onClick={() => setActiveTab('settings')}
@@ -1112,6 +1096,9 @@ export default function MemberAccordionItem({ member, formatDate, isExpanded, on
                             <div className="member-settings-wrapper" style={{ animation: 'fadeIn 0.3s ease' }}>
                                 <MemberSettings
                                     member={member}
+                                    dealerBankAccounts={dealerBankAccounts}
+                                    onUpdateBankByType={onUpdateBankByType}
+                                    onUpdateMemberPayoutBankByType={onUpdateMemberPayoutBankByType}
                                     isInline={true}
                                     onClose={() => { }}
                                 />

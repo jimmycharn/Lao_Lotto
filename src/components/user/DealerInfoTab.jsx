@@ -12,6 +12,14 @@ import {
     FiGift
 } from 'react-icons/fi'
 import BankAccountCard from '../BankAccountCard'
+import {
+    BANK_LOTTERY_TABS,
+    normalizeBankLotteryKey,
+    resolveAssignedDealerBankId,
+    resolveAssignedMemberBankId,
+    buildUpdatedBankMap,
+    resolveBankFromList
+} from '../../utils/bankAssignmentHelper'
 
 // Dealer Info Tab Component - Shows selected dealer's information
 export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, isOwnDealer }) {
@@ -22,6 +30,9 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
     const [dealerProfile, setDealerProfile] = useState(null)
     const [dealerBankAccounts, setDealerBankAccounts] = useState([])
     const [assignedBankAccountId, setAssignedBankAccountId] = useState(null)
+    const [assignedBanksByType, setAssignedBanksByType] = useState({})
+    const [dealerLotteryTypes, setDealerLotteryTypes] = useState([])
+    const [bankTab, setBankTab] = useState('thai')
     const [loading, setLoading] = useState(true)
     const [subTab, setSubTab] = useState(isOwnDealer ? 'rounds' : 'profile') // Different default tabs
     const [ratesTab, setRatesTab] = useState('thai') // lottery type tab for rates
@@ -31,6 +42,7 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
     // User's own bank accounts
     const [userBankAccounts, setUserBankAccounts] = useState([])
     const [memberBankAccountId, setMemberBankAccountId] = useState(null)
+    const [memberBanksByType, setMemberBanksByType] = useState({})
     const [savingBank, setSavingBank] = useState(false)
 
     useEffect(() => {
@@ -53,30 +65,47 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
                 setDealerProfile(profileData)
             }
 
-            // Fetch dealer bank accounts
-            const { data: bankData } = await supabase
-                .from('dealer_bank_accounts')
-                .select('*')
-                .eq('dealer_id', dealer.id)
-                .order('is_default', { ascending: false })
+            // Fetch dealer bank accounts & distinct lottery types offered by this dealer
+            const [{ data: bankData }, { data: dealerRoundsData }] = await Promise.all([
+                supabase
+                    .from('dealer_bank_accounts')
+                    .select('*')
+                    .eq('dealer_id', dealer.id)
+                    .order('is_default', { ascending: false }),
+                supabase
+                    .from('lottery_rounds')
+                    .select('lottery_type')
+                    .eq('dealer_id', dealer.id)
+                    .is('dealer_deleted_at', null)
+                    .order('created_at', { ascending: false })
+                    .limit(200)
+            ])
 
             if (bankData) {
                 setDealerBankAccounts(bankData)
             }
+            const offeredTypes = Array.from(new Set(
+                (dealerRoundsData || [])
+                    .map(r => normalizeBankLotteryKey(r.lottery_type))
+                    .filter(Boolean)
+            ))
+            setDealerLotteryTypes(offeredTypes)
 
-            // Fetch membership to get assigned_bank_account_id and member_bank_account_id
+            // Fetch membership to get assigned_bank_account_id, member_bank_account_id, and per-type maps
             if (user?.id) {
                 const { data: membershipData } = await supabase
                     .from('user_dealer_memberships')
-                    .select('assigned_bank_account_id, member_bank_account_id')
+                    .select('assigned_bank_account_id, member_bank_account_id, assigned_bank_accounts_by_type, member_bank_accounts_by_type')
                     .eq('user_id', user.id)
                     .eq('dealer_id', dealer.id)
                     .eq('status', 'active')
-                    .single()
+                    .maybeSingle()
 
                 if (membershipData) {
                     setAssignedBankAccountId(membershipData.assigned_bank_account_id)
+                    setAssignedBanksByType(membershipData.assigned_bank_accounts_by_type || {})
                     setMemberBankAccountId(membershipData.member_bank_account_id)
+                    setMemberBanksByType(membershipData.member_bank_accounts_by_type || {})
                 }
 
                 // Fetch user's own bank accounts
@@ -98,31 +127,57 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
         }
     }
 
-    // Get assigned bank account or default/first bank account
-    const primaryBank = assignedBankAccountId
-        ? dealerBankAccounts.find(b => b.id === assignedBankAccountId)
-        : (dealerBankAccounts.find(b => b.is_default) || dealerBankAccounts[0])
+    // Available lottery tabs for this dealer (excluding blocked types for this member)
+    const blockedLotteryTypes = (userSettings?.lottery_settings?._blocked_lottery_types || []).map(normalizeBankLotteryKey)
+    const explicitBankTypeKeys = Array.from(new Set([
+        ...Object.keys(assignedBanksByType || {}),
+        ...Object.keys(memberBanksByType || {})
+    ].map(normalizeBankLotteryKey).filter(Boolean)))
+    const candidateTypeKeys = dealerLotteryTypes.length > 0
+        ? Array.from(new Set([...dealerLotteryTypes, ...explicitBankTypeKeys]))
+        : BANK_LOTTERY_TABS.map(t => t.key)
+    const availableBankTabs = BANK_LOTTERY_TABS.filter(
+        t => candidateTypeKeys.includes(t.key) && !blockedLotteryTypes.includes(t.key)
+    )
+    const effectiveBankTabs = availableBankTabs.length > 0 ? availableBankTabs : BANK_LOTTERY_TABS
+    const activeBankTab = effectiveBankTabs.some(t => t.key === bankTab)
+        ? bankTab
+        : effectiveBankTabs[0].key
+    const activeBankTabLabel = effectiveBankTabs.find(t => t.key === activeBankTab)?.label || activeBankTab
 
-    // Get the user bank account currently assigned to this dealer
-    const currentMemberBank = memberBankAccountId
-        ? userBankAccounts.find(b => b.id === memberBankAccountId)
-        : (userBankAccounts.find(b => b.is_default) || userBankAccounts[0])
+    // Resolve dealer bank & member bank for the active lottery tab
+    const membershipSnapshot = {
+        assigned_bank_account_id: assignedBankAccountId,
+        assigned_bank_accounts_by_type: assignedBanksByType,
+        member_bank_account_id: memberBankAccountId,
+        member_bank_accounts_by_type: memberBanksByType
+    }
+    const primaryBank = resolveBankFromList(
+        dealerBankAccounts,
+        resolveAssignedDealerBankId(membershipSnapshot, activeBankTab)
+    )
+    const selectedMemberBankIdForTab = memberBanksByType?.[activeBankTab] || ''
+    const currentMemberBank = resolveBankFromList(
+        userBankAccounts,
+        resolveAssignedMemberBankId(membershipSnapshot, activeBankTab)
+    )
 
-    // Update which user bank account is visible to this dealer
+    // Update which user bank account is visible to this dealer for the active lottery type
     async function handleUpdateMemberBank(bankAccountId) {
         setSavingBank(true)
         try {
+            const nextMap = buildUpdatedBankMap(memberBanksByType, activeBankTab, bankAccountId || null)
             const { error } = await supabase
                 .from('user_dealer_memberships')
-                .update({ member_bank_account_id: bankAccountId || null })
+                .update({ member_bank_accounts_by_type: nextMap })
                 .eq('user_id', user.id)
                 .eq('dealer_id', dealer.id)
                 .eq('status', 'active')
 
             if (error) throw error
-            setMemberBankAccountId(bankAccountId || null)
+            setMemberBanksByType(nextMap)
         } catch (error) {
-            console.error('Error updating member bank:', error)
+            console.error('Error updating member bank by lottery type:', error)
         } finally {
             setSavingBank(false)
         }
@@ -464,73 +519,101 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
                         </div>
                     </div>
 
-                    {/* Dealer's Bank Account for Transfer */}
+                    {/* Lottery Type Selector for Bank Accounts */}
                     <div className="profile-details card">
-                        <h3>บัญชีเจ้ามือ (สำหรับโอนเงิน)</h3>
-                        {primaryBank ? (
-                            <BankAccountCard bank={primaryBank} />
-                        ) : (
-                            <div className="empty-state small">
-                                <p>ยังไม่มีข้อมูลบัญชีธนาคาร</p>
-                            </div>
-                        )}
-                    </div>
+                        <h3 style={{ marginBottom: '0.65rem' }}>
+                            <FiCreditCard style={{ verticalAlign: 'text-bottom', marginRight: '0.4rem' }} />
+                            บัญชีธนาคารแยกตามประเภทหวย
+                        </h3>
+                        <div className="rates-tabs" style={{ marginBottom: '1rem' }}>
+                            {effectiveBankTabs.map(tab => (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    className={`rates-tab ${activeBankTab === tab.key ? 'active' : ''}`}
+                                    onClick={() => setBankTab(tab.key)}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
 
-                    {/* My Bank Account visible to this dealer */}
-                    {!isOwnDealer && (
-                        <div className="profile-details card">
-                            <h3><FiCreditCard style={{ verticalAlign: 'text-bottom', marginRight: '0.35rem' }} />บัญชีของฉันที่เจ้ามือเห็น</h3>
-                            {userBankAccounts.length > 0 ? (
-                                <>
-                                    {/* Current assigned bank display */}
-                                    {currentMemberBank && (
-                                        <div style={{ marginBottom: '0.75rem' }}>
-                                            <BankAccountCard bank={currentMemberBank} />
-                                        </div>
-                                    )}
-
-                                    {/* Dropdown to change */}
-                                    <div style={{ marginTop: '0.5rem' }}>
-                                        <label style={{
-                                            display: 'block',
-                                            color: 'var(--color-text-muted)',
-                                            fontSize: '0.85rem',
-                                            marginBottom: '0.35rem',
-                                            fontWeight: 500
-                                        }}>
-                                            เลือกบัญชีที่ต้องการให้เจ้ามือเห็น:
-                                        </label>
-                                        <select
-                                            className="form-input"
-                                            value={memberBankAccountId || ''}
-                                            onChange={(e) => handleUpdateMemberBank(e.target.value || null)}
-                                            disabled={savingBank}
-                                            style={{ width: '100%', fontSize: '0.9rem' }}
-                                        >
-                                            <option value="">ใช้บัญชีหลัก (Default)</option>
-                                            {userBankAccounts.map(bank => (
-                                                <option key={bank.id} value={bank.id}>
-                                                    {bank.bank_name} - {bank.bank_account}
-                                                    {bank.is_default ? ' (หลัก)' : ''}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        {savingBank && (
-                                            <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '0.25rem', display: 'block' }}>
-                                                กำลังบันทึก...
-                                            </span>
-                                        )}
-                                    </div>
-                                </>
+                        {/* Dealer's Bank Account for Transfer */}
+                        <div style={{ marginBottom: !isOwnDealer ? '1.25rem' : 0 }}>
+                            <h4 style={{ fontSize: '0.95rem', marginBottom: '0.5rem', color: 'var(--color-primary)' }}>
+                                บัญชีเจ้ามือ (สำหรับโอนเงิน - {activeBankTabLabel})
+                            </h4>
+                            {primaryBank ? (
+                                <BankAccountCard bank={primaryBank} />
                             ) : (
                                 <div className="empty-state small">
-                                    <p style={{ color: 'var(--color-text-muted)' }}>
-                                        ยังไม่มีบัญชีธนาคาร กรุณาเพิ่มบัญชีที่หน้าโปรไฟล์ก่อน
-                                    </p>
+                                    <p>ยังไม่มีข้อมูลบัญชีธนาคาร</p>
                                 </div>
                             )}
                         </div>
-                    )}
+
+                        {/* My Bank Account visible to this dealer */}
+                        {!isOwnDealer && (
+                            <div style={{
+                                paddingTop: '1rem',
+                                borderTop: '1px solid var(--color-border)'
+                            }}>
+                                <h4 style={{ fontSize: '0.95rem', marginBottom: '0.5rem', color: 'var(--color-text)' }}>
+                                    <FiCreditCard style={{ verticalAlign: 'text-bottom', marginRight: '0.35rem' }} />
+                                    บัญชีของฉันที่เจ้ามือเห็น ({activeBankTabLabel})
+                                </h4>
+                                {userBankAccounts.length > 0 ? (
+                                    <>
+                                        {/* Current assigned bank display */}
+                                        {currentMemberBank && (
+                                            <div style={{ marginBottom: '0.75rem' }}>
+                                                <BankAccountCard bank={currentMemberBank} />
+                                            </div>
+                                        )}
+
+                                        {/* Dropdown to change */}
+                                        <div style={{ marginTop: '0.5rem' }}>
+                                            <label style={{
+                                                display: 'block',
+                                                color: 'var(--color-text-muted)',
+                                                fontSize: '0.85rem',
+                                                marginBottom: '0.35rem',
+                                                fontWeight: 500
+                                            }}>
+                                                เลือกบัญชีรับเงินสำหรับ{activeBankTabLabel} (หากไม่ระบุจะใช้บัญชีหลัก):
+                                            </label>
+                                            <select
+                                                className="form-input"
+                                                value={selectedMemberBankIdForTab}
+                                                onChange={(e) => handleUpdateMemberBank(e.target.value || null)}
+                                                disabled={savingBank}
+                                                style={{ width: '100%', fontSize: '0.9rem' }}
+                                            >
+                                                <option value="">ใช้บัญชีหลักของฉัน (Default)</option>
+                                                {userBankAccounts.map(bank => (
+                                                    <option key={bank.id} value={bank.id}>
+                                                        {bank.bank_name} - {bank.bank_account}
+                                                        {bank.is_default ? ' (หลัก)' : ''}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            {savingBank && (
+                                                <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '0.25rem', display: 'block' }}>
+                                                    กำลังบันทึก...
+                                                </span>
+                                            )}
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div className="empty-state small">
+                                        <p style={{ color: 'var(--color-text-muted)' }}>
+                                            ยังไม่มีบัญชีธนาคาร กรุณาเพิ่มบัญชีที่หน้าโปรไฟล์ก่อน
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </>
             ) : (
                 <>
