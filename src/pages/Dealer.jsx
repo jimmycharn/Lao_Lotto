@@ -2887,6 +2887,7 @@ export default function Dealer() {
                         .select('*', { count: 'exact' })
                         .eq('dealer_id', user.id)
                         .order('created_at', { ascending: false })
+                        .order('id', { ascending: false })
                         .range(from, to)
                 ),
                 supabase
@@ -2906,6 +2907,7 @@ export default function Dealer() {
                         .select('id, round_id, user_id, total_amount, total_commission, total_winnings, lottery_type, round_date, total_entries, open_time, close_time, lottery_name, winning_numbers', { count: 'exact' })
                         .eq('dealer_id', user.id)
                         .order('created_at', { ascending: false })
+                        .order('id', { ascending: false })
                         .range(from, to)
                 ),
                 fetchAllRows((from, to) =>
@@ -2914,6 +2916,7 @@ export default function Dealer() {
                         .select('id, round_id, user_id, amount, direction, payment_type, paid_at, notes, lottery_type, round_date', { count: 'exact' })
                         .eq('dealer_id', user.id)
                         .order('created_at', { ascending: false })
+                        .order('id', { ascending: false })
                         .range(from, to)
                 ),
                 fetchAllRows((from, to) =>
@@ -2922,6 +2925,7 @@ export default function Dealer() {
                         .select('id, round_id, upstream_dealer_name, amount, direction, payment_type, paid_at, notes, lottery_type, round_date', { count: 'exact' })
                         .eq('dealer_id', user.id)
                         .order('created_at', { ascending: false })
+                        .order('id', { ascending: false })
                         .range(from, to)
                 ),
                 needFallbackUpstreamSettings

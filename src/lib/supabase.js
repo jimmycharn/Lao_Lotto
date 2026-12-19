@@ -81,6 +81,19 @@ export async function fetchAllRows(queryBuilder, pageSize = 1000, concurrency = 
     return { data: allData, error: null }
   }
 
+  const dedupeById = (rows) => {
+    const seen = new Set()
+    const out = []
+    for (const r of rows) {
+      if (r && r.id != null) {
+        if (seen.has(r.id)) continue
+        seen.add(r.id)
+      }
+      out.push(r)
+    }
+    return out
+  }
+
   if (typeof firstRes.count === 'number') {
     if (firstRes.count <= pageSize) {
       return { data: allData, error: null }
@@ -98,7 +111,7 @@ export async function fetchAllRows(queryBuilder, pageSize = 1000, concurrency = 
       const results = await Promise.all(batch.map(([from, to]) => executePage(from, to)))
       for (const res of results) {
         if (res.error) {
-          return { data: allData.length > 0 ? allData : null, error: res.error }
+          return { data: allData.length > 0 ? dedupeById(allData) : null, error: res.error }
         }
         if (res.data && res.data.length > 0) {
           allData = allData.concat(res.data)
@@ -106,7 +119,7 @@ export async function fetchAllRows(queryBuilder, pageSize = 1000, concurrency = 
       }
     }
 
-    return { data: allData, error: null }
+    return { data: dedupeById(allData), error: null }
   }
 
   let from = pageSize
@@ -117,7 +130,7 @@ export async function fetchAllRows(queryBuilder, pageSize = 1000, concurrency = 
     const { data, error } = await executePage(from, to)
 
     if (error) {
-      return { data: allData.length > 0 ? allData : null, error }
+      return { data: allData.length > 0 ? dedupeById(allData) : null, error }
     }
 
     if (data && data.length > 0) {
@@ -132,5 +145,5 @@ export async function fetchAllRows(queryBuilder, pageSize = 1000, concurrency = 
     }
   }
 
-  return { data: allData, error: null }
+  return { data: dedupeById(allData), error: null }
 }
