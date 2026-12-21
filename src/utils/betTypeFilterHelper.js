@@ -46,10 +46,24 @@ export const LAO_HANOI_FILTER_BET_TYPES = [
     { id: '5_float', label: '5 ตัวลอย' }
 ]
 
-// 3. Stock Lottery Bet Types (2 Types)
+// 3. Stock Lottery Bet Types (16 Types — same as Thai without 3_bottom)
 export const STOCK_FILTER_BET_TYPES = [
+    { id: 'run_top', label: 'ลอยบน' },
+    { id: 'run_bottom', label: 'ลอยล่าง' },
+    { id: 'front_top_1', label: 'ปักหน้าบน' },
+    { id: 'middle_top_1', label: 'ปักกลางบน' },
+    { id: 'back_top_1', label: 'ปักหลังบน' },
+    { id: 'front_bottom_1', label: 'ปักหน้าล่าง' },
+    { id: 'back_bottom_1', label: 'ปักหลังล่าง' },
     { id: '2_top', label: '2 ตัวบน' },
-    { id: '2_bottom', label: '2 ตัวล่าง' }
+    { id: '2_front', label: '2 ตัวหน้า' },
+    { id: '2_center', label: '2 ตัวถ่าง' },
+    { id: '2_bottom', label: '2 ตัวล่าง' },
+    { id: '2_run', label: '2 ตัวลอย' },
+    { id: '3_top', label: '3 ตัวบน' },
+    { id: '3_tod', label: '3 ตัวโต๊ด' },
+    { id: '4_float', label: '4 ตัวลอย' },
+    { id: '5_float', label: '5 ตัวลอย' }
 ]
 
 export const FILTER_BET_TYPES_BY_LOTTERY = {
@@ -83,7 +97,11 @@ export const DIGIT_GROUPS_BY_LOTTERY = {
         { id: '5_digit', label: '5 ตัวทุกประเภท', shortLabel: '5 ตัว', types: ['5_float'] }
     ],
     stock: [
-        { id: '2_digit', label: '2 ตัวทุกประเภท', shortLabel: '2 ตัว', types: ['2_top', '2_bottom'] }
+        { id: '1_digit', label: '1 ตัวทุกประเภท', shortLabel: '1 ตัว', types: ['run_top', 'run_bottom', 'front_top_1', 'middle_top_1', 'back_top_1', 'front_bottom_1', 'back_bottom_1'] },
+        { id: '2_digit', label: '2 ตัวทุกประเภท', shortLabel: '2 ตัว', types: ['2_top', '2_front', '2_center', '2_bottom', '2_run'] },
+        { id: '3_digit', label: '3 ตัวทุกประเภท', shortLabel: '3 ตัว', types: ['3_top', '3_tod'] },
+        { id: '4_digit', label: '4 ตัวทุกประเภท', shortLabel: '4 ตัว', types: ['4_float'] },
+        { id: '5_digit', label: '5 ตัวทุกประเภท', shortLabel: '5 ตัว', types: ['5_float'] }
     ]
 }
 

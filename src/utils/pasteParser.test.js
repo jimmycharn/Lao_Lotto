@@ -2460,5 +2460,37 @@ describe('pasteParser - parseMultiLinePaste', () => {
         ])
       }
     })
+
+    it('should not merge /11=20 into =30*11 on compound slash stock paste (matches LINE Bot 33 items / 1030)', () => {
+      const text = "35×100/48'57'70×50/12'06'04'64'14×15/92'52'17×20/27'15×30/66'77'88'55=30/11=20/"
+      const res = parseMultiLinePaste(text, 'stock')
+      expect(res).toHaveLength(33)
+      const total = res.reduce((sum, item) => sum + item.amount, 0)
+      expect(total).toBe(1030)
+      expect(res.slice(-5).map(b => b.formattedLine)).toEqual([
+        '66=30 บน',
+        '77=30 บน',
+        '88=30 บน',
+        '55=30 บน',
+        '11=20 บน',
+      ])
+    })
+
+    it('should normalize 4-digit and 5-digit คูณชุด multiplier to actual 3-digit permutation count (e.g. 1234 20*6 -> 1234=20*24 คูณชุด)', () => {
+      const r4 = parseMultiLinePaste('1234 20*6', 'stock')
+      expect(r4).toHaveLength(1)
+      expect(r4[0].amount2).toBe(24)
+      expect(r4[0].formattedLine).toBe('1234=20*24 คูณชุด')
+
+      const r4Dup = parseMultiLinePaste('1123 20*6', 'stock')
+      expect(r4Dup).toHaveLength(1)
+      expect(r4Dup[0].amount2).toBe(12)
+      expect(r4Dup[0].formattedLine).toBe('1123=20*12 คูณชุด')
+
+      const r5 = parseMultiLinePaste('12345 10*6', 'stock')
+      expect(r5).toHaveLength(1)
+      expect(r5[0].amount2).toBe(60)
+      expect(r5[0].formattedLine).toBe('12345=10*60 คูณชุด')
+    })
   })
 })

@@ -453,7 +453,7 @@ function expandLines(rawLines, lotteryType = 'lao', settings) {
             const beforeEq = line.substring(0, eqIdx);
             let afterEq = line.substring(eqIdx + 1);
             afterEq = afterEq.replace(/(\d),(\d{3})/g, '$1$2');
-            afterEq = afterEq.replace(/(\d)\s*[/+]\s*(\d)(?!\s*=)/g, '$1*$2');
+            afterEq = afterEq.replace(/(\d)\s*[/+]\s*(\d+)(?!\d|\s*[=*×xX',])/g, '$1*$2');
             line = beforeEq + '=' + afterEq;
         }
         if (line.includes('/') || line.includes(',') || line.includes("'")) {
@@ -2197,7 +2197,7 @@ function determineBetType(numbers, numLen, amount1, amount2, amount3, hasChud, p
         const hasReverseOrPermInLine = /กลับ|คูณ|ประตู|ตู|ทุกตัว/i.test(rawLine);
         const isKunChud = (amount2 !== null) || hasMultiplierChud || isReverseBet || hasReverseOrPermInLine || (hasChud && !isLaoOrHanoi);
         if (isKunChud) {
-            const effectiveAmount2 = (hasChud || hasMultiplierChud || isReverseBet || hasReverseOrPermInLine || !amount2) ? get3DigitPermCount(numbers) : amount2;
+            const effectiveAmount2 = get3DigitPermCount(numbers);
             const typeLabel = 'คูณชุด';
             results.push({
                 numbers,
@@ -2239,7 +2239,7 @@ function determineBetType(numbers, numLen, amount1, amount2, amount3, hasChud, p
             return null;
         const hasReverseOrPermInLine = /กลับ|คูณ|ประตู|ตู|ทุกตัว/i.test(rawLine);
         if (amount2 !== null || hasChud || hasMultiplierChud || isReverseBet || hasReverseOrPermInLine) {
-            const effectiveAmount2 = (hasChud || hasMultiplierChud || isReverseBet || hasReverseOrPermInLine || !amount2) ? get3DigitPermCount(numbers) : amount2;
+            const effectiveAmount2 = get3DigitPermCount(numbers);
             const typeLabel = 'คูณชุด';
             results.push({
                 numbers,

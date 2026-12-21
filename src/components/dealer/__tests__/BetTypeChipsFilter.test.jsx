@@ -39,7 +39,7 @@ describe('BetTypeChipsFilter', () => {
         expect(html).toContain('ล้าง')
     })
 
-    it('renders stock lottery with 2 types and 2-digit group shortcut', () => {
+    it('renders stock lottery with 16 types and digit group shortcuts (no 3_bottom)', () => {
         const html = renderToString(
             <BetTypeChipsFilter
                 lotteryType="stock"
@@ -48,10 +48,12 @@ describe('BetTypeChipsFilter', () => {
             />
         )
         expect(html).toContain('2 ตัวบน')
-        expect(html).toContain('ประเภทเลขที่เลือก (1/2)')
+        expect(html).toContain('ประเภทเลขที่เลือก (1/16)')
         expect(html).toContain('เลือกทั้งหมด')
-        expect(html).toContain('(2)')
+        expect(html).toContain('(16)')
         expect(html).toContain('2 ตัวทุกประเภท')
+        expect(html).toContain('3 ตัวทุกประเภท')
+        expect(html).not.toContain('3 ตัวล่าง')
     })
 
     it('shows checkmark when all 2-digit bet types are selected', () => {

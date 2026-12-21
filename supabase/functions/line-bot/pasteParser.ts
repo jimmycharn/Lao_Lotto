@@ -2430,7 +2430,7 @@ function determineBetType(
         const hasReverseOrPermInLine = /กลับ|คูณ|ประตู|ตู|ทุกตัว/i.test(rawLine);
         const isKunChud = (amount2 !== null) || hasMultiplierChud || isReverseBet || hasReverseOrPermInLine || (hasChud && !isLaoOrHanoi);
         if (isKunChud) {
-            const effectiveAmount2 = (hasChud || hasMultiplierChud || isReverseBet || hasReverseOrPermInLine || !amount2) ? get3DigitPermCount(numbers) : amount2;
+            const effectiveAmount2 = get3DigitPermCount(numbers);
             const typeLabel = 'คูณชุด';
             results.push({
                 numbers,
@@ -2472,7 +2472,7 @@ function determineBetType(
 
         const hasReverseOrPermInLine = /กลับ|คูณ|ประตู|ตู|ทุกตัว/i.test(rawLine);
         if (amount2 !== null || hasChud || hasMultiplierChud || isReverseBet || hasReverseOrPermInLine) {
-            const effectiveAmount2 = (hasChud || hasMultiplierChud || isReverseBet || hasReverseOrPermInLine || !amount2) ? get3DigitPermCount(numbers) : amount2;
+            const effectiveAmount2 = get3DigitPermCount(numbers);
             const typeLabel = 'คูณชุด';
             results.push({
                 numbers,

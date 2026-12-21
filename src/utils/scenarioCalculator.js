@@ -90,10 +90,18 @@ export function deriveWinningNumbers(primaryNumber, lotteryType, bottomNumber = 
         }
         result.w3topSorted = result.w3top.split('').sort().join('')
     } else if (lt === 'stock') {
-        // Stock: primary is 2 digits
-        if (primaryNumber.length === 2) {
+        // Stock: primary is 3 digits (3_top) + bottomNumber is 2 digits (2_bottom)
+        // Backward-compatible fallback if legacy primaryNumber is 2 digits
+        if (primaryNumber.length === 3) {
+            result.w3top = primaryNumber
+            result.w2top = primaryNumber.slice(1)
+            result.w2front = primaryNumber.slice(0, 2)
+            result.w2center = primaryNumber[0] + primaryNumber[2]
+        } else if (primaryNumber.length === 2) {
             result.w2top = primaryNumber
         }
+        result.w2bottom = bottomNumber || ''
+        result.w3topSorted = result.w3top.split('').sort().join('')
     } else if (isMalayLottery(lt)) {
         // Malaysia 4D: primary = Prize 1 (A), bottomNumber = Prize 2 (B) (4 digits or 2 digits)
         if (primaryNumber.length === 4) {
@@ -527,19 +535,10 @@ export function buildBetItems(submissions, transfers, userSettingsMap, lotteryTy
 /**
  * Generate candidate winning numbers from actual bets
  * For Lao/Hanoi: 4-digit candidates
- * For Thai: 3-digit candidates (since 6-digit is too many)
- * For Stock: 2-digit candidates
+ * For Thai & Stock: 3-digit top candidates + 2-digit bottom candidates
  */
 export function generateCandidateNumbers(betItems, lotteryType) {
     const candidates = new Set()
-
-    if (lotteryType === 'stock') {
-        // Stock: only 2-digit, enumerate all 00-99
-        for (let i = 0; i < 100; i++) {
-            candidates.add(i.toString().padStart(2, '0'))
-        }
-        return [...candidates]
-    }
 
     if (isMalayLottery(lotteryType)) {
         const prizeA = new Set()
@@ -611,7 +610,7 @@ export function generateCandidateNumbers(betItems, lotteryType) {
         }
     }
 
-    if (lotteryType === 'thai') {
+    if (lotteryType === 'thai' || lotteryType === 'stock') {
         // Thai: We can't enumerate all 6-digit numbers (1M).
         // Strategy: derive 3-digit top scenarios from bets, then check all bets against each.
         // Also generate 2-digit bottom scenarios separately.

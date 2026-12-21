@@ -3719,7 +3719,8 @@ export default function RoundAccordionItem({
         } else if (lt === 'lao' || lt === 'hanoi') {
             primaryNumber = wn['4_set'] || ''
         } else if (lt === 'stock') {
-            primaryNumber = wn['2_top'] || ''
+            primaryNumber = wn['3_top'] || wn['2_top'] || ''
+            bottomNumber = wn['2_bottom'] || ''
         }
         const winNums = primaryNumber ? deriveWinningNumbers(primaryNumber, lt, bottomNumber) : null
         // Get payout rate from user settings if available
@@ -3801,7 +3802,8 @@ export default function RoundAccordionItem({
         } else if (lt === 'lao' || lt === 'hanoi') {
             primaryNumber = wn['4_set'] || ''
         } else if (lt === 'stock') {
-            primaryNumber = wn['2_top'] || ''
+            primaryNumber = wn['3_top'] || wn['2_top'] || ''
+            bottomNumber = wn['2_bottom'] || ''
         }
         if (!primaryNumber) return null
         const winNums = deriveWinningNumbers(primaryNumber, lt, bottomNumber)

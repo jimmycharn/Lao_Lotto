@@ -641,9 +641,9 @@ function formatWinningNumbersForDisplay(winningNumbers: any, lotteryType: string
     const bot2 = winningNumbers['2_bottom'] || '-';
     return `${top6} / ${bot2}`;
   } else if (typeLower === 'stock') {
-    const top2 = winningNumbers['2_top'] || '-';
+    const top = winningNumbers['3_top'] || winningNumbers['2_top'] || '-';
     const bot2 = winningNumbers['2_bottom'] || '-';
-    return `${top2} / ${bot2}`;
+    return `${top} / ${bot2}`;
   }
   return typeof winningNumbers === 'string' ? winningNumbers : JSON.stringify(winningNumbers);
 }
@@ -9000,7 +9000,7 @@ serve(async (req) => {
                 primaryNumber = winNumbers['4_set'] || null;
                 secondaryNumber = winNumbers['2_bottom'] || null;
               } else if (lottery_type === 'stock') {
-                primaryNumber = winNumbers['2_top'] || null;
+                primaryNumber = winNumbers['3_top'] || winNumbers['2_top'] || null;
                 secondaryNumber = winNumbers['2_bottom'] || null;
               } else if (isMalayLotteryType(lottery_type)) {
                 primaryNumber = winNumbers['prize_1'] || null;
@@ -9194,7 +9194,7 @@ serve(async (req) => {
 You MUST respond with a JSON object in this format (no markdown, no explanations, no trailing text):
 For Lao/Hanoi: {"success":true,"found":true,"source_url":"https://...","numbers":{"primary_4_digit":"1234"}}
 For Thai: {"success":true,"found":true,"source_url":"https://...","numbers":{"official_6_digit":"123456","bottom_2_digit":"78","three_digit_front":["123","456"],"three_digit_back":["789","012"]}}
-For Stock: {"success":true,"found":true,"source_url":"https://...","numbers":{"index_2_digit":"56","change_2_digit":"78"}}
+For Stock: {"success":true,"found":true,"source_url":"https://...","numbers":{"top_3_digit":"321","change_2_digit":"25"}}
 For Malaysia 4D (Magnum 4D / Sports Toto / Da Ma Cai): {"success":true,"found":true,"source_url":"https://...","numbers":{"prize_1":"1234","prize_2":"5678","prize_3":"9012","special":["1111","2222","3333","4444","5555","6666","7777","8888","9999","0000"],"consolation":["1010","2020","3030","4040","5050","6060","7070","8080","9090","0101"]}}
 If not found, return: {"success":true,"found":false}
 
@@ -9299,13 +9299,19 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                     };
                   }
                 } else if (lottery_type === 'stock') {
-                  primaryNumber = raw.index_2_digit || null;
-                  secondaryNumber = raw.change_2_digit || null;
+                  primaryNumber = raw.top_3_digit || raw.index_3_digit || raw.index_2_digit || null;
+                  secondaryNumber = raw.change_2_digit || raw.bottom_2_digit || null;
                   if (primaryNumber && secondaryNumber) {
-                    derivedAll = {
-                      '2_top': primaryNumber,
-                      '2_bottom': secondaryNumber
-                    };
+                    derivedAll = primaryNumber.length === 3
+                      ? {
+                          '3_top': primaryNumber,
+                          '2_top': primaryNumber.slice(-2),
+                          '2_bottom': secondaryNumber
+                        }
+                      : {
+                          '2_top': primaryNumber,
+                          '2_bottom': secondaryNumber
+                        };
                   }
                 } else if (isMalayLotteryType(lottery_type)) {
                   const clean4D = (v: unknown) => {

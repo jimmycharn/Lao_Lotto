@@ -72,11 +72,19 @@ describe('betTypeFilterHelper', () => {
             expect(types[0].label).toBe('เลข 4ตัวชุด')
         })
 
-        it('should return exactly 2 bet types for Stock lottery', () => {
+        it('should return exactly 16 bet types for Stock lottery (same as Thai without 3_bottom)', () => {
             const types = getFilterBetTypes('stock')
-            expect(types.length).toBe(2)
-            const labels = types.map(t => t.label)
-            expect(labels).toEqual(['2 ตัวบน', '2 ตัวล่าง'])
+            expect(types.length).toBe(16)
+            const ids = types.map(t => t.id)
+            expect(ids).toContain('3_top')
+            expect(ids).toContain('3_tod')
+            expect(ids).toContain('2_top')
+            expect(ids).toContain('2_front')
+            expect(ids).toContain('2_center')
+            expect(ids).toContain('2_bottom')
+            expect(ids).toContain('4_float')
+            expect(ids).toContain('5_float')
+            expect(ids).not.toContain('3_bottom')
         })
 
         it('should fallback to Thai lottery types for unknown lottery type', () => {
@@ -102,10 +110,11 @@ describe('betTypeFilterHelper', () => {
             expect(g4.types).toEqual(['4_set', '4_float'])
         })
 
-        it('should return 1 group for stock lottery (2_digit only)', () => {
+        it('should return 5 digit groups for stock lottery (same as Thai without 3_bottom)', () => {
             const groups = getDigitGroups('stock')
-            expect(groups.length).toBe(1)
-            expect(groups[0].types).toEqual(['2_top', '2_bottom'])
+            expect(groups.length).toBe(5)
+            const g3 = groups.find(g => g.id === '3_digit')
+            expect(g3.types).toEqual(['3_top', '3_tod'])
         })
     })
 

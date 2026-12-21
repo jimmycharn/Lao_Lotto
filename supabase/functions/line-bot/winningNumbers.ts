@@ -68,10 +68,11 @@ export function parseWinningNumbers(param: string, lotteryType: string): any | n
   } else if (typeLower === 'thai') {
     return parseThaiWinningNumbers(clean);
   } else if (typeLower === 'stock') {
-    const match = clean.match(/^(\d{2})\/(\d{2})$/);
+    const match = clean.match(/^(\d{3})\/(\d{2})$/);
     if (match) {
       return {
-        '2_top': match[1],
+        '3_top': match[1],
+        '2_top': match[1].slice(-2),
         '2_bottom': match[2]
       };
     }
@@ -95,7 +96,7 @@ export function getWinningNumberFormatHelp(lotteryType: string): string {
       `  (3 ตัวล่าง ใส่ได้สูงสุด ${THAI_MAX_3_BOTTOM} ชุด)`;
   }
   if (typeLower === 'stock') {
-    return `สำหรับหวยหุ้น ระบุ [2 ตัวบน]/[2 ตัวล่าง]\nเช่น /สรุป 25/49`;
+    return `สำหรับหวยหุ้น ระบุ [3 ตัวบน]/[2 ตัวล่าง]\nเช่น /สรุป 321/25`;
   }
   return `หวยประเภท ${lotteryType.toUpperCase()} ยังไม่รองรับการประกาศผลผ่านคำสั่ง /สรุป`;
 }

@@ -22,7 +22,7 @@ export default function ResultsModal({ round, onClose }) {
 
     const [laoForm, setLaoForm] = useState({ '4_set': '' })
     const [hanoiForm, setHanoiForm] = useState({ '4_set': '', '2_bottom': '' })
-    const [stockForm, setStockForm] = useState({ '2_top': '', '2_bottom': '' })
+    const [stockForm, setStockForm] = useState({ '3_top': '', '2_bottom': '' })
     const [malayForm, setMalayForm] = useState({
         prize_1: '',
         prize_2: '',
@@ -52,7 +52,7 @@ export default function ResultsModal({ round, onClose }) {
             } else if (lotteryType === 'hanoi') {
                 setHanoiForm({ '4_set': wn['4_set'] || '', '2_bottom': wn['2_bottom'] || '' })
             } else if (lotteryType === 'stock') {
-                setStockForm({ '2_top': wn['2_top'] || '', '2_bottom': wn['2_bottom'] || '' })
+                setStockForm({ '3_top': wn['3_top'] || wn['2_top'] || '', '2_bottom': wn['2_bottom'] || '' })
             } else if (isMalay) {
                 setMalayForm({
                     prize_1: wn.prize_1 || '',
@@ -86,6 +86,12 @@ export default function ResultsModal({ round, onClose }) {
             return {
                 '2_top': six.length >= 2 ? six.slice(-2) : '',
                 '3_top': six.length >= 3 ? six.slice(-3) : ''
+            }
+        }
+        if (lotteryType === 'stock') {
+            const top3 = stockForm['3_top'] || ''
+            return {
+                '2_top': top3.length >= 2 ? top3.slice(-2) : ''
             }
         }
         if (isMalay) {
@@ -134,9 +140,17 @@ export default function ResultsModal({ round, onClose }) {
             }
         }
         if (lotteryType === 'stock') {
+            const top3 = stockForm['3_top'] || ''
             return {
-                '2_top': stockForm['2_top'],
+                '3_top': top3,
+                '2_top': derived['2_top'] || (top3.length >= 2 ? top3.slice(-2) : ''),
                 '2_bottom': stockForm['2_bottom']
+            }
+        }
+        if (lotteryType === 'stock') {
+            const top3 = stockForm['3_top'] || ''
+            return {
+                '2_top': top3.length >= 2 ? top3.slice(-2) : ''
             }
         }
         if (isMalay) {
@@ -328,11 +342,16 @@ export default function ResultsModal({ round, onClose }) {
 
                     {lotteryType === 'stock' && (
                         <div className="results-form results-form-stock">
-                            <p className="form-note">หวยหุ้น - แทงเลข 2 ตัว บนและล่าง</p>
+                            <p className="form-note">หวยหุ้น - กรอกรางวัล 3 ตัวบน และ 2 ตัวล่าง (2 ตัวบนคำนวณอัตโนมัติจาก 2 ตัวท้ายของ 3 ตัวบน)</p>
                             <div className="stock-inputs-row">
-                                {renderNumberInput('2 ตัวบน', stockForm['2_top'], val => setStockForm({ ...stockForm, '2_top': val }), 2, '00')}
+                                {renderNumberInput('3 ตัวบน', stockForm['3_top'], val => setStockForm({ ...stockForm, '3_top': val }), 3, '000')}
                                 {renderNumberInput('2 ตัวล่าง', stockForm['2_bottom'], val => setStockForm({ ...stockForm, '2_bottom': val }), 2, '00')}
                             </div>
+                            {stockForm['3_top'].length >= 2 && (
+                                <div className="derived-inline">
+                                    <span>→ 2 ตัวบน: <strong>{derived['2_top']}</strong></span>
+                                </div>
+                            )}
                         </div>
                     )}
 

@@ -495,22 +495,22 @@ export default function AICrawlerTab({
                             {manualLotteryType === 'stock' && (
                                 <div className="form-row">
                                     <div className="form-group">
-                                        <label>เลข 2 ตัวบน (index) *</label>
+                                        <label>เลข 3 ตัวบน *</label>
                                         <input
                                             type="text"
-                                            maxLength={2}
-                                            placeholder="เช่น 56"
+                                            maxLength={3}
+                                            placeholder="เช่น 321"
                                             value={manualInputs.index_2_digit || ''}
                                             onChange={e => handleManualInputChange('index_2_digit', e.target.value)}
                                             style={{ fontFamily: 'monospace', fontSize: '1.1rem' }}
                                         />
                                     </div>
                                     <div className="form-group">
-                                        <label>เลข 2 ตัวล่าง (change)</label>
+                                        <label>เลข 2 ตัวล่าง</label>
                                         <input
                                             type="text"
                                             maxLength={2}
-                                            placeholder="เช่น 78"
+                                            placeholder="เช่น 25"
                                             value={manualInputs.change_2_digit || ''}
                                             onChange={e => handleManualInputChange('change_2_digit', e.target.value)}
                                             style={{ fontFamily: 'monospace', fontSize: '1.1rem' }}

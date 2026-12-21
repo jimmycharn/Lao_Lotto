@@ -109,9 +109,16 @@ export function deriveWinningNumbers(primaryNumber: string, lotteryType: string,
     }
     result.w3topSorted = result.w3top.split('').sort().join('');
   } else if (lt === 'stock') {
-    if (primaryNumber.length === 2) {
+    if (primaryNumber.length === 3) {
+      result.w3top = primaryNumber;
+      result.w2top = primaryNumber.slice(1);
+      result.w2front = primaryNumber.slice(0, 2);
+      result.w2center = primaryNumber[0] + primaryNumber[2];
+    } else if (primaryNumber.length === 2) {
       result.w2top = primaryNumber;
     }
+    result.w2bottom = bottomNumber || '';
+    result.w3topSorted = result.w3top.split('').sort().join('');
   }
 
   return result;
@@ -468,14 +475,7 @@ export function buildBetItems(submissions: any[], transfers: any[], userSettings
 export function generateCandidateNumbers(betItems: BetItem[], lotteryType: string) {
   const candidates = new Set<string>();
 
-  if (lotteryType === 'stock') {
-    for (let i = 0; i < 100; i++) {
-      candidates.add(i.toString().padStart(2, '0'));
-    }
-    return [...candidates];
-  }
-
-  if (lotteryType === 'thai') {
+  if (lotteryType === 'thai' || lotteryType === 'stock') {
     const top3Candidates = new Set<string>();
     betItems.forEach(b => {
       if ((b.bet_type === '3_top' || b.bet_type === '3_straight') && b.numbers.length === 3) {

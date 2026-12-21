@@ -4431,11 +4431,14 @@ export default function UserDashboard() {
                                                                 {(() => {
                                                                     const isLaoHanoi = ['lao', 'hanoi'].includes(round.lottery_type)
                                                                     const isThai = round.lottery_type === 'thai'
+                                                                    const isStock = round.lottery_type === 'stock'
                                                                     const displayOrder = isLaoHanoi
                                                                         ? ['4_set', '3_top', '2_top', '2_bottom']
                                                                         : isThai
                                                                             ? ['6_top', '3_bottom', '2_bottom']
-                                                                            : ['6_top', '3_top', '2_bottom', '3_bottom']
+                                                                            : isStock
+                                                                                ? ['3_top', '2_top', '2_bottom']
+                                                                                : ['6_top', '3_top', '2_bottom', '3_bottom']
 
                                                                     const betTypeLabels = {
                                                                         '6_top': 'รางวัลที่ 1',

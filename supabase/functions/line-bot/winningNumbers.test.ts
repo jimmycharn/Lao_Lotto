@@ -97,15 +97,17 @@ describe('parseWinningNumbers - thai three-part (123456/124,456,254,784/25)', ()
 })
 
 describe('parseWinningNumbers - stock', () => {
-    it('parses 2 ตัวบน / 2 ตัวล่าง', () => {
-        expect(parseWinningNumbers('25/49', 'stock')).toEqual({
-            '2_top': '25',
-            '2_bottom': '49'
+    it('parses 3 ตัวบน / 2 ตัวล่าง and derives 2 ตัวบน from last 2 digits', () => {
+        expect(parseWinningNumbers('321/25', 'stock')).toEqual({
+            '3_top': '321',
+            '2_top': '21',
+            '2_bottom': '25'
         })
     })
 
-    it('rejects a missing separator', () => {
-        expect(parseWinningNumbers('2549', 'stock')).toBeNull()
+    it('rejects old 2-digit top format and missing separator', () => {
+        expect(parseWinningNumbers('25/49', 'stock')).toBeNull()
+        expect(parseWinningNumbers('32125', 'stock')).toBeNull()
     })
 })
 
@@ -144,7 +146,7 @@ describe('getWinningNumberFormatHelp', () => {
     })
 
     it('shows the stock example', () => {
-        expect(getWinningNumberFormatHelp('stock')).toContain('25/49')
+        expect(getWinningNumberFormatHelp('stock')).toContain('321/25')
     })
 
     it('explains that other types are unsupported', () => {

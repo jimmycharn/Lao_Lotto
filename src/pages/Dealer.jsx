@@ -10437,8 +10437,19 @@ function MemberSettings({ member, onClose, isInline = false }) {
             '5_run': { commission: 15, payout: 10 }
         },
         stock: {
+            'run_top': { commission: 15, payout: 3 },
+            'run_bottom': { commission: 15, payout: 4 },
+            'pak_top': { commission: 15, payout: 8 },
+            'pak_bottom': { commission: 15, payout: 6 },
             '2_top': { commission: 15, payout: 65 },
-            '2_bottom': { commission: 15, payout: 65 }
+            '2_front': { commission: 15, payout: 65 },
+            '2_center': { commission: 15, payout: 65 },
+            '2_run': { commission: 15, payout: 10 },
+            '2_bottom': { commission: 15, payout: 65 },
+            '3_top': { commission: 30, payout: 550 },
+            '3_tod': { commission: 15, payout: 100 },
+            '4_run': { commission: 15, payout: 20 },
+            '5_run': { commission: 15, payout: 10 }
         }
     })
 
@@ -10497,8 +10508,19 @@ function MemberSettings({ member, onClose, isInline = false }) {
             '5_run': '5 ตัวลอย'
         },
         stock: {
+            'run_top': 'ลอยบน',
+            'run_bottom': 'ลอยล่าง',
+            'pak_top': 'ปักบน',
+            'pak_bottom': 'ปักล่าง',
             '2_top': '2 ตัวบน',
-            '2_bottom': '2 ตัวล่าง'
+            '2_front': '2 ตัวหน้า',
+            '2_center': '2 ตัวถ่าง',
+            '2_run': '2 ตัวลอย',
+            '2_bottom': '2 ตัวล่าง',
+            '3_top': '3 ตัวบน',
+            '3_tod': '3 ตัวโต๊ด',
+            '4_run': '4 ตัวลอย',
+            '5_run': '5 ตัวลอย'
         }
     }
 

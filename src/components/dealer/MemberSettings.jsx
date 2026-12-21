@@ -119,8 +119,19 @@ export default function MemberSettings({
         stock: {
             bonusEnabled: false,
             returnExcessOnOverflow: false,
+            'run_top': { commission: 10, payout: 3, bonus: 0 },
+            'run_bottom': { commission: 10, payout: 4, bonus: 0 },
+            'pak_top': { commission: 15, payout: 8, bonus: 0 },
+            'pak_bottom': { commission: 15, payout: 6, bonus: 0 },
             '2_top': { commission: 15, payout: 65, bonus: 0 },
-            '2_bottom': { commission: 15, payout: 65, bonus: 0 }
+            '2_front': { commission: 15, payout: 65, bonus: 0 },
+            '2_center': { commission: 15, payout: 65, bonus: 0 },
+            '2_run': { commission: 15, payout: 10, bonus: 0 },
+            '2_bottom': { commission: 15, payout: 65, bonus: 0 },
+            '3_top': { commission: 30, payout: 550, bonus: 0 },
+            '3_tod': { commission: 15, payout: 100, bonus: 0 },
+            '4_float': { commission: 15, payout: 20, bonus: 0 },
+            '5_float': { commission: 15, payout: 10, bonus: 0 }
         },
         malay: {
             bonusEnabled: false,
@@ -371,8 +382,19 @@ export default function MemberSettings({
             '5_float': '5 ตัวลอย'
         },
         stock: {
+            'run_top': 'ลอยบน',
+            'run_bottom': 'ลอยล่าง',
+            'pak_top': 'ปักบน',
+            'pak_bottom': 'ปักล่าง',
             '2_top': '2 ตัวบน',
-            '2_bottom': '2 ตัวล่าง'
+            '2_front': '2 ตัวหน้า',
+            '2_center': '2 ตัวถ่าง',
+            '2_run': '2 ตัวลอย',
+            '2_bottom': '2 ตัวล่าง',
+            '3_top': '3 ตัวบน',
+            '3_tod': '3 ตัวโต๊ด',
+            '4_float': '4 ตัวลอย',
+            '5_float': '5 ตัวลอย'
         },
         malay: {
             '4_a1': '4 ตัว A1 (รางวัลที่ 1)',

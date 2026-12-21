@@ -119,7 +119,8 @@ export default function SummaryModal({ round, onClose }) {
         } else if (lt === 'lao' || lt === 'hanoi') {
             primaryNumber = wn['4_set'] || ''
         } else if (lt === 'stock') {
-            primaryNumber = wn['2_top'] || ''
+            primaryNumber = wn['3_top'] || wn['2_top'] || ''
+            bottomNumber = wn['2_bottom'] || ''
         }
         const winNums = primaryNumber ? deriveWinningNumbers(primaryNumber, lt, bottomNumber) : null
         const lotteryKey = getLotteryTypeKey(lt)

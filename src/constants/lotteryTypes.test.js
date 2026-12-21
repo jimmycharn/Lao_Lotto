@@ -166,11 +166,15 @@ describe('getDefaultLimitsForType', () => {
         expect(limits).toHaveProperty('run_top', 5000)
     })
 
-    it('returns limits for stock lottery', () => {
+    it('returns limits for stock lottery (same as thai without 3_bottom)', () => {
         const limits = getDefaultLimitsForType('stock')
-        expect(Object.keys(limits)).toHaveLength(2)
+        expect(Object.keys(limits)).toHaveLength(13)
+        expect(limits).toHaveProperty('run_top', 5000)
         expect(limits).toHaveProperty('2_top', 1000)
         expect(limits).toHaveProperty('2_bottom', 1000)
+        expect(limits).toHaveProperty('3_top', 500)
+        expect(limits).toHaveProperty('3_tod', 1000)
+        expect(limits).not.toHaveProperty('3_bottom')
     })
 
     it('returns empty object for unknown type', () => {

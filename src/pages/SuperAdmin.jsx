@@ -816,14 +816,14 @@ export default function SuperAdmin() {
                     '2_bottom': secondary_number
                 }
             } else if (manualLotteryType === 'stock') {
-                const index2 = (manualInputs.index_2_digit || '').trim()
+                const top3 = (manualInputs.index_2_digit || '').trim()
                 const change2 = (manualInputs.change_2_digit || '').trim()
-                if (!/^\d{2}$/.test(index2)) { toast.error('เลข 2 ตัวบน (index) ต้องเป็นตัวเลข 2 หลัก'); setManualSaving(false); return }
-                if (change2 && !/^\d{2}$/.test(change2)) { toast.error('เลข 2 ตัวล่าง (change) ต้องเป็นตัวเลข 2 หลัก'); setManualSaving(false); return }
+                if (!/^\d{3}$/.test(top3)) { toast.error('เลข 3 ตัวบน ต้องเป็นตัวเลข 3 หลัก'); setManualSaving(false); return }
+                if (change2 && !/^\d{2}$/.test(change2)) { toast.error('เลข 2 ตัวล่าง ต้องเป็นตัวเลข 2 หลัก'); setManualSaving(false); return }
 
-                primary_number = index2
+                primary_number = top3
                 secondary_number = change2 || null
-                derivedAll = { '2_top': index2, '2_bottom': change2 || null }
+                derivedAll = { '3_top': top3, '2_top': top3.slice(-2), '2_bottom': change2 || null }
             } else if (isMalayLottery(manualLotteryType)) {
                 const p1 = (manualInputs.prize_1 || '').trim()
                 const p2 = (manualInputs.prize_2 || '').trim()
