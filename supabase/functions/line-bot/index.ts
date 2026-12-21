@@ -12837,24 +12837,65 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
                 continue;
               }
 
-              // Fetch history list from round_history
-              let query = supabase
-                .from('round_history')
-                .select('*')
-                .eq('dealer_id', dealerId);
-
-              if (filterLotteryType) {
-                query = query.eq('lottery_type', filterLotteryType);
-              }
-
-              query = query.order('created_at', { ascending: false });
-
-              const { data: dbHistoryList, error: historyErr } = await query;
+              // Fetch history list from round_history (paginated to bypass 1,000-row cap)
+              const { data: dbHistoryList, error: historyErr } = await fetchAllRows(
+                (from, to) => {
+                  let q = supabase
+                    .from('round_history')
+                    .select('*')
+                    .eq('dealer_id', dealerId);
+                  if (filterLotteryType) {
+                    q = q.eq('lottery_type', filterLotteryType);
+                  }
+                  return q
+                    .order('created_at', { ascending: false })
+                    .order('id', { ascending: false })
+                    .range(from, to);
+                }
+              );
 
               if (historyErr) {
                 console.error('Error fetching round history for bot:', historyErr);
                 await sendLineReply(replyToken, `❌ เกิดข้อผิดพลาดในการดึงข้อมูลประวัติกำไร/ขาดทุน`);
                 continue;
+              }
+
+              // Fetch user_round_history (paginated) to match Web App Dealer.jsx commission & winnings calculation
+              const { data: allUserHistoriesRaw } = await fetchAllRows(
+                (from, to) => {
+                  let uq = supabase
+                    .from('user_round_history')
+                    .select('id, round_id, lottery_type, round_date, total_amount, total_commission, total_winnings')
+                    .eq('dealer_id', dealerId);
+                  if (filterLotteryType) {
+                    uq = uq.eq('lottery_type', filterLotteryType);
+                  }
+                  return uq
+                    .order('created_at', { ascending: false })
+                    .order('id', { ascending: false })
+                    .range(from, to);
+                }
+              );
+
+              const seenUhIds = new Set<string>();
+              const uhByRoundId = new Map<string, any[]>();
+              const uhByTypeDate = new Map<string, any[]>();
+              for (const uh of (allUserHistoriesRaw || [])) {
+                if (uh.id) {
+                  if (seenUhIds.has(String(uh.id))) continue;
+                  seenUhIds.add(String(uh.id));
+                }
+                if (uh.round_id) {
+                  const rid = String(uh.round_id);
+                  if (!uhByRoundId.has(rid)) uhByRoundId.set(rid, []);
+                  uhByRoundId.get(rid)!.push(uh);
+                }
+                const rDate = uh.round_date ? String(uh.round_date).split('T')[0] : null;
+                if (uh.lottery_type && rDate) {
+                  const tdKey = `${uh.lottery_type}|${rDate}`;
+                  if (!uhByTypeDate.has(tdKey)) uhByTypeDate.set(tdKey, []);
+                  uhByTypeDate.get(tdKey)!.push(uh);
+                }
               }
 
               // Fetch active announced rounds from lottery_rounds
@@ -13249,9 +13290,40 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               for (const h of historyList) {
                 totalRounds++;
                 totalEntries += (h.total_entries || 0);
-                totalAmount += parseFloat(h.total_amount || 0);
-                totalCommission += parseFloat(h.total_commission || 0);
-                totalPayout += parseFloat(h.total_payout || 0);
+                const hAmt = parseFloat(h.total_amount || 0);
+                let hComm = parseFloat(h.total_commission || 0);
+                let hPay = parseFloat(h.total_payout || 0);
+
+                // Match Web App Dealer.jsx: prefer user_round_history sum when available, else fallback to 20% if 0
+                let matchedUh: any[] = [];
+                if (h.round_id && uhByRoundId.has(String(h.round_id))) {
+                  matchedUh = uhByRoundId.get(String(h.round_id))!;
+                } else if (h.id && uhByRoundId.has(String(h.id))) {
+                  matchedUh = uhByRoundId.get(String(h.id))!;
+                } else {
+                  const hCloseDate = h.close_time
+                    ? new Date(new Date(h.close_time).getTime() + 7 * 60 * 60 * 1000).toISOString().split('T')[0]
+                    : (h.round_date ? String(h.round_date).split('T')[0] : null);
+                  if (h.lottery_type && hCloseDate) {
+                    matchedUh = uhByTypeDate.get(`${h.lottery_type}|${hCloseDate}`) || [];
+                  }
+                }
+
+                if (matchedUh.length > 0) {
+                  hComm = matchedUh.reduce((sum: number, u: any) => {
+                    const c = Number(u.total_commission || 0);
+                    if (c > 0) return sum + c;
+                    const uAmt = Number(u.total_amount || 0);
+                    return sum + (uAmt > 0 ? Math.round(uAmt * 0.20) : 0);
+                  }, 0);
+                  hPay = matchedUh.reduce((sum: number, u: any) => sum + Number(u.total_winnings || 0), 0);
+                } else if (!hComm && hAmt > 0) {
+                  hComm = Math.round(hAmt * 0.20);
+                }
+
+                totalAmount += hAmt;
+                totalCommission += hComm;
+                totalPayout += hPay;
 
                 const hTransferred = parseFloat(h.transferred_amount || 0);
                 const hUpstreamComm = parseFloat(h.upstream_commission || 0) > 0
