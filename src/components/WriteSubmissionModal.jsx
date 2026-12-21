@@ -487,6 +487,14 @@ export default function WriteSubmissionModal({
     selectedMember = null,
     onMemberChange = null,
     isDealerMode = false,
+    // Advance transfer mode props (reuses WriteSubmissionModal UI for pre-layoff)
+    isAdvanceTransferMode = false,
+    modalTitle = null,
+    selectorLabel = 'สมาชิก:',
+    selectorPlaceholder = 'เลือกสมาชิก',
+    selectorSearchPlaceholder = 'พิมพ์ค้นหาชื่อ / เบอร์โทร...',
+    selectorEmptyText = 'ไม่พบรายชื่อสมาชิก',
+    selectorStatusNote = null,
     // Bonus settings: { bonusEnabled, betTypeBonus: { '3_top': 10, '2_top': 5, ... } }
     bonusSettings = null
 }) {
@@ -710,7 +718,7 @@ export default function WriteSubmissionModal({
 
     // Load number limits once when modal opens or roundInfo changes
     useEffect(() => {
-        if (!isOpen || !roundInfo?.id) {
+        if (!isOpen || !roundInfo?.id || isAdvanceTransferMode) {
             cachedLimitsRef.current = null
             return
         }
@@ -741,7 +749,7 @@ export default function WriteSubmissionModal({
     // Uses in-memory cached limits to avoid redundant DB queries on every keystroke
     // Returns: { allowed: boolean, blocked: string[], limitedInfo: string[] }
     const checkLineAgainstLimits = useCallback(async (lineStr, explicitLimits = null) => {
-        if (!roundInfo?.id) return { allowed: true, blocked: [], limitedInfo: [] }
+        if (!roundInfo?.id || isAdvanceTransferMode) return { allowed: true, blocked: [], limitedInfo: [] }
 
         const parsed = parseLine(lineStr)
         if (!parsed || parsed.error) return { allowed: true, blocked: [], limitedInfo: [] }
@@ -2419,7 +2427,7 @@ export default function WriteSubmissionModal({
             roundInfo?.status === 'announced'
         )
 
-        if (isPastClose && !force) {
+        if (isPastClose && !force && !isAdvanceTransferMode) {
             setError('หมดเวลาส่งเลขแล้ว งวดนี้ปิดรับแล้ว')
             setIsClosedRoundError(true)
             playSound('error')
@@ -2964,7 +2972,7 @@ export default function WriteSubmissionModal({
                 {/* Header */}
                 <div className="write-modal-header">
                     <div className="header-left">
-                        <h3>{isEditMode ? '✏️ แก้ไขโพย' : '🖊️ เขียนโพย'}</h3>
+                        <h3>{modalTitle || (isEditMode ? '✏️ แก้ไขโพย' : '🖊️ เขียนโพย')}</h3>
                         {roundInfo && (
                             <span className="header-round-subtitle">{roundInfo.name}</span>
                         )}
@@ -3064,6 +3072,7 @@ export default function WriteSubmissionModal({
                             </button>
                         )}
                     </div>
+                    {!isAdvanceTransferMode && (
                     <label
                         title="ชำระเงินแล้ว"
                         style={{
@@ -3090,6 +3099,7 @@ export default function WriteSubmissionModal({
                             ฿
                         </span>
                     </label>
+                    )}
                     {/* Bonus toggle button */}
                     {bonusSettings && (
                         <label
@@ -3131,10 +3141,10 @@ export default function WriteSubmissionModal({
                     )}
                 </div>
 
-                {/* Member Selector + Save Button for Dealer Mode */}
+                {/* Member / Upstream Dealer Selector + Save Button for Dealer Mode */}
                 {isDealerMode && allMembers.length > 0 && onMemberChange && (
                     <div className="write-modal-member-row">
-                        <label>สมาชิก:</label>
+                        <label>{selectorLabel}</label>
                         <div className="member-combobox-wrapper" ref={memberComboboxRef}>
                             {!isMemberDropdownOpen ? (
                                 <button
@@ -3152,10 +3162,10 @@ export default function WriteSubmissionModal({
                                             }
                                         }, 50)
                                     }}
-                                    title="กด F4 หรือคลิกเพื่อค้นหาสมาชิก"
+                                    title={`กด F4 หรือคลิกเพื่อค้นหา${selectorLabel.replace(':', '')}`}
                                 >
                                     <span className="member-selected-name">
-                                        {selectedMember?.full_name || selectedMember?.email || selectedMember?.id || 'เลือกสมาชิก'}
+                                        {selectedMember?.full_name || selectedMember?.email || selectedMember?.id || selectorPlaceholder}
                                     </span>
                                     <span className="member-shortcut-badge">F4</span>
                                     <span className="member-dropdown-arrow">▼</span>
@@ -3166,7 +3176,7 @@ export default function WriteSubmissionModal({
                                         ref={memberSearchInputRef}
                                         type="text"
                                         className="member-search-input"
-                                        placeholder="พิมพ์ค้นหาชื่อ / เบอร์โทร..."
+                                        placeholder={selectorSearchPlaceholder}
                                         value={memberSearchQuery}
                                         onChange={(e) => {
                                             setMemberSearchQuery(e.target.value)
@@ -3188,7 +3198,7 @@ export default function WriteSubmissionModal({
                                                 </div>
                                             ))
                                         ) : (
-                                            <div className="member-dropdown-empty">ไม่พบรายชื่อสมาชิก</div>
+                                            <div className="member-dropdown-empty">{selectorEmptyText}</div>
                                         )}
                                     </div>
                                 </div>
@@ -3203,6 +3213,11 @@ export default function WriteSubmissionModal({
                                 {submitting ? '...' : 'บันทึก'}
                             </button>
                         )}
+                    </div>
+                )}
+                {selectorStatusNote && (
+                    <div style={{ padding: '0 0.75rem 0.45rem', fontSize: '0.78rem' }}>
+                        {selectorStatusNote}
                     </div>
                 )}
                 {/* Save button for dealer mode without members */}

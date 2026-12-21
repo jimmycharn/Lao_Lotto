@@ -3,6 +3,8 @@ import { supabase, fetchAllRows } from '../../lib/supabase'
 import { useToast } from '../../contexts/ToastContext'
 import { updatePendingDeduction } from '../../utils/creditCheck'
 import { confirmDialog } from '../../utils/confirmDialog'
+import WriteSubmissionModal from '../WriteSubmissionModal'
+import { mergeTransferItems, canonicalizeTransferBetType, normalizeAdvanceNumber } from '../../utils/advanceTransferHelper'
 import {
     FiCalendar,
     FiClock,
@@ -319,6 +321,9 @@ export default function RoundAccordionItem({
     const [selectedExcessItems, setSelectedExcessItems] = useState({})
     const [aiRecommendedItems, setAiRecommendedItems] = useState([]) // AI-recommended transfer items (excess-item format)
     const [showTransferModal, setShowTransferModal] = useState(false)
+    const [showAdvanceTransferModal, setShowAdvanceTransferModal] = useState(false)
+    const [selectedAdvanceDealerOption, setSelectedAdvanceDealerOption] = useState(null)
+    const [advanceUpstreamRoundStatus, setAdvanceUpstreamRoundStatus] = useState(null)
     const [transferModalBetTypes, setTransferModalBetTypes] = useState({}) // { [betType]: true/false }
     const [showAIAnalysis, setShowAIAnalysis] = useState(false)
     const [isConvertTodToTopActive, setIsConvertTodToTopActive] = useState(false)
@@ -2722,6 +2727,234 @@ export default function RoundAccordionItem({
         } catch (error) {
             console.error('Error saving transfer:', error)
             toast.error('เกิดข้อผิดพลาด: ' + error.message)
+        } finally {
+            setSavingTransfer(false)
+        }
+    }
+
+    const advanceDealerOptions = useMemo(() => {
+        return (upstreamDealers || []).map(d => {
+            const name = d.upstream_dealer_name || d.upstream_name || d.dealer_name || d.name || 'เจ้ามือ'
+            return {
+                id: d.id,
+                full_name: `${name}${d.is_linked ? ' (ในระบบ)' : ' (นอกระบบ)'}`,
+                phone: d.contact || d.upstream_dealer_contact || '',
+                rawDealer: d,
+                dealerName: name
+            }
+        })
+    }, [upstreamDealers])
+
+    useEffect(() => {
+        if (showAdvanceTransferModal && advanceDealerOptions.length > 0) {
+            setSelectedAdvanceDealerOption(prev => {
+                if (prev && advanceDealerOptions.some(opt => opt.id === prev.id)) return prev
+                return advanceDealerOptions[0]
+            })
+        }
+    }, [showAdvanceTransferModal, advanceDealerOptions])
+
+    useEffect(() => {
+        let cancelled = false
+        async function checkAdvanceUpstreamRound() {
+            const raw = selectedAdvanceDealerOption?.rawDealer
+            if (!showAdvanceTransferModal || !raw?.is_linked || !raw?.upstream_dealer_id) {
+                setAdvanceUpstreamRoundStatus(null)
+                return
+            }
+            setAdvanceUpstreamRoundStatus('checking')
+            try {
+                const { data } = await supabase
+                    .from('lottery_rounds')
+                    .select('id')
+                    .eq('dealer_id', raw.upstream_dealer_id)
+                    .eq('lottery_type', round.lottery_type)
+                    .in('status', ['open', 'active'])
+                    .gte('close_time', new Date().toISOString())
+                    .limit(1)
+                if (!cancelled) {
+                    setAdvanceUpstreamRoundStatus(data && data.length > 0 ? 'available' : 'unavailable')
+                }
+            } catch {
+                if (!cancelled) setAdvanceUpstreamRoundStatus('unavailable')
+            }
+        }
+        checkAdvanceUpstreamRound()
+        return () => { cancelled = true }
+    }, [showAdvanceTransferModal, selectedAdvanceDealerOption, round?.lottery_type])
+
+    async function handleAdvanceWriteModalSubmit({ entries, billNote }) {
+        if (!selectedAdvanceDealerOption?.rawDealer) {
+            throw new Error('กรุณาเลือกเจ้ามือตีออกปลายทาง')
+        }
+        if (advanceUpstreamRoundStatus === 'checking') {
+            throw new Error('กรุณารอการตรวจสอบงวดหวยของเจ้ามือปลายทาง')
+        }
+        const rawItems = (entries || []).map(e => {
+            const bt = canonicalizeTransferBetType(e.betType || e.bet_type)
+            return {
+                bet_type: bt,
+                numbers: normalizeAdvanceNumber(bt, e.numbers),
+                amount: Number(e.amount) || 0
+            }
+        }).filter(it => it.numbers && it.amount > 0 && !(round?.lottery_type === 'stock' && it.bet_type === '3_bottom'))
+
+        const merged = mergeTransferItems(rawItems)
+        if (merged.length === 0) {
+            throw new Error('ไม่พบรายการที่ถูกต้องสำหรับตีออกล่วงหน้า')
+        }
+
+        await handleConfirmAdvanceTransfer({
+            items: merged,
+            selectedUpstreamDealer: selectedAdvanceDealerOption.rawDealer,
+            upstreamRoundStatus: advanceUpstreamRoundStatus,
+            targetDealerName: selectedAdvanceDealerOption.dealerName,
+            targetDealerContact: selectedAdvanceDealerOption.phone,
+            notes: (billNote || '').trim()
+        })
+    }
+
+    async function handleConfirmAdvanceTransfer({
+        items,
+        selectedUpstreamDealer,
+        upstreamRoundStatus: advUpstreamRoundStatus,
+        targetDealerName,
+        targetDealerContact,
+        notes
+    }) {
+        if (!items || items.length === 0) return
+        setSavingTransfer(true)
+        try {
+            const batchId = generateBatchId()
+            const isLinked = !!(selectedUpstreamDealer?.is_linked && selectedUpstreamDealer?.upstream_dealer_id)
+            if (round?.is_test_round && isLinked) {
+                toast.error('งวดทดลองไม่สามารถส่งตีออกเข้าเจ้ามือในระบบได้ (สามารถตีออกแบบนอกระบบเพื่อทดสอบได้เท่านั้น)')
+                setSavingTransfer(false)
+                return
+            }
+            const canSendToUpstream = isLinked && advUpstreamRoundStatus === 'available'
+
+            let targetRoundId = null
+            let targetSubmissionIds = []
+
+            if (canSendToUpstream) {
+                const { data: upstreamRounds } = await supabase
+                    .from('lottery_rounds')
+                    .select('id')
+                    .eq('dealer_id', selectedUpstreamDealer.upstream_dealer_id)
+                    .eq('lottery_type', round.lottery_type)
+                    .in('status', ['open', 'active'])
+                    .gte('close_time', new Date().toISOString())
+                    .order('round_date', { ascending: false })
+                    .limit(1)
+
+                if (upstreamRounds && upstreamRounds.length > 0) {
+                    targetRoundId = upstreamRounds[0].id
+                    const { data: settingsData } = await supabase
+                        .from('user_settings')
+                        .select('*')
+                        .eq('user_id', user.id)
+                        .eq('dealer_id', selectedUpstreamDealer.upstream_dealer_id)
+                        .maybeSingle()
+
+                    const lotteryKey = getLotteryTypeKey(round.lottery_type)
+                    const getBetSettingsKey = (betType, lKey) => {
+                        if (lKey === 'lao' || lKey === 'hanoi') {
+                            const LAO_MAP = { '3_top': '3_straight', '3_tod': '3_tod_single' }
+                            return LAO_MAP[betType] || betType
+                        }
+                        return betType
+                    }
+
+                    const submissionInserts = items.map(item => {
+                        const amount = Number(item.amount) || 0
+                        let commissionAmount = 0
+                        const settingsKey = getBetSettingsKey(item.bet_type, lotteryKey)
+                        const betSettings = settingsData?.lottery_settings?.[lotteryKey]?.[settingsKey]
+                        if (item.bet_type === '4_set') {
+                            const setPrice = betSettings?.setPrice || round?.set_prices?.['4_top'] || 120
+                            const numSets = Math.floor(amount / setPrice)
+                            const commRate = betSettings?.commission !== undefined ? betSettings.commission : (DEFAULT_4_SET_SETTINGS.commission || 25)
+                            commissionAmount = numSets * commRate
+                        } else if (betSettings?.commission !== undefined) {
+                            commissionAmount = betSettings.isFixed ? betSettings.commission : amount * (betSettings.commission / 100)
+                        } else {
+                            commissionAmount = amount * (getFallbackCommission(item.bet_type, round.lottery_type) / 100)
+                        }
+                        return {
+                            round_id: targetRoundId,
+                            user_id: user.id,
+                            bet_type: item.bet_type,
+                            numbers: item.numbers,
+                            amount,
+                            source: 'transfer',
+                            bill_note: `ตีออกล่วงหน้าจาก ${user.email || 'dealer'}`,
+                            commission_amount: commissionAmount
+                        }
+                    })
+
+                    const { data: newSubmissions, error: subError } = await supabase
+                        .from('submissions')
+                        .insert(submissionInserts)
+                        .select('id')
+
+                    if (subError) {
+                        console.error('Error creating advance transfer submissions in upstream round:', subError)
+                    } else {
+                        targetSubmissionIds = newSubmissions?.map(s => s.id) || []
+                    }
+                }
+            }
+
+            const taggedNote = notes ? `[ล่วงหน้า] ${notes}` : '[ล่วงหน้า]'
+            const baseInserts = items.map((item, index) => ({
+                round_id: round.id,
+                bet_type: item.bet_type,
+                numbers: item.numbers,
+                amount: Number(item.amount) || 0,
+                target_dealer_name: targetDealerName,
+                target_dealer_contact: targetDealerContact || null,
+                notes: taggedNote,
+                transfer_batch_id: batchId,
+                upstream_dealer_id: selectedUpstreamDealer?.upstream_dealer_id || null,
+                is_linked: isLinked || false,
+                target_round_id: targetRoundId,
+                target_submission_id: targetSubmissionIds[index] || null,
+                is_advance_transfer: true
+            }))
+
+            let { error } = await supabase.from('bet_transfers').insert(baseInserts)
+            // Graceful fallback if migration 293 (is_advance_transfer column) has not been applied yet
+            if (error && /is_advance_transfer/i.test(error.message || '')) {
+                const fallbackInserts = baseInserts.map(({ is_advance_transfer, ...rest }) => rest)
+                const retry = await supabase.from('bet_transfers').insert(fallbackInserts)
+                error = retry.error
+            }
+            if (error) throw error
+
+            if (canSendToUpstream && selectedUpstreamDealer?.upstream_dealer_id) {
+                try {
+                    await updatePendingDeduction(selectedUpstreamDealer.upstream_dealer_id)
+                } catch (err) {
+                    // ignore
+                }
+            }
+
+            if (onCreditUpdate) onCreditUpdate()
+            await fetchInlineSubmissions(true)
+            fetchUpstreamSummaries()
+            setInlineTab('transferred')
+
+            if (canSendToUpstream && targetRoundId) {
+                toast.success(`ตีออกล่วงหน้าสำเร็จ ${items.length} รายการ! ส่งไปยังงวดของ ${targetDealerName} แล้ว`)
+            } else if (isLinked && !canSendToUpstream) {
+                toast.success(`บันทึกตีออกล่วงหน้า ${items.length} รายการสำเร็จ! (เจ้ามือไม่มีงวดเปิดรับ)`)
+            } else {
+                toast.success(`บันทึกตีออกล่วงหน้าสำเร็จ ${items.length} รายการ!`)
+            }
+        } catch (error) {
+            console.error('Error saving advance transfer:', error)
+            toast.error('เกิดข้อผิดพลาด: ' + (error.message || 'Unknown error'))
         } finally {
             setSavingTransfer(false)
         }
@@ -6523,22 +6756,40 @@ export default function RoundAccordionItem({
 
                                         return (
                                             <div className="inline-tab-content">
-                                                {/* Dealer filter dropdown */}
-                                                {dealerNames.length > 0 && (
-                                                    <div style={{ marginBottom: '0.75rem' }}>
+                                                {/* Top action bar: Dealer filter + Advance Transfer button */}
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+                                                    {dealerNames.length > 0 ? (
                                                         <select
                                                             value={transferDealerFilter}
                                                             onChange={e => setTransferDealerFilter(e.target.value)}
                                                             className="form-input"
-                                                            style={{ fontSize: '0.85rem', padding: '0.4rem 0.6rem' }}
+                                                            style={{ fontSize: '0.85rem', padding: '0.4rem 0.6rem', width: 'auto', minWidth: '180px' }}
                                                         >
                                                             <option value="all">เจ้ามือทั้งหมด ({dealerNames.length})</option>
                                                             {dealerNames.map(name => (
                                                                 <option key={name} value={name}>{name}</option>
                                                             ))}
                                                         </select>
-                                                    </div>
-                                                )}
+                                                    ) : <div />}
+
+                                                    {!isAnnounced && !isAuditLocked && (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-primary btn-sm"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation()
+                                                                if (!upstreamDealers || upstreamDealers.length === 0) {
+                                                                    toast.warning('กรุณาเพิ่มรายชื่อเจ้ามือตีออกในเมนู "บุคลากร → เจ้ามือตีออก" ก่อนใช้งาน')
+                                                                    return
+                                                                }
+                                                                setShowAdvanceTransferModal(true)
+                                                            }}
+                                                            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.45rem 0.85rem', fontSize: '0.85rem' }}
+                                                        >
+                                                            <FiSend /> + ตีออกล่วงหน้า
+                                                        </button>
+                                                    )}
+                                                </div>
 
                                                 {filteredTransfers.length === 0 ? (
                                                     <div className="empty-state" style={{ padding: '2rem', textAlign: 'center' }}>
@@ -6549,7 +6800,10 @@ export default function RoundAccordionItem({
                                                     filteredTransfers.forEach(t => {
                                                         const batchId = t.transfer_batch_id || t.id
                                                         const itemStatus = t.status || 'active'
-                                                        if (!batches[batchId]) batches[batchId] = { id: batchId, target_dealer_name: t.target_dealer_name, created_at: t.created_at, items: [], totalAmount: 0, is_linked: t.is_linked, status: itemStatus, returnedItems: [], activeItems: [] }
+                                                        if (!batches[batchId]) batches[batchId] = { id: batchId, target_dealer_name: t.target_dealer_name, created_at: t.created_at, items: [], totalAmount: 0, is_linked: t.is_linked, is_advance: false, status: itemStatus, returnedItems: [], activeItems: [] }
+                                                        if (t.is_advance_transfer || (typeof t.notes === 'string' && t.notes.includes('[ล่วงหน้า]'))) {
+                                                            batches[batchId].is_advance = true
+                                                        }
                                                         batches[batchId].items.push(t)
                                                         batches[batchId].totalAmount += t.amount || 0
                                                         // Track returned vs active items separately
@@ -6809,6 +7063,7 @@ export default function RoundAccordionItem({
                                                                                         {allReturned && <span style={{ fontSize: '0.6rem', padding: '0.1rem 0.3rem', background: 'var(--color-danger)', color: 'white', borderRadius: '4px', flexShrink: 0 }}>คืนแล้ว</span>}
                                                                                         {partialReturned && <span style={{ fontSize: '0.6rem', padding: '0.1rem 0.3rem', background: 'var(--color-warning)', color: 'black', borderRadius: '4px', flexShrink: 0 }}>คืนบางส่วน</span>}
                                                                                         {batch.is_linked && !hasReturned && <span style={{ fontSize: '0.6rem', padding: '0.1rem 0.3rem', background: 'var(--color-success)', color: 'white', borderRadius: '4px', flexShrink: 0 }}>ในระบบ</span>}
+                                                                                        {batch.is_advance && <span style={{ fontSize: '0.6rem', padding: '0.1rem 0.35rem', background: 'rgba(245, 158, 11, 0.25)', color: '#fbbf24', border: '1px solid rgba(245, 158, 11, 0.5)', borderRadius: '4px', flexShrink: 0, fontWeight: 700 }}>ล่วงหน้า</span>}
                                                                                         <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', flexShrink: 0 }}>
                                                                                             {new Date(batch.created_at).toLocaleString('th-TH', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                                                                                         </span>
@@ -7222,6 +7477,39 @@ export default function RoundAccordionItem({
                 onSave={handleSaveTimeExtension}
                 onRevoke={handleRevokeTimeExtension}
             />
+
+            {showAdvanceTransferModal && (
+                <WriteSubmissionModal
+                    isOpen={showAdvanceTransferModal}
+                    onClose={() => { if (!savingTransfer) setShowAdvanceTransferModal(false) }}
+                    onSubmit={handleAdvanceWriteModalSubmit}
+                    roundInfo={round}
+                    currencySymbol={round?.currency_symbol || '฿'}
+                    lotteryType={round?.lottery_type || 'thai'}
+                    setPrice={round?.set_prices?.['4_top'] || 120}
+                    isDealerMode={true}
+                    isAdvanceTransferMode={true}
+                    modalTitle="📤 ตีออกล่วงหน้า"
+                    selectorLabel="เจ้ามือ:"
+                    selectorPlaceholder="เลือกเจ้ามือตีออก"
+                    selectorSearchPlaceholder="พิมพ์ค้นหาชื่อเจ้ามือ..."
+                    selectorEmptyText="ไม่พบรายชื่อเจ้ามือตีออก"
+                    allMembers={advanceDealerOptions}
+                    selectedMember={selectedAdvanceDealerOption}
+                    onMemberChange={setSelectedAdvanceDealerOption}
+                    selectorStatusNote={
+                        selectedAdvanceDealerOption?.rawDealer?.is_linked ? (
+                            advanceUpstreamRoundStatus === 'checking' ? (
+                                <span style={{ color: 'var(--color-text-muted)' }}>กำลังตรวจสอบงวดเปิดรับของเจ้ามือปลายทาง...</span>
+                            ) : advanceUpstreamRoundStatus === 'available' ? (
+                                <span style={{ color: '#22c55e' }}>✓ เจ้ามือมีงวดเปิดรับอยู่ — ส่งโพยเข้าระบบเจ้ามือปลายทางอัตโนมัติ</span>
+                            ) : advanceUpstreamRoundStatus === 'unavailable' ? (
+                                <span style={{ color: '#f59e0b' }}>⚠ เจ้ามือยังไม่มีงวดเปิดรับ — บันทึกเป็นยอดตีออกล่วงหน้าในระบบของคุณเท่านั้น</span>
+                            ) : null
+                        ) : null
+                    }
+                />
+            )}
 
             {showTransferModal && (
                                         <div className="modal-overlay" onClick={(e) => { e.stopPropagation(); if (!savingTransfer) { setShowTransferModal(false); setGraphTransferItems(null); } }}>
