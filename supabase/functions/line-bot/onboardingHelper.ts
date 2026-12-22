@@ -136,18 +136,27 @@ export function selectMatchingOnboardingState(params: {
     return ownState;
   }
 
-  // 2. Dealer / Admin / Manager assisting the member they initiated onboarding for
+  // 2. Dealer / Admin / Manager assisting a member in this group:
+  //    - For `awaiting_email` with a valid email (or cancel), allow any staff/admin in the group
+  //      to submit the email on behalf of the joined member (e.g. single_primary memberJoined where
+  //      initiated_by_line_user_id is the joined member's UID).
+  //    - For other steps, prefer states initiated by this staff member so normal staff chat/bets are never hijacked.
   if (!isStaff) return null;
 
+  const isEmailInput = isValidEmailAddress(trimmed);
   const staffStates = activeStates
-    .filter((s) => s.initiated_by_line_user_id === userId || (s.step === 'pending_choice' && choiceFromText !== null))
+    .filter((s) =>
+      s.initiated_by_line_user_id === userId ||
+      (s.step === 'awaiting_email' && (isEmailInput || choiceFromText === 'cancel')) ||
+      (s.step === 'pending_choice' && choiceFromText !== null)
+    )
     .sort((a, b) => new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime());
 
   for (const state of staffStates) {
     if (choiceFromText !== null) {
       return state;
     }
-    if (state.step === 'awaiting_email' && isValidEmailAddress(trimmed)) {
+    if (state.step === 'awaiting_email' && isEmailInput) {
       return state;
     }
     if (state.step === 'awaiting_primary_ref' && extractMemberRefCandidate(trimmed) !== null) {

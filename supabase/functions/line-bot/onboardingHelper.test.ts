@@ -127,6 +127,31 @@ describe('selectMatchingOnboardingState', () => {
       })
     ).toEqual(refState);
   });
+
+  it('allows dealer/admin to type email for single_primary memberJoined state initiated by the joined member', () => {
+    const memberJoinedState: OnboardingStateRecord = {
+      ...baseState,
+      step: 'awaiting_email',
+      initiated_by_line_user_id: 'Unew12345678901234567890',
+    };
+    expect(
+      selectMatchingOnboardingState({
+        states: [memberJoinedState],
+        userId: 'Uadmin999999999999999999',
+        isStaff: true,
+        text: 'ptor2@gmail.com',
+      })
+    ).toEqual(memberJoinedState);
+
+    expect(
+      selectMatchingOnboardingState({
+        states: [memberJoinedState],
+        userId: 'Uadmin999999999999999999',
+        isStaff: true,
+        text: '123=20*20',
+      })
+    ).toBeNull();
+  });
 });
 
 describe('Flex & Quick Reply message builders', () => {
