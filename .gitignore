@@ -36,3 +36,6 @@ self-bot/
 **/storage_*.json
 **/*authToken*
 **/*refreshToken*
+
+# Understand-Anything local knowledge graph artifacts
+.ua/

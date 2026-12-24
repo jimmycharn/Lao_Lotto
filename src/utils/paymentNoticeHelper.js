@@ -1,4 +1,9 @@
 import { formatThaiDate, getRoundCloseDate } from './crossRoundOffsetCalculator'
+import {
+    resolveAssignedDealerBankId,
+    resolveAssignedMemberBankId,
+    resolveBankFromList
+} from './bankAssignmentHelper'
 
 /**
  * Calculates payment notice summary according to selected mode
@@ -103,6 +108,352 @@ export function calculatePaymentNoticeSummary({
 export { THAI_BANKS, matchBankOption } from '../constants/bankConstants'
 
 /**
+ * Formats a bank account object into a readable full string:
+ * e.g. "ธนาคารกรุงไทย 6621607806 (น.ส. สุพรรณี เงินสยาม)"
+ */
+export function formatBankAccountLabel(bank, fallbackAccountName = '') {
+    if (!bank) return ''
+    const bankName = bank.bank_name ? String(bank.bank_name).trim() : ''
+    const accNum = bank.bank_account || bank.bank_account_number || bank.account_number || ''
+    const accName = bank.account_name || bank.bank_account_name || fallbackAccountName || ''
+    return [
+        bankName,
+        accNum ? String(accNum).trim() : '',
+        accName ? `(${String(accName).trim()})` : ''
+    ].filter(Boolean).join(' ')
+}
+
+/**
+ * Formats a bank account object into a compact dropdown label (strips leading "ธนาคาร"):
+ * e.g. "กรุงไทย 6621607806 (น.ส. สุพรรณี เงินสยาม)"
+ */
+export function formatBankAccountCompactLabel(bank, fallbackAccountName = '') {
+    if (!bank) return ''
+    const cleanBankName = bank.bank_name
+        ? String(bank.bank_name).replace(/^ธนาคาร\s*/, '').trim()
+        : ''
+    const accNum = bank.bank_account || bank.bank_account_number || bank.account_number || ''
+    const accName = bank.account_name || bank.bank_account_name || fallbackAccountName || ''
+    return [
+        cleanBankName,
+        accNum ? String(accNum).trim() : '',
+        accName ? `(${String(accName).trim()})` : ''
+    ].filter(Boolean).join(' ')
+}
+
+function normalizeBankItem(raw, fallbackIdPrefix = 'bank', index = 0) {
+    if (!raw) return null
+    const bank_name = String(raw.bank_name || '').trim()
+    const bank_account = String(raw.bank_account || raw.bank_account_number || raw.account_number || '').trim()
+    const account_name = String(raw.account_name || raw.bank_account_name || '').trim()
+    if (!bank_name && !bank_account) return null
+    return {
+        id: raw.id || `${fallbackIdPrefix}:${bank_name}:${bank_account}:${index}`,
+        bank_name: bank_name || 'ไม่ระบุธนาคาร',
+        bank_account,
+        account_name,
+        is_default: Boolean(raw.is_default)
+    }
+}
+
+function dedupeBankList(list) {
+    const seenIds = new Set()
+    const seenKeys = new Set()
+    const out = []
+    for (const item of list) {
+        if (!item) continue
+        const accKey = `${item.bank_name.replace(/^ธนาคาร\s*/, '').trim().toLowerCase()}|${item.bank_account.replace(/[\s-]/g, '')}`
+        if (item.id && seenIds.has(item.id)) continue
+        if (item.bank_account && seenKeys.has(accKey)) continue
+        if (item.id) seenIds.add(item.id)
+        if (item.bank_account) seenKeys.add(accKey)
+        out.push(item)
+    }
+    return out
+}
+
+/**
+ * Fetches all saved bank accounts for both the dealer and the counterparty (member or upstream dealer),
+ * and resolves the default bank account for each party based on per-lottery-type assignment (fallback to primary/default).
+ */
+export async function fetchSettlementBankAccountLists({
+    dealerId,
+    memberUserId,
+    supabase,
+    cachedDealerBanks = [],
+    lotteryType = null,
+    assignedBankAccountId = null,
+    assignedBankAccountsByType = null,
+    memberBankAccountId = null,
+    memberBankAccountsByType = null,
+    isUpstream = false,
+    upstreamDealerId = null,
+    upstreamDealerName = null,
+    connectionId = null
+}) {
+    if (!supabase) {
+        const dealerAccounts = dedupeBankList(
+            (cachedDealerBanks || []).map((b, i) => normalizeBankItem(b, 'dealer', i)).filter(Boolean)
+        )
+        return {
+            dealerAccounts,
+            defaultDealerAccount: resolveBankFromList(dealerAccounts, assignedBankAccountId),
+            counterpartyAccounts: [],
+            defaultCounterpartyAccount: null
+        }
+    }
+
+    let effDealerId = dealerId
+    if (!effDealerId) {
+        try {
+            const { data: { user } } = await supabase.auth.getUser()
+            effDealerId = user?.id
+        } catch {}
+    }
+
+    // 1. Load membership bank assignment (per-lottery + legacy) for member flow
+    let membershipRecord = {
+        assigned_bank_account_id: assignedBankAccountId || null,
+        assigned_bank_accounts_by_type: assignedBankAccountsByType || null,
+        member_bank_account_id: memberBankAccountId || null,
+        member_bank_accounts_by_type: memberBankAccountsByType || null
+    }
+    if (!isUpstream && effDealerId && memberUserId) {
+        try {
+            const { data: membership } = await supabase
+                .from('user_dealer_memberships')
+                .select('assigned_bank_account_id, assigned_bank_accounts_by_type, member_bank_account_id, member_bank_accounts_by_type')
+                .eq('dealer_id', effDealerId)
+                .eq('user_id', memberUserId)
+                .maybeSingle()
+            if (membership) {
+                membershipRecord = {
+                    assigned_bank_account_id: membership.assigned_bank_account_id || membershipRecord.assigned_bank_account_id,
+                    assigned_bank_accounts_by_type: membership.assigned_bank_accounts_by_type || membershipRecord.assigned_bank_accounts_by_type,
+                    member_bank_account_id: membership.member_bank_account_id || membershipRecord.member_bank_account_id,
+                    member_bank_accounts_by_type: membership.member_bank_accounts_by_type || membershipRecord.member_bank_accounts_by_type
+                }
+            }
+        } catch (err) {
+            console.error('Error loading membership bank assignments:', err)
+        }
+    }
+
+    // 2. Load dealer's own bank accounts
+    let dealerRaw = Array.isArray(cachedDealerBanks) && cachedDealerBanks.length > 0 ? [...cachedDealerBanks] : []
+    if (dealerRaw.length === 0 && effDealerId) {
+        try {
+            const { data: dBanks } = await supabase
+                .from('dealer_bank_accounts')
+                .select('*')
+                .eq('dealer_id', effDealerId)
+                .order('is_default', { ascending: false })
+                .order('created_at', { ascending: true })
+            if (dBanks && dBanks.length > 0) {
+                dealerRaw = dBanks
+            } else {
+                const { data: uBanks } = await supabase
+                    .from('user_bank_accounts')
+                    .select('*')
+                    .eq('user_id', effDealerId)
+                    .order('is_default', { ascending: false })
+                    .order('created_at', { ascending: true })
+                if (uBanks && uBanks.length > 0) {
+                    dealerRaw = uBanks
+                } else {
+                    const { data: prof } = await supabase
+                        .from('profiles')
+                        .select('bank_name, bank_account, bank_account_number, bank_account_name, full_name')
+                        .eq('id', effDealerId)
+                        .maybeSingle()
+                    if (prof?.bank_account || prof?.bank_account_number || prof?.bank_name) {
+                        dealerRaw = [{
+                            id: `dealer_profile:${effDealerId}`,
+                            bank_name: prof.bank_name,
+                            bank_account: prof.bank_account || prof.bank_account_number,
+                            account_name: prof.bank_account_name || prof.full_name,
+                            is_default: true
+                        }]
+                    }
+                }
+            }
+        } catch (err) {
+            console.error('Error loading dealer bank accounts:', err)
+        }
+    }
+    const dealerAccounts = dedupeBankList(
+        dealerRaw.map((b, i) => normalizeBankItem(b, 'dealer', i)).filter(Boolean)
+    )
+
+    // 3. Resolve counterparty accounts & preferred IDs
+    let counterpartyRaw = []
+    let preferredCounterpartyBankId = null
+    let preferredDealerBankId = !isUpstream
+        ? resolveAssignedDealerBankId(membershipRecord, lotteryType)
+        : null
+
+    if (isUpstream) {
+        try {
+            let conn = null
+            if (connectionId) {
+                const { data } = await supabase
+                    .from('dealer_upstream_connections')
+                    .select('*')
+                    .eq('id', connectionId)
+                    .maybeSingle()
+                conn = data
+            }
+            if (!conn && effDealerId && (upstreamDealerId || memberUserId)) {
+                const targetUid = upstreamDealerId || memberUserId
+                const { data } = await supabase
+                    .from('dealer_upstream_connections')
+                    .select('*')
+                    .eq('dealer_id', effDealerId)
+                    .eq('upstream_dealer_id', targetUid)
+                    .maybeSingle()
+                conn = data
+            }
+            if (!conn && effDealerId && upstreamDealerName) {
+                const { data: connsData } = await supabase
+                    .from('dealer_upstream_connections')
+                    .select('*')
+                    .eq('dealer_id', effDealerId)
+                const userConns = connsData || []
+                const cleanTarget = String(upstreamDealerName).trim().toLowerCase()
+                conn = userConns.find(c => String(c.upstream_name || '').trim().toLowerCase() === cleanTarget)
+                    || userConns.find(c => {
+                        const cn = String(c.upstream_name || '').trim().toLowerCase()
+                        return cn && (cleanTarget.includes(cn) || cn.includes(cleanTarget))
+                    })
+                    || (userConns.length === 1 ? userConns[0] : null)
+            }
+
+            if (conn?.my_bank_account_id) {
+                preferredDealerBankId = conn.my_bank_account_id
+            }
+
+            if (conn?.is_linked && conn?.upstream_dealer_id) {
+                preferredCounterpartyBankId = conn.assigned_bank_account_id || null
+                if (!preferredCounterpartyBankId && effDealerId) {
+                    const { data: upMem } = await supabase
+                        .from('user_dealer_memberships')
+                        .select('assigned_bank_account_id, assigned_bank_accounts_by_type')
+                        .eq('user_id', effDealerId)
+                        .eq('dealer_id', conn.upstream_dealer_id)
+                        .eq('status', 'active')
+                        .maybeSingle()
+                    if (upMem) {
+                        preferredCounterpartyBankId = resolveAssignedDealerBankId(upMem, lotteryType)
+                    }
+                }
+                const { data: upBanks } = await supabase
+                    .from('dealer_bank_accounts')
+                    .select('*')
+                    .eq('dealer_id', conn.upstream_dealer_id)
+                    .order('is_default', { ascending: false })
+                    .order('created_at', { ascending: true })
+                if (upBanks && upBanks.length > 0) {
+                    counterpartyRaw = upBanks
+                }
+            } else if (conn && !conn.is_linked) {
+                const { data: extBanks } = await supabase
+                    .from('upstream_dealer_bank_accounts')
+                    .select('*')
+                    .eq('connection_id', conn.id)
+                    .order('is_default', { ascending: false })
+                    .order('created_at', { ascending: false })
+                if (extBanks && extBanks.length > 0) {
+                    counterpartyRaw = extBanks
+                }
+            }
+
+            if (counterpartyRaw.length === 0) {
+                const targetUpId = conn?.upstream_dealer_id || upstreamDealerId || memberUserId
+                if (targetUpId) {
+                    const { data: upBanks } = await supabase
+                        .from('dealer_bank_accounts')
+                        .select('*')
+                        .eq('dealer_id', targetUpId)
+                        .order('is_default', { ascending: false })
+                    if (upBanks && upBanks.length > 0) {
+                        counterpartyRaw = upBanks
+                    } else {
+                        const { data: prof } = await supabase
+                            .from('profiles')
+                            .select('bank_name, bank_account, bank_account_number, bank_account_name, full_name')
+                            .eq('id', targetUpId)
+                            .maybeSingle()
+                        if (prof?.bank_account || prof?.bank_account_number) {
+                            counterpartyRaw = [{
+                                id: `upstream_profile:${targetUpId}`,
+                                bank_name: prof.bank_name,
+                                bank_account: prof.bank_account || prof.bank_account_number,
+                                account_name: prof.bank_account_name || prof.full_name,
+                                is_default: true
+                            }]
+                        }
+                    }
+                }
+            }
+        } catch (err) {
+            console.error('Error loading upstream bank accounts:', err)
+        }
+    } else if (memberUserId) {
+        preferredCounterpartyBankId = resolveAssignedMemberBankId(membershipRecord, lotteryType)
+        try {
+            const [{ data: uBanks }, { data: dBanks }] = await Promise.all([
+                supabase
+                    .from('user_bank_accounts')
+                    .select('*')
+                    .eq('user_id', memberUserId)
+                    .order('is_default', { ascending: false })
+                    .order('created_at', { ascending: true }),
+                supabase
+                    .from('dealer_bank_accounts')
+                    .select('*')
+                    .eq('dealer_id', memberUserId)
+                    .order('is_default', { ascending: false })
+                    .order('created_at', { ascending: true })
+            ])
+            counterpartyRaw = [...(uBanks || []), ...(dBanks || [])]
+
+            if (counterpartyRaw.length === 0) {
+                const { data: prof } = await supabase
+                    .from('profiles')
+                    .select('bank_name, bank_account, bank_account_number, bank_account_name, full_name')
+                    .eq('id', memberUserId)
+                    .maybeSingle()
+                if (prof?.bank_account || prof?.bank_account_number || prof?.bank_name) {
+                    counterpartyRaw = [{
+                        id: `member_profile:${memberUserId}`,
+                        bank_name: prof.bank_name,
+                        bank_account: prof.bank_account || prof.bank_account_number,
+                        account_name: prof.bank_account_name || prof.full_name,
+                        is_default: true
+                    }]
+                }
+            }
+        } catch (err) {
+            console.error('Error loading member bank accounts:', err)
+        }
+    }
+
+    const counterpartyAccounts = dedupeBankList(
+        counterpartyRaw.map((b, i) => normalizeBankItem(b, isUpstream ? 'upstream' : 'member', i)).filter(Boolean)
+    )
+
+    const defaultDealerAccount = resolveBankFromList(dealerAccounts, preferredDealerBankId)
+    const defaultCounterpartyAccount = resolveBankFromList(counterpartyAccounts, preferredCounterpartyBankId)
+
+    return {
+        dealerAccounts,
+        defaultDealerAccount,
+        counterpartyAccounts,
+        defaultCounterpartyAccount
+    }
+}
+
+/**
  * Builds the default note string for settlement payments based on resolved bank account
  * Shows only [clean bank name (without 'ธนาคาร'), bank account, and account name].
  * @param {Object|null} bank
@@ -138,8 +489,11 @@ export async function resolvePaymentNoticeBankAccount({
     memberUserId,
     supabase,
     cachedDealerBanks = [],
+    lotteryType = null,
     assignedBankAccountId = null,
+    assignedBankAccountsByType = null,
     memberBankAccountId = null,
+    memberBankAccountsByType = null,
     isUpstream = false,
     upstreamDealerId = null,
     upstreamDealerName = null,
@@ -389,17 +743,23 @@ export async function resolvePaymentNoticeBankAccount({
 
         // Dealer pays member -> fetch member's bank account
         try {
-            let targetMemberBankId = memberBankAccountId
-            if (!targetMemberBankId && effDealerId && memberUserId) {
-                const { data: membership } = await supabase
-                    .from('user_dealer_memberships')
-                    .select('member_bank_account_id')
-                    .eq('dealer_id', effDealerId)
-                    .eq('user_id', memberUserId)
-                    .maybeSingle()
-                if (membership?.member_bank_account_id) {
-                    targetMemberBankId = membership.member_bank_account_id
-                }
+            let targetMemberBankId = resolveAssignedMemberBankId(
+                { member_bank_account_id: memberBankAccountId, member_bank_accounts_by_type: memberBankAccountsByType },
+                lotteryType
+            )
+            if (effDealerId && memberUserId && typeof supabase.from === 'function' && (!targetMemberBankId || (lotteryType && !memberBankAccountsByType))) {
+                try {
+                    const { data: membership } = await supabase
+                        .from('user_dealer_memberships')
+                        .select('member_bank_account_id, member_bank_accounts_by_type')
+                        .eq('dealer_id', effDealerId)
+                        .eq('user_id', memberUserId)
+                        .maybeSingle()
+                    if (membership) {
+                        const fromDb = resolveAssignedMemberBankId(membership, lotteryType)
+                        if (fromDb) targetMemberBankId = fromDb
+                    }
+                } catch {}
             }
 
             if (targetMemberBankId) {
@@ -597,18 +957,24 @@ export async function resolvePaymentNoticeBankAccount({
             }
         }
 
-        // Member pays dealer: Check assigned_bank_account_id in user_dealer_memberships
-        let targetDealerBankId = assignedBankAccountId
-        if (!targetDealerBankId && effDealerId && memberUserId && !isUpstream) {
-            const { data: membership } = await supabase
-                .from('user_dealer_memberships')
-                .select('assigned_bank_account_id')
-                .eq('dealer_id', effDealerId)
-                .eq('user_id', memberUserId)
-                .maybeSingle()
-            if (membership?.assigned_bank_account_id) {
-                targetDealerBankId = membership.assigned_bank_account_id
-            }
+        // Member pays dealer: Check per-lottery or legacy assigned_bank_account_id in user_dealer_memberships
+        let targetDealerBankId = resolveAssignedDealerBankId(
+            { assigned_bank_account_id: assignedBankAccountId, assigned_bank_accounts_by_type: assignedBankAccountsByType },
+            lotteryType
+        )
+        if (effDealerId && memberUserId && !isUpstream && typeof supabase.from === 'function' && (!targetDealerBankId || (lotteryType && !assignedBankAccountsByType))) {
+            try {
+                const { data: membership } = await supabase
+                    .from('user_dealer_memberships')
+                    .select('assigned_bank_account_id, assigned_bank_accounts_by_type')
+                    .eq('dealer_id', effDealerId)
+                    .eq('user_id', memberUserId)
+                    .maybeSingle()
+                if (membership) {
+                    const fromDb = resolveAssignedDealerBankId(membership, lotteryType)
+                    if (fromDb) targetDealerBankId = fromDb
+                }
+            } catch {}
         }
 
         if (targetDealerBankId) {

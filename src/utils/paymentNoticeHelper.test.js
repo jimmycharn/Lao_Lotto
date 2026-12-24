@@ -3,7 +3,10 @@ import {
     calculatePaymentNoticeSummary,
     formatPaymentNoticeMessage,
     buildSettlementDefaultNote,
-    resolvePaymentNoticeBankAccount
+    resolvePaymentNoticeBankAccount,
+    fetchSettlementBankAccountLists,
+    formatBankAccountLabel,
+    formatBankAccountCompactLabel
 } from './paymentNoticeHelper'
 
 describe('paymentNoticeHelper', () => {
@@ -859,6 +862,112 @@ describe('paymentNoticeHelper', () => {
             expect(result.bank_name).toBe('กสิกรไทย')
             expect(result.bank_account).toBe('111-111')
             expect(result.source).toBe('dealer_cached')
+        })
+
+        it('resolves per-lottery dealer bank account before falling back to legacy/default', async () => {
+            const mockSupabase = {
+                auth: { getUser: async () => ({ data: { user: { id: 'dealer-1' } } }) }
+            }
+            const cachedBanks = [
+                { id: 'bank-default', bank_name: 'กสิกรไทย', bank_account: '111-111', is_default: true },
+                { id: 'bank-thai', bank_name: 'กรุงไทย', bank_account: '222-222', is_default: false },
+                { id: 'bank-lao', bank_name: 'ไทยพาณิชย์', bank_account: '333-333', is_default: false }
+            ]
+
+            const result = await resolvePaymentNoticeBankAccount({
+                direction: 'member_to_dealer',
+                dealerId: 'dealer-1',
+                memberUserId: 'member-1',
+                lotteryType: 'lao',
+                assignedBankAccountId: 'bank-thai',
+                assignedBankAccountsByType: { thai: 'bank-thai', lao: 'bank-lao' },
+                cachedDealerBanks: cachedBanks,
+                supabase: mockSupabase
+            })
+
+            expect(result.bank_name).toBe('ไทยพาณิชย์')
+            expect(result.bank_account).toBe('333-333')
+            expect(result.source).toBe('dealer_assigned')
+        })
+    })
+
+    describe('formatBankAccountLabel & fetchSettlementBankAccountLists', () => {
+        it('formats full and compact labels cleanly', () => {
+            const bank = {
+                bank_name: 'ธนาคารกรุงไทย',
+                bank_account: '6621607806',
+                account_name: 'น.ส. สุพรรณี เงินสยาม'
+            }
+            expect(formatBankAccountLabel(bank)).toBe('ธนาคารกรุงไทย 6621607806 (น.ส. สุพรรณี เงินสยาม)')
+            expect(formatBankAccountCompactLabel(bank)).toBe('กรุงไทย 6621607806 (น.ส. สุพรรณี เงินสยาม)')
+        })
+
+        it('returns both dealer and member saved bank lists with per-lottery defaults', async () => {
+            const mockSupabase = {
+                from: (table) => {
+                    if (table === 'user_dealer_memberships') {
+                        return {
+                            select: () => ({
+                                eq: () => ({
+                                    eq: () => ({
+                                        maybeSingle: async () => ({
+                                            data: {
+                                                assigned_bank_account_id: 'd-1',
+                                                assigned_bank_accounts_by_type: { lao: 'd-2' },
+                                                member_bank_account_id: 'm-1',
+                                                member_bank_accounts_by_type: { lao: 'm-2' }
+                                            }
+                                        })
+                                    })
+                                })
+                            })
+                        }
+                    }
+                    if (table === 'user_bank_accounts') {
+                        return {
+                            select: () => ({
+                                eq: () => ({
+                                    order: () => ({
+                                        order: async () => ({
+                                            data: [
+                                                { id: 'm-1', bank_name: 'กสิกรไทย', bank_account: '100001', account_name: 'สุพรรณี', is_default: true },
+                                                { id: 'm-2', bank_name: 'กรุงไทย', bank_account: '6621607806', account_name: 'น.ส. สุพรรณี เงินสยาม', is_default: false }
+                                            ]
+                                        })
+                                    })
+                                })
+                            })
+                        }
+                    }
+                    return {
+                        select: () => ({
+                            eq: () => ({
+                                order: () => ({
+                                    order: async () => ({ data: [] })
+                                })
+                            })
+                        })
+                    }
+                }
+            }
+
+            const cachedDealerBanks = [
+                { id: 'd-1', bank_name: 'พร้อมเพย์', bank_account: '0811111111', account_name: 'เจ้ามือ 1', is_default: true },
+                { id: 'd-2', bank_name: 'ไทยพาณิชย์', bank_account: '9972081291', account_name: 'เจ้ามือ 2', is_default: false }
+            ]
+
+            const lists = await fetchSettlementBankAccountLists({
+                dealerId: 'dealer-1',
+                memberUserId: 'member-1',
+                supabase: mockSupabase,
+                cachedDealerBanks,
+                lotteryType: 'lao'
+            })
+
+            expect(lists.dealerAccounts).toHaveLength(2)
+            expect(lists.defaultDealerAccount?.id).toBe('d-2')
+            expect(lists.counterpartyAccounts).toHaveLength(2)
+            expect(lists.defaultCounterpartyAccount?.id).toBe('m-2')
         })
     })
 })

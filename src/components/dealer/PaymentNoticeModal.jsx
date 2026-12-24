@@ -13,7 +13,8 @@ import {
 import { supabase } from '../../lib/supabase'
 import {
     calculatePaymentNoticeSummary,
-    resolvePaymentNoticeBankAccount,
+    fetchSettlementBankAccountLists,
+    formatBankAccountLabel,
     formatPaymentNoticeMessage
 } from '../../utils/paymentNoticeHelper'
 import { getRoundCloseDate, formatThaiDate } from '../../utils/crossRoundOffsetCalculator'
@@ -26,6 +27,7 @@ export default function PaymentNoticeModal({
     member,
     round,
     dealerId,
+    cachedDealerBanks = [],
     pastUnpaidRounds = [],
     currentBalance = 0,
     currentWinnings = 0,
@@ -72,10 +74,18 @@ export default function PaymentNoticeModal({
     const [noticeDate, setNoticeDate] = useState(() => new Date().toISOString().split('T')[0])
     const [customNotes, setCustomNotes] = useState('')
 
-    // Bank account state
+    // Bank account state (lists for dealer & counterparty, plus selected dropdown value)
+    const [dealerAccounts, setDealerAccounts] = useState(() => (
+        (cachedDealerBanks || []).filter(b => b && (b.bank_account || b.bank_name))
+    ))
+    const [defaultDealerAccount, setDefaultDealerAccount] = useState(null)
+    const [counterpartyAccounts, setCounterpartyAccounts] = useState([])
+    const [defaultCounterpartyAccount, setDefaultCounterpartyAccount] = useState(null)
+    const [selectedBankId, setSelectedBankId] = useState('')
     const [resolvedBank, setResolvedBank] = useState(null)
     const [bankAccountText, setBankAccountText] = useState('')
     const [loadingBank, setLoadingBank] = useState(true)
+    const isUserBankChanged = useRef(false)
 
     // Member LINE User ID state
     const [lineUserId, setLineUserId] = useState(() => (
@@ -162,10 +172,10 @@ export default function PaymentNoticeModal({
         })
     }, [mode, currentBalance, prizeToOffset, selectedPastRounds, isUpstream])
 
-    // Resolve Bank Account whenever direction changes
+    // Load all saved bank accounts & per-lottery defaults for both dealer and counterparty
     useEffect(() => {
         let isMounted = true
-        async function loadBank() {
+        async function loadBanks() {
             setLoadingBank(true)
             const memberUserId = member?.user_id || member?.id || member?.userId
             const effDealerId = dealerId || member?.dealer_id || round?.dealer_id
@@ -186,12 +196,16 @@ export default function PaymentNoticeModal({
                 transfer?.connection_id ||
                 member?.connection_id
 
-            const bank = await resolvePaymentNoticeBankAccount({
-                direction: summary.direction,
+            const lists = await fetchSettlementBankAccountLists({
                 dealerId: effDealerId,
                 memberUserId,
                 supabase,
+                cachedDealerBanks,
+                lotteryType: round?.lottery_type || null,
                 assignedBankAccountId: member?.assigned_bank_account_id || null,
+                assignedBankAccountsByType: member?.assigned_bank_accounts_by_type || null,
+                memberBankAccountId: member?.member_bank_account_id || null,
+                memberBankAccountsByType: member?.member_bank_accounts_by_type || null,
                 isUpstream,
                 upstreamDealerId: effUpstreamDealerId,
                 upstreamDealerName: effUpstreamDealerName,
@@ -199,26 +213,77 @@ export default function PaymentNoticeModal({
             })
 
             if (isMounted) {
-                setResolvedBank(bank)
-                if (bank) {
-                    const formatted = [
-                        bank.bank_name,
-                        bank.bank_account,
-                        bank.account_name ? `(${bank.account_name})` : ''
-                    ].filter(Boolean).join(' ')
-                    setBankAccountText(formatted)
-                } else {
-                    setBankAccountText('')
-                }
+                setDealerAccounts(lists.dealerAccounts)
+                setDefaultDealerAccount(lists.defaultDealerAccount)
+                setCounterpartyAccounts(lists.counterpartyAccounts)
+                setDefaultCounterpartyAccount(lists.defaultCounterpartyAccount)
                 setLoadingBank(false)
             }
         }
 
-        loadBank()
+        loadBanks()
         return () => {
             isMounted = false
         }
-    }, [summary.direction, dealerId, member, round, isUpstream, upstreamDealerId, upstreamDealerName, connectionId, transfer])
+    }, [dealerId, member, round, cachedDealerBanks, isUpstream, upstreamDealerId, upstreamDealerName, connectionId, transfer])
+
+    // Active recipient bank list depends on who receives the transfer
+    const isDealerReceiving = summary.direction === 'member_to_dealer' || summary.direction === 'upstream_to_dealer'
+    const isCounterpartyReceiving = summary.direction === 'dealer_to_member' || summary.direction === 'dealer_to_upstream'
+
+    const recipientAccounts = useMemo(() => {
+        if (isDealerReceiving) return dealerAccounts
+        if (isCounterpartyReceiving) return counterpartyAccounts
+        return []
+    }, [isDealerReceiving, isCounterpartyReceiving, dealerAccounts, counterpartyAccounts])
+
+    const defaultRecipientAccount = useMemo(() => {
+        if (isDealerReceiving) return defaultDealerAccount
+        if (isCounterpartyReceiving) return defaultCounterpartyAccount
+        return null
+    }, [isDealerReceiving, isCounterpartyReceiving, defaultDealerAccount, defaultCounterpartyAccount])
+
+    // Reset manual override when direction changes
+    useEffect(() => {
+        isUserBankChanged.current = false
+    }, [summary.direction])
+
+    // Sync selected recipient bank & formatted text when direction or loaded accounts change
+    useEffect(() => {
+        if (isUserBankChanged.current) return
+        if (summary.direction === 'even') {
+            setSelectedBankId('')
+            setResolvedBank(null)
+            setBankAccountText('')
+            return
+        }
+        if (defaultRecipientAccount) {
+            setSelectedBankId(defaultRecipientAccount.id)
+            setResolvedBank(defaultRecipientAccount)
+            setBankAccountText(formatBankAccountLabel(defaultRecipientAccount))
+        } else if (recipientAccounts.length > 0) {
+            const first = recipientAccounts[0]
+            setSelectedBankId(first.id)
+            setResolvedBank(first)
+            setBankAccountText(formatBankAccountLabel(first))
+        } else {
+            setSelectedBankId('__custom__')
+            setResolvedBank(null)
+            setBankAccountText('')
+        }
+    }, [summary.direction, defaultRecipientAccount, recipientAccounts])
+
+    const handleSelectBankAccount = (val) => {
+        isUserBankChanged.current = true
+        setSelectedBankId(val)
+        if (val === '__custom__') {
+            setResolvedBank(null)
+            return
+        }
+        const matched = recipientAccounts.find(b => b.id === val) || null
+        setResolvedBank(matched)
+        setBankAccountText(matched ? formatBankAccountLabel(matched) : '')
+    }
 
     // Escape key listener
     useEffect(() => {
@@ -676,27 +741,61 @@ export default function PaymentNoticeModal({
                             />
                         </div>
 
-                        {/* Bank Account */}
+                        {/* Recipient Bank Account Dropdown */}
                         <div className="notice-bank-field">
                             <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: '#94a3b8' }}>
                                 <FiCreditCard />
                                 {isUpstream ? (
                                     summary.direction === 'dealer_to_upstream'
-                                        ? 'บัญชีโอนเงิน (บัญชีเจ้ามือตีออก)'
+                                        ? 'บัญชีรับโอนเงิน (บัญชีเจ้ามือตีออก)'
                                         : summary.direction === 'upstream_to_dealer'
-                                        ? 'บัญชีรับเงิน (บัญชีของเรา)'
-                                        : 'บัญชีธนาคาร'
+                                        ? 'บัญชีรับโอนเงิน (บัญชีของเรา)'
+                                        : 'บัญชีรับโอนเงิน'
                                 ) : (
-                                    'บัญชีโอนเงิน'
+                                    'บัญชีรับโอนเงิน'
                                 )}
                             </label>
-                            <input
-                                type="text"
-                                className="notice-bank-input"
-                                value={bankAccountText}
-                                onChange={e => setBankAccountText(e.target.value)}
-                                placeholder="เช่น ไทยพาณิชย์ 9972081291"
-                            />
+                            {recipientAccounts.length > 0 ? (
+                                <>
+                                    <select
+                                        className="notice-bank-input"
+                                        value={selectedBankId}
+                                        onChange={e => handleSelectBankAccount(e.target.value)}
+                                        disabled={loadingBank}
+                                        style={{ cursor: 'pointer' }}
+                                    >
+                                        {recipientAccounts.map(acc => (
+                                            <option key={acc.id} value={acc.id} style={{ background: '#0f172a', color: '#f8fafc' }}>
+                                                {formatBankAccountLabel(acc)}{acc.is_default ? ' ★' : ''}
+                                            </option>
+                                        ))}
+                                        <option value="__custom__" style={{ background: '#0f172a', color: '#94a3b8' }}>
+                                            -- ระบุบัญชีอื่นเอง --
+                                        </option>
+                                    </select>
+                                    {selectedBankId === '__custom__' && (
+                                        <input
+                                            type="text"
+                                            className="notice-bank-input"
+                                            value={bankAccountText}
+                                            onChange={e => setBankAccountText(e.target.value)}
+                                            placeholder="เช่น ธนาคารไทยพาณิชย์ 9972081291 (ชื่อบัญชี)"
+                                            style={{ marginTop: '0.35rem' }}
+                                        />
+                                    )}
+                                </>
+                            ) : (
+                                <input
+                                    type="text"
+                                    className="notice-bank-input"
+                                    value={bankAccountText}
+                                    onChange={e => {
+                                        isUserBankChanged.current = true
+                                        setBankAccountText(e.target.value)
+                                    }}
+                                    placeholder={loadingBank ? 'กำลังโหลดบัญชี...' : 'เช่น ไทยพาณิชย์ 9972081291'}
+                                />
+                            )}
                         </div>
 
                         {/* LINE Status Fallback (แสดงเฉพาะเมื่อยังไม่ได้ผูก LINE UID) */}

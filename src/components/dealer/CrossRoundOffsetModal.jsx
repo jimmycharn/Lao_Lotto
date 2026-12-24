@@ -10,7 +10,8 @@ import {
 import { supabase } from '../../lib/supabase'
 import {
     calculatePaymentNoticeSummary,
-    resolvePaymentNoticeBankAccount,
+    fetchSettlementBankAccountLists,
+    formatBankAccountCompactLabel,
     buildSettlementDefaultNote,
     THAI_BANKS,
     matchBankOption
@@ -132,11 +133,11 @@ export default function CrossRoundOffsetModal({
     const [paidAt, setPaidAt] = useState(() => roundCloseDate)
     const [paidTime, setPaidTime] = useState('')
     const [referenceDoc, setReferenceDoc] = useState('')
-    const [senderBank, setSenderBank] = useState(() => {
-        const initialName = member?.bank_name || member?.profiles?.bank_name || ''
-        return matchBankOption(initialName, THAI_BANKS)
-    })
-    const isUserBankSelected = useRef(false)
+    // Sender & receiver bank selection (stores account id prefixed with "acc:" or plain bank name for sender)
+    const [selectedSenderValue, setSelectedSenderValue] = useState('')
+    const [selectedReceiverId, setSelectedReceiverId] = useState('')
+    const isUserSenderBankSelected = useRef(false)
+    const isUserReceiverBankSelected = useRef(false)
     const [customNotes, setCustomNotes] = useState('')
     const [saving, setSaving] = useState(false)
     const [errorMsg, setErrorMsg] = useState(null)
@@ -150,33 +151,23 @@ export default function CrossRoundOffsetModal({
 
     const effectiveDealerId = dealerId || member?.dealer_id || currentRound?.dealer_id || null
     const effectiveMemberUserId = member?.user_id || member?.id || member?.userId || null
+    const roundLotteryType = currentRound?.lottery_type || null
 
-    // Synchronous resolution of dealer bank from cachedDealerBanks (assigned to member > default dealer bank)
-    const initialDealerBank = useMemo(() => {
+    const [dealerAccounts, setDealerAccounts] = useState(() => (
+        (cachedDealerBanks || []).filter(b => b && (b.bank_account || b.bank_name))
+    ))
+    const [defaultDealerAccount, setDefaultDealerAccount] = useState(() => {
         if (!cachedDealerBanks || cachedDealerBanks.length === 0) return null
         if (member?.assigned_bank_account_id) {
             const assigned = cachedDealerBanks.find(b => b.id === member.assigned_bank_account_id)
             if (assigned) return assigned
         }
         return cachedDealerBanks.find(b => b.is_default) || cachedDealerBanks[0] || null
-    }, [cachedDealerBanks, member?.assigned_bank_account_id])
-
-    const [resolvedMemberBank, setResolvedMemberBank] = useState(() => member?.member_bank || null)
-    const [resolvedDealerBank, setResolvedDealerBank] = useState(() => initialDealerBank)
-    const isUserNotesEdited = useRef(false)
-    const lastAutoNoteRef = useRef('')
-
-    useEffect(() => {
-        if (member?.member_bank && !resolvedMemberBank) {
-            setResolvedMemberBank(member.member_bank)
-        }
-    }, [member?.member_bank])
-
-    useEffect(() => {
-        if (initialDealerBank && !resolvedDealerBank) {
-            setResolvedDealerBank(initialDealerBank)
-        }
-    }, [initialDealerBank])
+    })
+    const [counterpartyAccounts, setCounterpartyAccounts] = useState(() => (
+        member?.member_bank ? [member.member_bank] : []
+    ))
+    const [defaultCounterpartyAccount, setDefaultCounterpartyAccount] = useState(() => member?.member_bank || null)
 
     const masterCheckboxRef = useRef(null)
 
@@ -235,38 +226,31 @@ export default function CrossRoundOffsetModal({
         })
     }, [mode, curBal, currentWinnings, availableWinnings, selectedPastRounds, isUpstream])
 
-    // Preload bank accounts for both directions (dealer-to-member and member-to-dealer)
+    // Preload bank account lists & per-lottery defaults for both dealer and counterparty
     useEffect(() => {
         let isMounted = true
         async function loadBanks() {
             try {
-                const [mBank, dBank] = await Promise.all([
-                    resolvePaymentNoticeBankAccount({
-                        direction: isUpstream ? 'dealer_to_upstream' : 'dealer_to_member',
-                        dealerId: effectiveDealerId,
-                        memberUserId: effectiveMemberUserId,
-                        supabase,
-                        assignedBankAccountId: member?.assigned_bank_account_id || null,
-                        memberBankAccountId: member?.member_bank_account_id || null,
-                        isUpstream,
-                        upstreamDealerId: member?.upstream_dealer_id || null,
-                        cachedDealerBanks
-                    }),
-                    resolvePaymentNoticeBankAccount({
-                        direction: isUpstream ? 'upstream_to_dealer' : 'member_to_dealer',
-                        dealerId: effectiveDealerId,
-                        memberUserId: effectiveMemberUserId,
-                        supabase,
-                        assignedBankAccountId: member?.assigned_bank_account_id || null,
-                        memberBankAccountId: member?.member_bank_account_id || null,
-                        isUpstream,
-                        upstreamDealerId: member?.upstream_dealer_id || null,
-                        cachedDealerBanks
-                    })
-                ])
+                const lists = await fetchSettlementBankAccountLists({
+                    dealerId: effectiveDealerId,
+                    memberUserId: effectiveMemberUserId,
+                    supabase,
+                    cachedDealerBanks,
+                    lotteryType: roundLotteryType,
+                    assignedBankAccountId: member?.assigned_bank_account_id || null,
+                    assignedBankAccountsByType: member?.assigned_bank_accounts_by_type || null,
+                    memberBankAccountId: member?.member_bank_account_id || null,
+                    memberBankAccountsByType: member?.member_bank_accounts_by_type || null,
+                    isUpstream,
+                    upstreamDealerId: member?.upstream_dealer_id || null,
+                    upstreamDealerName: upstreamDealerName || member?.target_dealer_name || member?.upstream_dealer_name || member?.dealerName || null,
+                    connectionId: member?.connection_id || null
+                })
                 if (isMounted) {
-                    setResolvedMemberBank(mBank)
-                    setResolvedDealerBank(dBank)
+                    setDealerAccounts(lists.dealerAccounts)
+                    setDefaultDealerAccount(lists.defaultDealerAccount)
+                    setCounterpartyAccounts(lists.counterpartyAccounts)
+                    setDefaultCounterpartyAccount(lists.defaultCounterpartyAccount)
                 }
             } catch (err) {
                 console.error('Error preloading bank accounts in CrossRoundOffsetModal:', err)
@@ -279,69 +263,86 @@ export default function CrossRoundOffsetModal({
     }, [
         effectiveDealerId,
         effectiveMemberUserId,
+        roundLotteryType,
         isUpstream,
         member?.assigned_bank_account_id,
+        member?.assigned_bank_accounts_by_type,
         member?.member_bank_account_id,
+        member?.member_bank_accounts_by_type,
         member?.upstream_dealer_id,
+        member?.connection_id,
+        upstreamDealerName,
         cachedDealerBanks
     ])
 
-    // Determine the active bank according to current summary.direction
-    const activeBank = useMemo(() => {
-        if (summary.direction === 'dealer_to_member' || summary.direction === 'dealer_to_upstream') {
-            return resolvedMemberBank
-        }
-        if (summary.direction === 'member_to_dealer' || summary.direction === 'upstream_to_dealer') {
-            return resolvedDealerBank
-        }
-        return null
-    }, [summary.direction, resolvedMemberBank, resolvedDealerBank])
+    // Determine sender & receiver account lists based on payment direction
+    const isDealerPaying = summary.direction === 'dealer_to_member' || summary.direction === 'dealer_to_upstream'
+    const isCounterpartyPaying = summary.direction === 'member_to_dealer' || summary.direction === 'upstream_to_dealer'
 
-    // Sync default note based on active bank unless manually customized by user
+    const senderAccounts = useMemo(() => {
+        if (isDealerPaying) return dealerAccounts
+        if (isCounterpartyPaying) return counterpartyAccounts
+        return []
+    }, [isDealerPaying, isCounterpartyPaying, dealerAccounts, counterpartyAccounts])
+
+    const defaultSenderAccount = useMemo(() => {
+        if (isDealerPaying) return defaultDealerAccount
+        if (isCounterpartyPaying) return defaultCounterpartyAccount
+        return null
+    }, [isDealerPaying, isCounterpartyPaying, defaultDealerAccount, defaultCounterpartyAccount])
+
+    const receiverAccounts = useMemo(() => {
+        if (isDealerPaying) return counterpartyAccounts
+        if (isCounterpartyPaying) return dealerAccounts
+        return []
+    }, [isDealerPaying, isCounterpartyPaying, dealerAccounts, counterpartyAccounts])
+
+    const defaultReceiverAccount = useMemo(() => {
+        if (isDealerPaying) return defaultCounterpartyAccount
+        if (isCounterpartyPaying) return defaultDealerAccount
+        return null
+    }, [isDealerPaying, isCounterpartyPaying, defaultDealerAccount, defaultCounterpartyAccount])
+
+    // Sync default sender bank when direction or loaded accounts change
     useEffect(() => {
+        if (isUserSenderBankSelected.current) return
         if (summary.direction === 'even') {
-            if (!isUserNotesEdited.current || customNotes === lastAutoNoteRef.current) {
-                setCustomNotes('')
-                lastAutoNoteRef.current = ''
-            }
+            setSelectedSenderValue('')
             return
         }
-
-        const fallbackAccountName = member?.name || member?.full_name || ''
-        const defaultNote = buildSettlementDefaultNote(activeBank, fallbackAccountName)
-        if (!isUserNotesEdited.current || customNotes === lastAutoNoteRef.current || customNotes === '') {
-            setCustomNotes(defaultNote)
-            lastAutoNoteRef.current = defaultNote
+        if (defaultSenderAccount?.id) {
+            setSelectedSenderValue(`acc:${defaultSenderAccount.id}`)
+        } else if (defaultSenderAccount?.bank_name) {
+            setSelectedSenderValue(matchBankOption(defaultSenderAccount.bank_name, THAI_BANKS))
+        } else {
+            setSelectedSenderValue('')
         }
-    }, [summary.direction, activeBank, member?.name, member?.full_name])
+    }, [summary.direction, defaultSenderAccount])
 
-    // Sync sender bank default based on direction:
-    // If dealer pays (dealer_to_member / dealer_to_upstream): sender is DEALER -> use resolvedDealerBank
-    // If member/upstream pays (member_to_dealer / upstream_to_dealer): sender is MEMBER / UPSTREAM -> use resolvedMemberBank
+    // Sync default receiver bank when direction or loaded accounts change
     useEffect(() => {
-        if (isUserBankSelected.current) return
-
-        let targetBankName = null
-        if (summary.direction === 'dealer_to_member' || summary.direction === 'dealer_to_upstream') {
-            targetBankName = resolvedDealerBank?.bank_name
-        } else if (summary.direction === 'member_to_dealer' || summary.direction === 'upstream_to_dealer') {
-            targetBankName = resolvedMemberBank?.bank_name
+        if (isUserReceiverBankSelected.current) return
+        if (summary.direction === 'even') {
+            setSelectedReceiverId('')
+            return
         }
-
-        if (targetBankName) {
-            const matched = matchBankOption(targetBankName, THAI_BANKS)
-            if (matched) {
-                setSenderBank(matched)
-            }
+        if (defaultReceiverAccount?.id) {
+            setSelectedReceiverId(defaultReceiverAccount.id)
+        } else {
+            setSelectedReceiverId('')
         }
-    }, [summary.direction, resolvedDealerBank, resolvedMemberBank])
+    }, [summary.direction, defaultReceiverAccount])
 
-    const availableBankOptions = useMemo(() => {
-        if (senderBank && !THAI_BANKS.includes(senderBank)) {
-            return [senderBank, ...THAI_BANKS]
-        }
-        return THAI_BANKS
-    }, [senderBank])
+    const selectedSenderAccountObj = useMemo(() => {
+        if (!selectedSenderValue || !selectedSenderValue.startsWith('acc:')) return null
+        const accId = selectedSenderValue.slice(4)
+        return senderAccounts.find(b => b.id === accId) || null
+    }, [selectedSenderValue, senderAccounts])
+
+    const selectedReceiverAccountObj = useMemo(() => {
+        if (!selectedReceiverId) return null
+        return receiverAccounts.find(b => b.id === selectedReceiverId) || null
+    }, [selectedReceiverId, receiverAccounts])
 
     const activeSlipAmount = customSlipAmount !== '' ? Number(customSlipAmount) : summary.suggestedSlipAmount
 
@@ -351,8 +352,8 @@ export default function CrossRoundOffsetModal({
         if ((newMode === 'offset_prize_past_debt' || newMode === 'combine_all') && !hasPastRounds) return
         setMode(newMode)
         setCustomSlipAmount('') // reset custom amount so it defaults to the new mode's suggested amount
-        isUserNotesEdited.current = false // reset so note updates to the new mode's default template
-        isUserBankSelected.current = false // reset so sender bank updates to the appropriate sender for the new direction
+        isUserSenderBankSelected.current = false
+        isUserReceiverBankSelected.current = false
     }
 
     const toggleRound = (roundId) => {
@@ -422,6 +423,18 @@ export default function CrossRoundOffsetModal({
         const effectiveDealerId = dealerId || member?.dealer_id || currentRound?.dealer_id || null
         const effectiveMemberUserId = member?.user_id || member?.id || member?.userId || null
 
+        const effectiveSenderBankText = selectedSenderAccountObj
+            ? [
+                selectedSenderAccountObj.bank_name ? String(selectedSenderAccountObj.bank_name).replace(/^ธนาคาร\s*/, '').trim() : '',
+                selectedSenderAccountObj.bank_account ? String(selectedSenderAccountObj.bank_account).trim() : ''
+            ].filter(Boolean).join(' ')
+            : (selectedSenderValue && !selectedSenderValue.startsWith('acc:') ? selectedSenderValue : '')
+
+        const receiverNote = selectedReceiverAccountObj
+            ? buildSettlementDefaultNote(selectedReceiverAccountObj)
+            : ''
+        const combinedNotes = [receiverNote, customNotes.trim()].filter(Boolean).join(' ')
+
         const allocations = allocateSettlementPaymentsByMode({
             mode,
             selectedPastRounds,
@@ -438,8 +451,8 @@ export default function CrossRoundOffsetModal({
             isUpstream,
             upstreamDealerName: targetUpstreamName,
             upstreamDealerId: member?.upstream_dealer_id || null,
-            customNotes,
-            senderBank
+            customNotes: combinedNotes,
+            senderBank: effectiveSenderBankText
         })
 
         setSaving(true)
@@ -905,53 +918,89 @@ export default function CrossRoundOffsetModal({
                             </div>
                         </div>
 
-                        {/* Sender Bank and Reference Document (2 columns) */}
-                        <div className="settlement-form-grid-2">
-                            <div className="settlement-form-field">
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
-                                    <FiCreditCard /> ธนาคารผู้โอน
-                                </label>
-                                <select
-                                    className="settlement-select"
-                                    value={senderBank}
-                                    onChange={e => {
-                                        isUserBankSelected.current = true
-                                        setSenderBank(e.target.value)
-                                    }}
-                                    style={{ height: '36px', boxSizing: 'border-box' }}
-                                >
-                                    <option value="">-- เลือกธนาคาร --</option>
-                                    {availableBankOptions.map(bank => (
+                        {/* Sender Bank Dropdown (full width so bank name + account number are clearly visible) */}
+                        <div className="settlement-form-field">
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
+                                <FiCreditCard /> ธนาคารผู้โอน
+                            </label>
+                            <select
+                                className="settlement-select"
+                                value={selectedSenderValue}
+                                onChange={e => {
+                                    isUserSenderBankSelected.current = true
+                                    setSelectedSenderValue(e.target.value)
+                                }}
+                                style={{ height: '36px', boxSizing: 'border-box' }}
+                            >
+                                <option value="">-- เลือกบัญชีผู้โอน --</option>
+                                {senderAccounts.length > 0 && (
+                                    <optgroup label="บัญชีที่บันทึกไว้">
+                                        {senderAccounts.map(acc => (
+                                            <option key={acc.id} value={`acc:${acc.id}`}>
+                                                {formatBankAccountCompactLabel(acc)}{acc.is_default ? ' ★' : ''}
+                                            </option>
+                                        ))}
+                                    </optgroup>
+                                )}
+                                <optgroup label="เลือกเฉพาะชื่อธนาคาร">
+                                    {THAI_BANKS.map(bank => (
                                         <option key={bank} value={bank}>{bank}</option>
                                     ))}
-                                </select>
-                            </div>
-                            <div className="settlement-form-field">
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
-                                    <FiHash /> เอกสารอ้างอิง <span style={{ opacity: 0.7, fontSize: '0.72rem' }}>(ถ้ามี)</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    className="settlement-input"
-                                    placeholder="เช่น เลขที่สลิป หรือ รหัสอ้างอิงการโอน"
-                                    value={referenceDoc}
-                                    onChange={e => setReferenceDoc(e.target.value)}
-                                    style={{
-                                        width: '100%',
-                                        height: '36px',
-                                        padding: '0.38rem 0.55rem',
-                                        fontSize: '0.85rem',
-                                        background: 'rgba(0, 0, 0, 0.3)',
-                                        border: '1px solid rgba(255, 255, 255, 0.15)',
-                                        borderRadius: '6px',
-                                        color: '#f8fafc',
-                                        boxSizing: 'border-box'
-                                    }}
-                                />
-                            </div>
+                                </optgroup>
+                            </select>
                         </div>
 
-                        {/* Notes */}
+                        {/* Receiver Bank Dropdown */}
+                        <div className="settlement-form-field">
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
+                                <FiCreditCard /> บัญชีผู้รับโอน
+                            </label>
+                            <select
+                                className="settlement-select"
+                                value={selectedReceiverId}
+                                onChange={e => {
+                                    isUserReceiverBankSelected.current = true
+                                    setSelectedReceiverId(e.target.value)
+                                }}
+                                style={{ height: '36px', boxSizing: 'border-box' }}
+                            >
+                                <option value="">
+                                    {receiverAccounts.length > 0 ? '-- เลือกบัญชีผู้รับโอน --' : '-- ยังไม่มีบัญชีที่บันทึกไว้ --'}
+                                </option>
+                                {receiverAccounts.map(acc => (
+                                    <option key={acc.id} value={acc.id}>
+                                        {formatBankAccountCompactLabel(acc)}{acc.is_default ? ' ★' : ''}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* Reference Document */}
+                        <div className="settlement-form-field">
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
+                                <FiHash /> เอกสารอ้างอิง <span style={{ opacity: 0.7, fontSize: '0.72rem' }}>(ถ้ามี)</span>
+                            </label>
+                            <input
+                                type="text"
+                                className="settlement-input"
+                                placeholder="เช่น เลขที่สลิป หรือ รหัสอ้างอิงการโอน"
+                                value={referenceDoc}
+                                onChange={e => setReferenceDoc(e.target.value)}
+                                style={{
+                                    width: '100%',
+                                    height: '36px',
+                                    padding: '0.38rem 0.55rem',
+                                    fontSize: '0.85rem',
+                                    background: 'rgba(0, 0, 0, 0.3)',
+                                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                                    borderRadius: '6px',
+                                    color: '#f8fafc',
+                                    boxSizing: 'border-box'
+                                }}
+                            />
+                        </div>
+
+                        {/* Notes (always starts empty for user remarks) */}
                         <div className="settlement-form-field">
                             <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem' }}>
                                 <FiFileText /> หมายเหตุเพิ่มเติม (ระบุหรือไม่ก็ได้)
@@ -959,12 +1008,9 @@ export default function CrossRoundOffsetModal({
                             <input
                                 type="text"
                                 className="settlement-input"
-                                placeholder="เช่น บัญชีธนาคาร หรือ หมายเหตุการโอน"
+                                placeholder="พิมพ์หมายเหตุเพิ่มเติม (ถ้ามี)"
                                 value={customNotes}
-                                onChange={e => {
-                                    isUserNotesEdited.current = true
-                                    setCustomNotes(e.target.value)
-                                }}
+                                onChange={e => setCustomNotes(e.target.value)}
                                 style={{
                                     width: '100%',
                                     height: '36px',

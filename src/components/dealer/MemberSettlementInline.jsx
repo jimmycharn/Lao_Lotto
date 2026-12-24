@@ -1397,6 +1397,7 @@ export default function MemberSettlementInline({
                     }}
                     round={round}
                     dealerId={dealerId}
+                    cachedDealerBanks={dealerBankAccounts}
                     pastUnpaidRounds={pastUnpaidRounds}
                     currentBalance={currentBalance}
                     currentWinnings={totalWinnings}
