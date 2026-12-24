@@ -2222,15 +2222,32 @@ function determineBetType(numbers, numLen, amount1, amount2, amount3, hasChud, p
             });
         }
         else {
-            results.push({
-                numbers,
-                amount: amount1,
-                amount2: null,
-                betType: '4_float',
-                typeLabel: 'ลอยแพ',
-                rawLine,
-                formattedLine: `${numbers}=${amount1} ลอยแพ`
-            });
+            const hasExplicitFloat = /ลอยแพ|ลอย|4\s*ตัวลอย/i.test(rawLine);
+            const effectiveSetPrice = Number(settings?.set_price) > 0 ? Number(settings.set_price) : 120;
+            if (isLaoOrHanoi && !hasExplicitFloat && effectiveSetPrice > 0 && amount1 >= effectiveSetPrice && amount1 % effectiveSetPrice === 0) {
+                const numSets = amount1 / effectiveSetPrice;
+                results.push({
+                    numbers,
+                    amount: numSets,
+                    amount2: null,
+                    betType: '4_set',
+                    typeLabel: '4ตัวชุด',
+                    rawLine,
+                    formattedLine: `${numbers}=${numSets} 4ตัวชุด`,
+                    autoConvertedFromSetPrice: true
+                });
+            }
+            else {
+                results.push({
+                    numbers,
+                    amount: amount1,
+                    amount2: null,
+                    betType: '4_float',
+                    typeLabel: 'ลอยแพ',
+                    rawLine,
+                    formattedLine: `${numbers}=${amount1} ลอยแพ`
+                });
+            }
         }
         return results;
     }

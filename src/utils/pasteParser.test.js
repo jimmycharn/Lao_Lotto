@@ -2492,5 +2492,49 @@ describe('pasteParser - parseMultiLinePaste', () => {
       expect(r5[0].amount2).toBe(60)
       expect(r5[0].formattedLine).toBe('12345=10*60 คูณชุด')
     })
+
+    it('should auto-convert 4-digit lao bets matching set price (e.g. 5839=120, 5908=240) into 4_set unless explicitly marked ลอย/ลอยแพ', () => {
+      const res = parseMultiLinePaste('5839=120\n5908=240\n583=30*30', 'lao')
+      expect(res).toHaveLength(3)
+      expect(res[0]).toMatchObject({
+        numbers: '5839',
+        amount: 1,
+        betType: '4_set',
+        typeLabel: '4ตัวชุด',
+        formattedLine: '5839=1 4ตัวชุด',
+        autoConvertedFromSetPrice: true,
+      })
+      expect(res[1]).toMatchObject({
+        numbers: '5908',
+        amount: 2,
+        betType: '4_set',
+        typeLabel: '4ตัวชุด',
+        formattedLine: '5908=2 4ตัวชุด',
+        autoConvertedFromSetPrice: true,
+      })
+      expect(res[2]).toMatchObject({
+        numbers: '583',
+        betType: '3_top',
+      })
+
+      // Explicit ลอย / ลอยแพ keeps 4_float even when amount is 120
+      const explicitFloat = parseMultiLinePaste('5839=120 ลอย\n5908=120 ลอยแพ', 'lao')
+      expect(explicitFloat).toHaveLength(2)
+      expect(explicitFloat[0]).toMatchObject({ numbers: '5839', amount: 120, betType: '4_float', typeLabel: 'ลอยแพ' })
+      expect(explicitFloat[1]).toMatchObject({ numbers: '5908', amount: 120, betType: '4_float', typeLabel: 'ลอยแพ' })
+
+      // Non-multiple amount (e.g. 100, 50) stays 4_float
+      const nonMultiple = parseMultiLinePaste('5839=100\n5908=50', 'lao')
+      expect(nonMultiple.map(b => b.betType)).toEqual(['4_float', '4_float'])
+
+      // Thai lottery has no 4_set so 5839=120 stays 4_float
+      const thaiRes = parseMultiLinePaste('5839=120', 'thai')
+      expect(thaiRes[0]).toMatchObject({ numbers: '5839', amount: 120, betType: '4_float' })
+
+      // Custom set_price = 100
+      const customPrice = parseMultiLinePaste('5839=100\n5908=200', 'lao', { set_price: 100 })
+      expect(customPrice[0]).toMatchObject({ numbers: '5839', amount: 1, betType: '4_set', autoConvertedFromSetPrice: true })
+      expect(customPrice[1]).toMatchObject({ numbers: '5908', amount: 2, betType: '4_set', autoConvertedFromSetPrice: true })
+    })
   })
 })

@@ -2342,7 +2342,8 @@ export default function WriteSubmissionModal({
             x_separator_behavior: profile?.x_separator_behavior,
             hyphen_separator_behavior: profile?.hyphen_separator_behavior,
             three_digit_perm_mode: profile?.three_digit_perm_mode,
-            asterisk_separator_behavior: profile?.asterisk_separator_behavior
+            asterisk_separator_behavior: profile?.asterisk_separator_behavior,
+            set_price: roundInfo?.set_prices?.['4_top'] || roundInfo?.set_prices?.['4_set'] || 120
         })
         if (parsed.length === 0) {
             setError('ไม่พบรายการเลขในข้อความ')

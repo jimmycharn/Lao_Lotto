@@ -12,6 +12,7 @@ export interface ParsedBet {
     rawLine: string;
     formattedLine: string;
     specialType?: string;
+    autoConvertedFromSetPrice?: boolean;
 }
 
 function isCommonAmount(num: number): boolean {
@@ -954,7 +955,7 @@ function expandLines(rawLines: string[], lotteryType = 'lao', settings?: { x_sep
     return expanded;
 }
 
-export function parseMultiLinePaste(text: string, lotteryType = 'lao', settings?: { x_separator_behavior?: string, hyphen_separator_behavior?: string, three_digit_perm_mode?: string, asterisk_separator_behavior?: string }): ParsedBet[] {
+export function parseMultiLinePaste(text: string, lotteryType = 'lao', settings?: { x_separator_behavior?: string, hyphen_separator_behavior?: string, three_digit_perm_mode?: string, asterisk_separator_behavior?: string, set_price?: number }): ParsedBet[] {
     if (!text || !text.trim()) return [];
 
     // Filter out laughter (555, 5555, etc.) that are standalone and not part of a bet specification
@@ -1845,7 +1846,7 @@ function extractInlineContext(line: string, contextMode?: string): InlineContext
     return { cleaned: line, mode: null };
 }
 
-function parseNumberLine(line: string, contextMode: string, isLaoOrHanoi: boolean, lotteryType: string, settings?: { x_separator_behavior?: string, hyphen_separator_behavior?: string, three_digit_perm_mode?: string }): ParsedBet[] | null {
+function parseNumberLine(line: string, contextMode: string, isLaoOrHanoi: boolean, lotteryType: string, settings?: { x_separator_behavior?: string, hyphen_separator_behavior?: string, three_digit_perm_mode?: string, set_price?: number }): ParsedBet[] | null {
     const preClean = normalizeUnicode(line.trim());
     if (isHeaderLine(preClean)) return null;
     if (isDateLine(preClean)) return null;
@@ -2085,7 +2086,7 @@ function determineBetType(
     isLaoOrHanoi: boolean,
     lotteryType: string,
     rawLine: string,
-    settings?: { x_separator_behavior?: string, hyphen_separator_behavior?: string, three_digit_perm_mode?: string },
+    settings?: { x_separator_behavior?: string, hyphen_separator_behavior?: string, three_digit_perm_mode?: string, set_price?: number },
     isReverseBet: boolean = false,
     hasMultiplierChud: boolean = false
 ): ParsedBet[] | null {
@@ -2453,15 +2454,31 @@ function determineBetType(
                 formattedLine: `${numbers}=${amount1} 4ตัวชุด`
             });
         } else {
-            results.push({
-                numbers,
-                amount: amount1,
-                amount2: null,
-                betType: '4_float',
-                typeLabel: 'ลอยแพ',
-                rawLine,
-                formattedLine: `${numbers}=${amount1} ลอยแพ`
-            });
+            const hasExplicitFloat = /ลอยแพ|ลอย|4\s*ตัวลอย/i.test(rawLine);
+            const effectiveSetPrice = Number(settings?.set_price) > 0 ? Number(settings!.set_price) : 120;
+            if (isLaoOrHanoi && !hasExplicitFloat && effectiveSetPrice > 0 && amount1 >= effectiveSetPrice && amount1 % effectiveSetPrice === 0) {
+                const numSets = amount1 / effectiveSetPrice;
+                results.push({
+                    numbers,
+                    amount: numSets,
+                    amount2: null,
+                    betType: '4_set',
+                    typeLabel: '4ตัวชุด',
+                    rawLine,
+                    formattedLine: `${numbers}=${numSets} 4ตัวชุด`,
+                    autoConvertedFromSetPrice: true
+                });
+            } else {
+                results.push({
+                    numbers,
+                    amount: amount1,
+                    amount2: null,
+                    betType: '4_float',
+                    typeLabel: 'ลอยแพ',
+                    rawLine,
+                    formattedLine: `${numbers}=${amount1} ลอยแพ`
+                });
+            }
         }
         return results;
     }

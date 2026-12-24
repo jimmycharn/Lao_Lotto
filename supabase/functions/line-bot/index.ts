@@ -23805,6 +23805,11 @@ CRITICAL: You must verify that the draw date of the lottery results in the searc
               summaryText += formattedDetailLines.join('\n') + '\n';
               summaryText += `------------------------\n`;
             }
+            const hasAutoConverted4Set = parsedBets.some(b => b.autoConvertedFromSetPrice);
+            if (hasAutoConverted4Set) {
+              const effSetPrice = activeRound?.set_prices?.['4_set'] || activeRound?.set_prices?.['4_top'] || 120;
+              summaryText += `💡 แปลงยอดที่ตรงราคาชุด (฿${effSetPrice}/ชุด) เป็น 4ตัวชุด อัตโนมัติ\n(หากต้องการลอยแพให้พิมพ์ "ลอย" ต่อท้าย)\n`;
+            }
             summaryText = summaryText.trimEnd();
           }
 
