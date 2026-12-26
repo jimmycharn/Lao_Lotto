@@ -582,7 +582,7 @@
     white-space: nowrap;
 }
 
-.btn {
+.super-admin .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -598,52 +598,52 @@
     transition: all 0.2s ease;
 }
 
-.btn:hover {
+.super-admin .btn:hover {
     background: rgba(255, 255, 255, 0.1);
     color: #fff;
 }
 
-.btn-sm {
+.super-admin .btn-sm {
     padding: 0.4rem 0.75rem;
     font-size: 0.85rem;
 }
 
-.btn-icon {
+.super-admin .btn-icon {
     padding: 0.5rem;
     min-width: 36px;
     min-height: 36px;
 }
 
-.btn-icon.btn-sm {
+.super-admin .btn-icon.btn-sm {
     padding: 0.35rem;
     min-width: 32px;
     min-height: 32px;
 }
 
-.btn-primary {
+.super-admin .btn-primary {
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     border-color: transparent;
     color: #fff;
 }
 
-.btn-primary:hover {
+.super-admin .btn-primary:hover {
     transform: translateY(-1px);
     box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
 }
 
-.btn-success {
+.super-admin .btn-success {
     background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
     border-color: transparent;
     color: #fff;
 }
 
-.btn-danger {
+.super-admin .btn-danger {
     background: rgba(245, 87, 108, 0.2);
     border-color: rgba(245, 87, 108, 0.3);
     color: #f5576c;
 }
 
-.btn-danger:hover {
+.super-admin .btn-danger:hover {
     background: #f5576c;
     color: #fff;
 }
@@ -1912,15 +1912,15 @@ html.theme-light .btn:hover {
     color: #1a1a2e !important;
 }
 
-[data-theme="light"] .btn-primary,
-html.theme-light .btn-primary {
+[data-theme="light"] .super-admin .btn-primary,
+html.theme-light .super-admin .btn-primary {
     background: linear-gradient(135deg, #b8960c 0%, #d4af37 100%) !important;
     border-color: transparent !important;
     color: #fff !important;
 }
 
-[data-theme="light"] .btn-primary:hover,
-html.theme-light .btn-primary:hover {
+[data-theme="light"] .super-admin .btn-primary:hover,
+html.theme-light .super-admin .btn-primary:hover {
     box-shadow: 0 4px 15px rgba(184, 150, 12, 0.4) !important;
 }
 

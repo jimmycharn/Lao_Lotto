@@ -283,8 +283,40 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
         },
         stock: {
             bonusEnabled: false,
+            'run_top': { commission: 10, payout: 3, bonus: 0 },
+            'run_bottom': { commission: 10, payout: 4, bonus: 0 },
+            'pak_top': { commission: 15, payout: 8, bonus: 0 },
+            'pak_bottom': { commission: 15, payout: 6, bonus: 0 },
             '2_top': { commission: 15, payout: 65, bonus: 0 },
-            '2_bottom': { commission: 15, payout: 65, bonus: 0 }
+            '2_front': { commission: 15, payout: 65, bonus: 0 },
+            '2_center': { commission: 15, payout: 65, bonus: 0 },
+            '2_run': { commission: 15, payout: 10, bonus: 0 },
+            '2_bottom': { commission: 15, payout: 65, bonus: 0 },
+            '3_top': { commission: 30, payout: 550, bonus: 0 },
+            '3_tod': { commission: 15, payout: 100, bonus: 0 },
+            '4_float': { commission: 15, payout: 20, bonus: 0 },
+            '5_float': { commission: 15, payout: 10, bonus: 0 }
+        },
+        malay: {
+            bonusEnabled: false,
+            '4_a1': { commission: 15, payout: 4500, bonus: 0 },
+            '4_b1': { commission: 15, payout: 4500, bonus: 0 },
+            '4_c1': { commission: 15, payout: 4500, bonus: 0 },
+            '4_small': { commission: 15, payout: 3000, bonus: 0 },
+            '4_big': { commission: 15, payout: 2000, bonus: 0 },
+            'run_top': { commission: 10, payout: 3, bonus: 0 },
+            'run_bottom': { commission: 10, payout: 4, bonus: 0 },
+            'pak_top': { commission: 20, payout: 8, bonus: 0 },
+            'pak_bottom': { commission: 20, payout: 6, bonus: 0 },
+            '2_top': { commission: 20, payout: 70, bonus: 0 },
+            '2_front': { commission: 20, payout: 70, bonus: 0 },
+            '2_center': { commission: 20, payout: 70, bonus: 0 },
+            '2_run': { commission: 20, payout: 10, bonus: 0 },
+            '2_bottom': { commission: 20, payout: 70, bonus: 0 },
+            '3_top': { commission: 20, payout: 550, bonus: 0 },
+            '3_tod': { commission: 20, payout: 100, bonus: 0 },
+            '4_float': { commission: 20, payout: 20, bonus: 0 },
+            '5_float': { commission: 20, payout: 10, bonus: 0 }
         }
     })
 
@@ -338,8 +370,39 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
             '5_float': '5 ตัวลอย'
         },
         stock: {
+            'run_top': 'ลอยบน',
+            'run_bottom': 'ลอยล่าง',
+            'pak_top': 'ปักบน',
+            'pak_bottom': 'ปักล่าง',
             '2_top': '2 ตัวบน',
-            '2_bottom': '2 ตัวล่าง'
+            '2_front': '2 ตัวหน้า',
+            '2_center': '2 ตัวถ่าง',
+            '2_run': '2 ตัวลอย',
+            '2_bottom': '2 ตัวล่าง',
+            '3_top': '3 ตัวบน',
+            '3_tod': '3 ตัวโต๊ด',
+            '4_float': '4 ตัวลอย',
+            '5_float': '5 ตัวลอย'
+        },
+        malay: {
+            '4_a1': '4 ตัว A1 (รางวัลที่ 1)',
+            '4_b1': '4 ตัว B1 (รางวัลที่ 2)',
+            '4_c1': '4 ตัว C1 (รางวัลที่ 3)',
+            '4_small': '4 ตัวเล็ก (ล)',
+            '4_big': '4 ตัวใหญ่ (ญ)',
+            'run_top': 'ลอยบน',
+            'run_bottom': 'ลอยล่าง',
+            'pak_top': 'ปักบน',
+            'pak_bottom': 'ปักล่าง',
+            '2_top': '2 ตัวบน',
+            '2_front': '2 ตัวหน้า',
+            '2_center': '2 ตัวถ่าง',
+            '2_run': '2 ตัวลอย',
+            '2_bottom': '2 ตัวล่าง',
+            '3_top': '3 ตัวตรง',
+            '3_tod': '3 ตัวโต๊ด',
+            '4_float': '4 ตัวลอย',
+            '5_float': '5 ตัวลอย'
         }
     }
 
@@ -352,12 +415,11 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
         '2_back_set': '2 ตัวหลังชุด'
     }
 
-    const LOTTERY_TABS = [
-        { key: 'thai', label: 'หวยไทย' },
-        { key: 'lao', label: 'หวยลาว' },
-        { key: 'hanoi', label: 'หวยฮานอย' },
-        { key: 'stock', label: 'หวยหุ้น' }
-    ]
+    // Rates tabs filtered by dealer's allowed_lottery_types (SuperAdmin permission) and excluding member-blocked types
+    const effectiveRatesTabs = effectiveBankTabs
+    const activeRatesTab = effectiveRatesTabs.some(t => t.key === ratesTab)
+        ? ratesTab
+        : effectiveRatesTabs[0].key
 
     // Merge user settings with defaults
     const getMergedSettings = () => {
@@ -648,29 +710,46 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
                         <h3><FiDollarSign /> ค่าคอมมิชชั่นและอัตราจ่าย</h3>
                         <p className="rates-description">อัตราที่เจ้ามือกำหนดให้กับคุณ</p>
 
-                        {/* Lottery Type Tabs */}
+                        {/* Lottery Type Tabs (filtered by dealer's allowed_lottery_types) */}
                         <div className="rates-tabs">
-                            {LOTTERY_TABS.map(tab => (
+                            {effectiveRatesTabs.map(tab => (
                                 <button
                                     key={tab.key}
-                                    className={`rates-tab ${ratesTab === tab.key ? 'active' : ''}`}
+                                    className={`rates-tab ${activeRatesTab === tab.key ? 'active' : ''}`}
                                     onClick={() => setRatesTab(tab.key)}
+                                    style={{
+                                        display: 'inline-flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        lineHeight: 1.25
+                                    }}
                                 >
-                                    {tab.label}
+                                    <span>{tab.label}</span>
+                                    {tab.subtitle && (
+                                        <span style={{
+                                            fontSize: '0.68rem',
+                                            opacity: 0.78,
+                                            fontWeight: 400,
+                                            marginTop: '2px'
+                                        }}>
+                                            {tab.subtitle}
+                                        </span>
+                                    )}
                                 </button>
                             ))}
                         </div>
 
                         {/* 4 ตัวชุด Section for Lao or Hanoi */}
-                        {(ratesTab === 'lao' || ratesTab === 'hanoi') && settings[ratesTab]?.['4_set'] && (
+                        {(activeRatesTab === 'lao' || activeRatesTab === 'hanoi') && settings[activeRatesTab]?.['4_set'] && (
                             <div className="set-rates-section" style={{ marginBottom: '1.5rem' }}>
                                 <h4 style={{ marginBottom: '0.75rem', color: 'var(--color-primary)', fontSize: '1rem' }}>
-                                    4 ตัวชุด (ราคาชุดละ {settings[ratesTab]['4_set'].setPrice || 120} บาท)
+                                    4 ตัวชุด (ราคาชุดละ {settings[activeRatesTab]['4_set'].setPrice || 120} บาท)
                                 </h4>
                                 <div className="info-row" style={{ marginBottom: '0.75rem' }}>
                                     <span className="info-label">ค่าคอม:</span>
                                     <span className="info-value" style={{ fontWeight: 600, color: 'var(--color-primary)' }}>
-                                        {settings[ratesTab]['4_set'].commission} ฿/ชุด
+                                        {settings[activeRatesTab]['4_set'].commission} ฿/ชุด
                                     </span>
                                 </div>
                                 <table className="rates-table">
@@ -681,7 +760,7 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {Object.entries(settings[ratesTab]['4_set'].prizes || {}).map(([prizeKey, prizeAmount]) => (
+                                        {Object.entries(settings[activeRatesTab]['4_set'].prizes || {}).map(([prizeKey, prizeAmount]) => (
                                             <tr key={prizeKey}>
                                                 <td className="type-cell">{SET_PRIZE_LABELS[prizeKey] || prizeKey}</td>
                                                 <td className="rate-cell">
@@ -705,34 +784,34 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
                                     gap: '0.5rem',
                                     cursor: 'pointer',
                                     fontSize: '0.95rem',
-                                    color: settings[ratesTab]?.bonusEnabled ? '#22c55e' : 'var(--color-text)'
+                                    color: settings[activeRatesTab]?.bonusEnabled ? '#22c55e' : 'var(--color-text)'
                                 }}
                                 onClick={async (e) => {
-                                    const newEnabled = !settings[ratesTab]?.bonusEnabled
+                                    const newEnabled = !settings[activeRatesTab]?.bonusEnabled
                                     // Collect current bonus values
                                     const bonusUpdates = {}
-                                    Object.entries(settings[ratesTab] || {}).forEach(([key, val]) => {
-                                        if (key !== '4_set' && key !== 'bonusEnabled' && key !== 'dealerCanSubmit' && typeof val === 'object') {
+                                    Object.entries(settings[activeRatesTab] || {}).forEach(([key, val]) => {
+                                        if (key !== '4_set' && key !== 'bonusEnabled' && key !== 'dealerCanSubmit' && key !== 'returnExcessOnOverflow' && typeof val === 'object') {
                                             bonusUpdates[key] = val.bonus || 0
                                         }
                                     })
-                                    await handleSaveBonusSettings(ratesTab, newEnabled, bonusUpdates)
+                                    await handleSaveBonusSettings(activeRatesTab, newEnabled, bonusUpdates)
                                 }}
                             >
                                 <input
                                     type="checkbox"
-                                    checked={settings[ratesTab]?.bonusEnabled || false}
+                                    checked={settings[activeRatesTab]?.bonusEnabled || false}
                                     readOnly
                                     style={{ width: '18px', height: '18px', accentColor: '#22c55e', cursor: 'pointer' }}
                                 />
-                                <FiGift style={{ color: settings[ratesTab]?.bonusEnabled ? '#22c55e' : 'var(--color-text-muted)' }} />
+                                <FiGift style={{ color: settings[activeRatesTab]?.bonusEnabled ? '#22c55e' : 'var(--color-text-muted)' }} />
                                 <span style={{ fontWeight: 500 }}>เปิดแถมเงินแทง</span>
                                 {savingBonus && <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>กำลังบันทึก...</span>}
                             </label>
 
                             {/* Dealer can submit toggle */}
                             {(() => {
-                                const canSubmit = settings[ratesTab]?.dealerCanSubmit !== false // default true
+                                const canSubmit = settings[activeRatesTab]?.dealerCanSubmit !== false // default true
                                 return (
                                     <label
                                         style={{
@@ -744,7 +823,7 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
                                             color: canSubmit ? '#22c55e' : 'var(--color-text)'
                                         }}
                                         onClick={async () => {
-                                            await handleSaveDealerCanSubmit(ratesTab, !canSubmit)
+                                            await handleSaveDealerCanSubmit(activeRatesTab, !canSubmit)
                                         }}
                                     >
                                         <input
@@ -769,15 +848,15 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
                                         <th>ประเภทเลข</th>
                                         <th>ค่าคอม</th>
                                         <th>อัตราจ่าย</th>
-                                        {settings[ratesTab]?.bonusEnabled && <th>แถม</th>}
+                                        {settings[activeRatesTab]?.bonusEnabled && <th>แถม</th>}
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {Object.entries(settings[ratesTab] || {})
-                                        .filter(([key]) => key !== '4_set' && key !== 'bonusEnabled' && key !== 'dealerCanSubmit')
+                                    {Object.entries(settings[activeRatesTab] || {})
+                                        .filter(([key, val]) => key !== '4_set' && key !== 'bonusEnabled' && key !== 'dealerCanSubmit' && key !== 'returnExcessOnOverflow' && typeof val === 'object' && val !== null)
                                         .map(([key, value]) => (
                                             <tr key={key}>
-                                                <td className="type-cell">{BET_LABELS[ratesTab]?.[key] || key}</td>
+                                                <td className="type-cell">{BET_LABELS[activeRatesTab]?.[key] || key}</td>
                                                 <td className="rate-cell">
                                                     <span className="rate-value">{value.commission}</span>
                                                     <span className="rate-unit">%</span>
@@ -786,7 +865,7 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
                                                     <span className="rate-value">{value.payout?.toLocaleString()}</span>
                                                     <span className="rate-unit">เท่า</span>
                                                 </td>
-                                                {settings[ratesTab]?.bonusEnabled && (
+                                                {settings[activeRatesTab]?.bonusEnabled && (
                                                     <td className="rate-cell">
                                                         <input
                                                             type="number"
@@ -794,12 +873,12 @@ export default function DealerInfoTab({ dealer, userSettings: userSettingsProp, 
                                                             onChange={async (e) => {
                                                                 const newBonus = parseFloat(e.target.value) || 0
                                                                 const bonusUpdates = {}
-                                                                Object.entries(settings[ratesTab] || {}).forEach(([k, v]) => {
-                                                                    if (k !== '4_set' && k !== 'bonusEnabled' && k !== 'dealerCanSubmit' && typeof v === 'object') {
+                                                                Object.entries(settings[activeRatesTab] || {}).forEach(([k, v]) => {
+                                                                    if (k !== '4_set' && k !== 'bonusEnabled' && k !== 'dealerCanSubmit' && k !== 'returnExcessOnOverflow' && typeof v === 'object') {
                                                                         bonusUpdates[k] = k === key ? newBonus : (v.bonus || 0)
                                                                     }
                                                                 })
-                                                                await handleSaveBonusSettings(ratesTab, true, bonusUpdates)
+                                                                await handleSaveBonusSettings(activeRatesTab, true, bonusUpdates)
                                                             }}
                                                             onFocus={(e) => e.target.select()}
                                                             style={{
