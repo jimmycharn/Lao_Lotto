@@ -43,7 +43,13 @@
   --color-info: #0dcaf0;
 
   /* Gradients */
-  --gradient-gold: linear-gradient(135deg, #d4af37 0%, #f4d03f 50%, #d4af37 100%);
+  --gradient-gold:
+    linear-gradient(180deg, rgba(255, 253, 236, 0.48) 0%, rgba(255, 246, 205, 0.12) 45%, rgba(120, 80, 10, 0.22) 52%, rgba(255, 244, 195, 0.16) 100%),
+    linear-gradient(115deg, #a67a20 0%, #e5c368 22%, #fff3c4 46%, #d5a843 70%, #996c1a 88%, #dfb95a 100%);
+  --gradient-gold-hover:
+    linear-gradient(180deg, rgba(255, 254, 242, 0.56) 0%, rgba(255, 249, 218, 0.16) 45%, rgba(120, 80, 10, 0.18) 52%, rgba(255, 246, 204, 0.2) 100%),
+    linear-gradient(115deg, #b88a28 0%, #f0d17a 22%, #fff8d8 46%, #e3b752 70%, #ab7c22 88%, #ebd074 100%);
+  --text-on-gold: #1c1406;
   --gradient-dark: linear-gradient(135deg, #1a1a2e 0%, #0f0f1a 100%);
   --gradient-accent: linear-gradient(135deg, #e94560 0%, #ff6b6b 100%);
 
@@ -51,7 +57,8 @@
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
-  --shadow-gold: 0 4px 20px rgba(212, 175, 55, 0.3);
+  --shadow-gold: 0 4px 14px rgba(182, 137, 46, 0.34), inset 0 1px 1px rgba(255, 250, 224, 0.78), inset 0 -1px 2px rgba(124, 84, 16, 0.35);
+  --shadow-gold-hover: 0 6px 20px rgba(182, 137, 46, 0.46), inset 0 1px 1.5px rgba(255, 252, 234, 0.88), inset 0 -1px 2px rgba(124, 84, 16, 0.42);
 
   /* Border Radius */
   --radius-sm: 8px;
@@ -114,7 +121,13 @@
   --color-info: #0a9dc7;
 
   /* Gradients */
-  --gradient-gold: linear-gradient(135deg, #b8960c 0%, #d4af37 50%, #b8960c 100%);
+  --gradient-gold:
+    linear-gradient(180deg, rgba(255, 253, 236, 0.48) 0%, rgba(255, 246, 205, 0.12) 45%, rgba(120, 80, 10, 0.22) 52%, rgba(255, 244, 195, 0.16) 100%),
+    linear-gradient(115deg, #a67a20 0%, #e5c368 22%, #fff3c4 46%, #d5a843 70%, #996c1a 88%, #dfb95a 100%);
+  --gradient-gold-hover:
+    linear-gradient(180deg, rgba(255, 254, 242, 0.56) 0%, rgba(255, 249, 218, 0.16) 45%, rgba(120, 80, 10, 0.18) 52%, rgba(255, 246, 204, 0.2) 100%),
+    linear-gradient(115deg, #b88a28 0%, #f0d17a 22%, #fff8d8 46%, #e3b752 70%, #ab7c22 88%, #ebd074 100%);
+  --text-on-gold: #1c1406;
   --gradient-dark: linear-gradient(135deg, #f5f7fa 0%, #e8eaed 100%);
   --gradient-accent: linear-gradient(135deg, #d93649 0%, #ff6b6b 100%);
 
@@ -122,7 +135,8 @@
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.08);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.12);
-  --shadow-gold: 0 4px 20px rgba(184, 150, 12, 0.2);
+  --shadow-gold: 0 4px 14px rgba(182, 137, 46, 0.28), inset 0 1px 1px rgba(255, 250, 224, 0.82), inset 0 -1px 2px rgba(124, 84, 16, 0.3);
+  --shadow-gold-hover: 0 6px 20px rgba(182, 137, 46, 0.38), inset 0 1px 1.5px rgba(255, 252, 234, 0.9), inset 0 -1px 2px rgba(124, 84, 16, 0.35);
 
   --color-danger: #d93649;
 
@@ -301,20 +315,24 @@ a:hover {
 
 .btn-primary {
   background: var(--gradient-gold);
-  color: var(--color-secondary);
+  color: var(--text-on-gold);
+  border: 1px solid rgba(255, 240, 184, 0.45);
   box-shadow: var(--shadow-gold);
+  font-weight: 600;
 }
 
 .btn-primary:hover {
+  background: var(--gradient-gold-hover);
+  color: var(--text-on-gold);
   transform: translateY(-2px);
-  box-shadow: 0 6px 24px rgba(212, 175, 55, 0.4);
+  box-shadow: var(--shadow-gold-hover);
 }
 
 .btn-primary:focus,
 .btn-primary:active {
   background: var(--gradient-gold);
-  color: var(--color-secondary);
-  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.3);
+  color: var(--text-on-gold);
+  box-shadow: 0 0 0 3px rgba(215, 173, 76, 0.35), var(--shadow-gold);
   outline: none;
 }
 
@@ -369,8 +387,10 @@ a:hover {
 }
 
 .btn-outline:hover {
-  background: var(--color-primary);
-  color: var(--color-secondary);
+  background: var(--gradient-gold);
+  color: var(--text-on-gold);
+  border-color: rgba(255, 240, 184, 0.5);
+  box-shadow: var(--shadow-gold);
 }
 
 .btn-sm {

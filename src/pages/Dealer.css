@@ -113,8 +113,10 @@
 }
 
 .tab-btn.active {
-    background: var(--color-primary);
-    color: #000;
+    background: var(--gradient-gold);
+    color: var(--text-on-gold);
+    border-color: rgba(255, 240, 184, 0.45);
+    box-shadow: var(--shadow-gold);
     font-weight: 600;
 }
 
@@ -259,10 +261,11 @@
 }
 
 .dealer-sub-tab-btn.active {
-    background: var(--color-primary, #d4af37);
-    color: #000;
+    background: var(--gradient-gold);
+    color: var(--text-on-gold);
+    border: 1px solid rgba(255, 240, 184, 0.45);
     font-weight: 600;
-    box-shadow: 0 2px 10px rgba(212, 175, 55, 0.35);
+    box-shadow: var(--shadow-gold);
 }
 
 :root.theme-light .dealer-bottom-nav,
@@ -302,8 +305,10 @@
 }
 
 .badge {
-    background: var(--color-primary);
-    color: #000;
+    background: var(--gradient-gold);
+    color: var(--text-on-gold);
+    border: 1px solid rgba(255, 240, 184, 0.45);
+    box-shadow: var(--shadow-gold);
     padding: 0.25rem 0.75rem;
     border-radius: var(--radius-full);
     font-size: 0.85rem;
@@ -1003,9 +1008,11 @@
 }
 
 .filter-btn.active {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-    color: #000;
+    background: var(--gradient-gold);
+    border-color: rgba(255, 240, 184, 0.45);
+    color: var(--text-on-gold);
+    box-shadow: var(--shadow-gold);
+    font-weight: 600;
 }
 
 /* =============================================
@@ -3538,10 +3545,11 @@
 }
 
 .inline-tab.active {
-    background: var(--color-primary);
-    color: #000;
+    background: var(--gradient-gold);
+    color: var(--text-on-gold);
     font-weight: 600;
-    border-color: var(--color-primary);
+    border-color: rgba(255, 240, 184, 0.45);
+    box-shadow: var(--shadow-gold);
 }
 
 .inline-tab .tab-count {
@@ -3810,8 +3818,10 @@
 }
 
 .icon-btn.active {
-    background: var(--color-primary);
-    color: #000;
+    background: var(--gradient-gold);
+    color: var(--text-on-gold);
+    border-color: rgba(255, 240, 184, 0.45);
+    box-shadow: var(--shadow-gold);
 }
 
 /* Toggle Switch */
@@ -3979,9 +3989,10 @@
 }
 
 .sub-tab-btn.active {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-    color: #000;
+    background: var(--gradient-gold);
+    border-color: rgba(255, 240, 184, 0.45);
+    color: var(--text-on-gold);
+    box-shadow: var(--shadow-gold);
     font-weight: 600;
 }
 
@@ -4178,9 +4189,11 @@
 }
 
 .dealer-select-btn.active {
-    border-color: var(--color-primary);
-    background: var(--color-primary);
-    color: white;
+    border-color: rgba(255, 240, 184, 0.45);
+    background: var(--gradient-gold);
+    color: var(--text-on-gold);
+    box-shadow: var(--shadow-gold);
+    font-weight: 600;
 }
 
 .dealer-select-btn.linked {
@@ -4623,8 +4636,10 @@ html.theme-light .tab-btn:hover {
 
 [data-theme="light"] .tab-btn.active,
 html.theme-light .tab-btn.active {
-    background: var(--color-primary) !important;
-    color: #ffffff !important;
+    background: var(--gradient-gold) !important;
+    border-color: rgba(255, 240, 184, 0.55) !important;
+    color: var(--text-on-gold) !important;
+    box-shadow: var(--shadow-gold) !important;
 }
 
 /* Round accordion - Light Theme */
@@ -4701,9 +4716,10 @@ html.theme-light .sub-tab-btn:hover {
 
 [data-theme="light"] .sub-tab-btn.active,
 html.theme-light .sub-tab-btn.active {
-    background: var(--color-primary) !important;
-    border-color: var(--color-primary) !important;
-    color: #ffffff !important;
+    background: var(--gradient-gold) !important;
+    border-color: rgba(255, 240, 184, 0.55) !important;
+    color: var(--text-on-gold) !important;
+    box-shadow: var(--shadow-gold) !important;
 }
 
 /* Action buttons in round - Light Theme */
@@ -5334,8 +5350,10 @@ html.theme-light .icon-btn-sm:hover {
 }
 
 .extra-action-btn.write-bet-btn {
-    background: var(--color-primary);
-    color: #000;
+    background: var(--gradient-gold);
+    color: var(--text-on-gold);
+    border: 1px solid rgba(255, 240, 184, 0.45);
+    box-shadow: var(--shadow-gold);
     font-weight: 600;
 }
 

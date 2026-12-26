@@ -251,9 +251,9 @@
 }
 
 .btn-notice-send {
-    background: #eab308;
-    color: #0f172a;
-    border: none;
+    background: var(--gradient-gold);
+    color: var(--text-on-gold);
+    border: 1px solid rgba(255, 240, 184, 0.45);
     padding: 0.45rem 1.25rem;
     border-radius: 6px;
     font-size: 0.9rem;
@@ -263,13 +263,13 @@
     align-items: center;
     gap: 0.45rem;
     transition: all 0.15s ease;
-    box-shadow: 0 2px 10px rgba(234, 179, 8, 0.3);
+    box-shadow: var(--shadow-gold);
 }
 
 .btn-notice-send:hover:not(:disabled) {
-    background: #facc15;
+    background: var(--gradient-gold-hover);
     transform: translateY(-1px);
-    box-shadow: 0 4px 14px rgba(234, 179, 8, 0.4);
+    box-shadow: var(--shadow-gold-hover);
 }
 
 .btn-notice-send:disabled {

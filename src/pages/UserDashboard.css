@@ -131,8 +131,10 @@
 }
 
 .tab-btn.active {
-    background: var(--color-primary);
-    color: #000;
+    background: var(--gradient-gold);
+    color: var(--text-on-gold);
+    border-color: rgba(255, 240, 184, 0.45);
+    box-shadow: var(--shadow-gold);
     font-weight: 600;
 }
 
@@ -1102,10 +1104,11 @@
 }
 
 .toggle-btn.active {
-    background: var(--color-primary);
-    color: #000;
+    background: var(--gradient-gold);
+    color: var(--text-on-gold);
+    border-color: rgba(255, 240, 184, 0.45);
     font-weight: 600;
-    box-shadow: 0 4px 12px rgba(212, 175, 55, 0.3);
+    box-shadow: var(--shadow-gold);
 }
 
 .toggle-btn.group-toggle {
@@ -4170,8 +4173,11 @@
 }
 
 .sub-tab-btn.active {
-    background: var(--color-primary);
-    color: #000;
+    background: var(--gradient-gold);
+    color: var(--text-on-gold);
+    border-color: rgba(255, 240, 184, 0.45);
+    box-shadow: var(--shadow-gold);
+    font-weight: 600;
 }
 
 .sub-tab-btn svg {
@@ -4225,9 +4231,11 @@
 }
 
 .rates-tab.active {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-    color: #000;
+    background: var(--gradient-gold);
+    border-color: rgba(255, 240, 184, 0.45);
+    color: var(--text-on-gold);
+    box-shadow: var(--shadow-gold);
+    font-weight: 600;
 }
 
 .rates-table-container {

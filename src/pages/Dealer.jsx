@@ -5177,8 +5177,10 @@ export default function Dealer() {
                                     </div>
                                 )}
                                 <div style={{
-                                    background: 'var(--color-primary)',
-                                    color: 'black',
+                                    background: 'var(--gradient-gold)',
+                                    color: 'var(--text-on-gold)',
+                                    border: '1px solid rgba(255, 240, 184, 0.45)',
+                                    boxShadow: 'var(--shadow-gold)',
                                     padding: '0.4rem 0.75rem',
                                     borderRadius: '6px',
                                     fontSize: '0.75rem',
