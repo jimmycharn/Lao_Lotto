@@ -29,7 +29,16 @@ import {
     buildPaymentNotes,
     formatThaiDate
 } from '../../utils/crossRoundOffsetCalculator'
-import { THAI_BANKS, matchBankOption } from '../../utils/paymentNoticeHelper'
+import { supabase } from '../../lib/supabase'
+import {
+    THAI_BANKS,
+    matchBankOption,
+    fetchSettlementBankAccountLists,
+    formatBankAccountCompactLabel,
+    buildSettlementDefaultNote,
+    matchSavedAccountFromText,
+    splitReceiverNoteFromRemarks
+} from '../../utils/paymentNoticeHelper'
 import CrossRoundOffsetModal from './CrossRoundOffsetModal'
 import PaymentNoticeModal from './PaymentNoticeModal'
 import './UpstreamSettlementInline.css'
@@ -75,19 +84,55 @@ export default function UpstreamSettlementInline({
     const [editPaidAt, setEditPaidAt] = useState('')
     const [editPaidTime, setEditPaidTime] = useState('')
     const [editReferenceDoc, setEditReferenceDoc] = useState('')
-    const [editSenderBank, setEditSenderBank] = useState('')
+    const [editSenderValue, setEditSenderValue] = useState('')
+    const [editReceiverValue, setEditReceiverValue] = useState('')
+    const [editCustomReceiverOption, setEditCustomReceiverOption] = useState('')
     const [editCustomNotes, setEditCustomNotes] = useState('')
     const [editOriginalPrefix, setEditOriginalPrefix] = useState('')
     const [editSaving, setEditSaving] = useState(false)
     const editDateInputRef = useRef(null)
     const editTimeInputRef = useRef(null)
+    const [dealerAccounts, setDealerAccounts] = useState([])
+    const [defaultDealerAccount, setDefaultDealerAccount] = useState(null)
+    const [upstreamAccounts, setUpstreamAccounts] = useState([])
+    const [defaultUpstreamAccount, setDefaultUpstreamAccount] = useState(null)
 
-    const availableEditBankOptions = useMemo(() => {
-        if (editSenderBank && !THAI_BANKS.includes(editSenderBank)) {
-            return [editSenderBank, ...THAI_BANKS]
+    useEffect(() => {
+        let isMounted = true
+        const loadBanks = async () => {
+            try {
+                if (!supabase || !dealerId) return
+                const lists = await fetchSettlementBankAccountLists({
+                    dealerId,
+                    memberUserId: transfer?.upstream_dealer_id || null,
+                    supabase,
+                    lotteryType: round?.lottery_type || null,
+                    isUpstream: true,
+                    upstreamDealerId: transfer?.upstream_dealer_id || null,
+                    upstreamDealerName: transfer?.target_dealer_name || transfer?.upstream_dealer_name || transfer?.dealerName || transfer?.upstream_dealer?.full_name || null,
+                    connectionId: transfer?.connection_id || null
+                })
+                if (isMounted) {
+                    setDealerAccounts(lists.dealerAccounts)
+                    setDefaultDealerAccount(lists.defaultDealerAccount)
+                    setUpstreamAccounts(lists.counterpartyAccounts)
+                    setDefaultUpstreamAccount(lists.defaultCounterpartyAccount)
+                }
+            } catch (err) {
+                console.error('Error preloading banks in UpstreamSettlementInline:', err)
+            }
         }
-        return THAI_BANKS
-    }, [editSenderBank])
+        loadBanks()
+        return () => { isMounted = false }
+    }, [dealerId, round?.lottery_type, transfer?.upstream_dealer_id, transfer?.connection_id, transfer?.dealerName, transfer?.target_dealer_name, transfer?.upstream_dealer_name])
+
+    const editSenderAccounts = useMemo(() => (
+        editDirection === 'dealer_to_upstream' ? dealerAccounts : upstreamAccounts
+    ), [editDirection, dealerAccounts, upstreamAccounts])
+
+    const editReceiverAccounts = useMemo(() => (
+        editDirection === 'dealer_to_upstream' ? upstreamAccounts : dealerAccounts
+    ), [editDirection, dealerAccounts, upstreamAccounts])
 
     // Form states
     const [paymentType, setPaymentType] = useState('net_settlement') // 'net_settlement' | 'prize_collection'
@@ -287,23 +332,50 @@ export default function UpstreamSettlementInline({
 
     // Handlers for Edit Modal
     const handleOpenEditModal = (p) => {
+        const dir = p.direction || 'dealer_to_upstream'
         setEditingPayment(p)
         setEditPaymentType(p.payment_type || 'net_settlement')
-        setEditDirection(p.direction || 'dealer_to_upstream')
+        setEditDirection(dir)
         setEditAmount(p.amount ? String(p.amount) : '')
         setEditPaidAt(p.paid_at || roundDateIso || getTodayBangkok())
 
         const parsed = parsePaymentNotes(p.notes)
         setEditPaidTime(parsed.paidTime || '')
         setEditReferenceDoc(parsed.referenceDoc || '')
-        setEditCustomNotes(parsed.customNotes || '')
         setEditOriginalPrefix(parsed.prefix || '')
 
-        let initialSenderBank = ''
+        const dirSenderAccounts = dir === 'dealer_to_upstream' ? dealerAccounts : upstreamAccounts
+        const dirDefaultSender = dir === 'dealer_to_upstream' ? defaultDealerAccount : defaultUpstreamAccount
+        const dirReceiverAccounts = dir === 'dealer_to_upstream' ? upstreamAccounts : dealerAccounts
+        const dirDefaultReceiver = dir === 'dealer_to_upstream' ? defaultUpstreamAccount : defaultDealerAccount
+
+        let initialSenderVal = ''
         if (parsed.senderBank) {
-            initialSenderBank = matchBankOption(parsed.senderBank, THAI_BANKS)
+            const matchedAcc = matchSavedAccountFromText(parsed.senderBank, dirSenderAccounts)
+            initialSenderVal = matchedAcc ? `acc:${matchedAcc.id}` : matchBankOption(parsed.senderBank, THAI_BANKS)
+        } else if (dirDefaultSender?.id) {
+            initialSenderVal = `acc:${dirDefaultSender.id}`
+        } else if (dirDefaultSender?.bank_name) {
+            initialSenderVal = matchBankOption(dirDefaultSender.bank_name, THAI_BANKS)
         }
-        setEditSenderBank(initialSenderBank)
+        setEditSenderValue(initialSenderVal)
+
+        const splitRes = splitReceiverNoteFromRemarks(parsed.customNotes, dirReceiverAccounts)
+        setEditCustomNotes(splitRes.remark)
+        if (splitRes.matchedAccount?.id) {
+            setEditReceiverValue(splitRes.matchedAccount.id)
+            setEditCustomReceiverOption('')
+        } else if (splitRes.receiverText) {
+            const cleanCustom = splitRes.receiverText.replace(/^โอนไป\s*/, '').trim()
+            setEditCustomReceiverOption(cleanCustom)
+            setEditReceiverValue(`custom:${cleanCustom}`)
+        } else if (dirDefaultReceiver?.id) {
+            setEditReceiverValue(dirDefaultReceiver.id)
+            setEditCustomReceiverOption('')
+        } else {
+            setEditReceiverValue('')
+            setEditCustomReceiverOption('')
+        }
     }
 
     const handleConfirmEditPayment = async (e) => {
@@ -312,15 +384,42 @@ export default function UpstreamSettlementInline({
         const numAmount = Number(editAmount)
         if (!numAmount || numAmount <= 0) return
 
+        let effectiveSenderBankText = ''
+        if (editSenderValue && editSenderValue.startsWith('acc:')) {
+            const accId = editSenderValue.slice(4)
+            const matched = editSenderAccounts.find(a => a.id === accId)
+            if (matched) {
+                effectiveSenderBankText = [
+                    matched.bank_name ? String(matched.bank_name).replace(/^ธนาคาร\s*/, '').trim() : '',
+                    matched.bank_account ? String(matched.bank_account).trim() : ''
+                ].filter(Boolean).join(' ')
+            }
+        } else if (editSenderValue) {
+            effectiveSenderBankText = editSenderValue
+        }
+
+        let receiverNote = ''
+        if (editReceiverValue && editReceiverValue.startsWith('custom:')) {
+            const customLabel = editReceiverValue.slice(7).trim()
+            if (customLabel) receiverNote = `โอนไป ${customLabel}`
+        } else if (editReceiverValue) {
+            const matchedReceiver = editReceiverAccounts.find(a => a.id === editReceiverValue)
+            if (matchedReceiver) {
+                receiverNote = buildSettlementDefaultNote(matchedReceiver)
+            }
+        }
+
+        const combinedNotes = [receiverNote, editCustomNotes.trim()].filter(Boolean).join(' ')
+
         const fullNotes = buildPaymentNotes({
             paymentType: editPaymentType,
             direction: editDirection,
             isUpstream: true,
-            customNotes: editCustomNotes,
+            customNotes: combinedNotes,
             paidTime: editPaidTime,
             referenceDoc: editReferenceDoc,
             originalPrefix: editOriginalPrefix,
-            senderBank: editSenderBank
+            senderBank: effectiveSenderBankText
         })
 
         setEditSaving(true)
@@ -1097,50 +1196,88 @@ export default function UpstreamSettlementInline({
                                     </div>
                                 </div>
 
-                                {/* 6. Sender Bank & Reference Document (2 columns) */}
-                                <div className="settlement-form-grid-2">
-                                    <div className="settlement-form-field">
-                                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
-                                            <FiCreditCard /> ธนาคารผู้โอน
-                                        </label>
-                                        <select
-                                            className="settlement-select"
-                                            value={editSenderBank}
-                                            onChange={e => setEditSenderBank(e.target.value)}
-                                            style={{ height: '36px', boxSizing: 'border-box' }}
-                                        >
-                                            <option value="">-- เลือกธนาคาร --</option>
-                                            {availableEditBankOptions.map(bank => (
+                                {/* 6. Sender Bank Dropdown */}
+                                <div className="settlement-form-field">
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
+                                        <FiCreditCard /> ธนาคารผู้โอน
+                                    </label>
+                                    <select
+                                        className="settlement-select"
+                                        value={editSenderValue}
+                                        onChange={e => setEditSenderValue(e.target.value)}
+                                        style={{ height: '36px', boxSizing: 'border-box' }}
+                                    >
+                                        <option value="">-- เลือกบัญชีผู้โอน --</option>
+                                        {editSenderAccounts.length > 0 && (
+                                            <optgroup label="บัญชีที่บันทึกไว้">
+                                                {editSenderAccounts.map(acc => (
+                                                    <option key={acc.id} value={`acc:${acc.id}`}>
+                                                        {formatBankAccountCompactLabel(acc)}{acc.is_default ? ' ★' : ''}
+                                                    </option>
+                                                ))}
+                                            </optgroup>
+                                        )}
+                                        <optgroup label="เลือกเฉพาะชื่อธนาคาร">
+                                            {THAI_BANKS.map(bank => (
                                                 <option key={bank} value={bank}>{bank}</option>
                                             ))}
-                                        </select>
-                                    </div>
-                                    <div className="settlement-form-field">
-                                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
-                                            <FiHash /> เอกสารอ้างอิง <span style={{ opacity: 0.7, fontSize: '0.72rem' }}>(ถ้ามี)</span>
-                                        </label>
-                                        <input
-                                            type="text"
-                                            className="settlement-input"
-                                            placeholder="เช่น เลขที่สลิป หรือ รหัสอ้างอิงการโอน"
-                                            value={editReferenceDoc}
-                                            onChange={e => setEditReferenceDoc(e.target.value)}
-                                            style={{
-                                                width: '100%',
-                                                height: '36px',
-                                                padding: '0.38rem 0.55rem',
-                                                fontSize: '0.85rem',
-                                                background: 'rgba(0, 0, 0, 0.3)',
-                                                border: '1px solid rgba(255, 255, 255, 0.15)',
-                                                borderRadius: '6px',
-                                                color: '#f8fafc',
-                                                boxSizing: 'border-box'
-                                            }}
-                                        />
-                                    </div>
+                                        </optgroup>
+                                    </select>
                                 </div>
 
-                                {/* 7. Notes */}
+                                {/* 7. Receiver Bank Dropdown */}
+                                <div className="settlement-form-field">
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
+                                        <FiCreditCard /> บัญชีผู้รับโอน
+                                    </label>
+                                    <select
+                                        className="settlement-select"
+                                        value={editReceiverValue}
+                                        onChange={e => setEditReceiverValue(e.target.value)}
+                                        style={{ height: '36px', boxSizing: 'border-box' }}
+                                    >
+                                        <option value="">
+                                            {editReceiverAccounts.length > 0 || editCustomReceiverOption ? '-- เลือกบัญชีผู้รับโอน --' : '-- ยังไม่มีบัญชีที่บันทึกไว้ --'}
+                                        </option>
+                                        {editCustomReceiverOption && (
+                                            <option value={`custom:${editCustomReceiverOption}`}>
+                                                {editCustomReceiverOption} (เดิม)
+                                            </option>
+                                        )}
+                                        {editReceiverAccounts.map(acc => (
+                                            <option key={acc.id} value={acc.id}>
+                                                {formatBankAccountCompactLabel(acc)}{acc.is_default ? ' ★' : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                {/* 8. Reference Document */}
+                                <div className="settlement-form-field">
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
+                                        <FiHash /> เอกสารอ้างอิง <span style={{ opacity: 0.7, fontSize: '0.72rem' }}>(ถ้ามี)</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        className="settlement-input"
+                                        placeholder="เช่น เลขที่สลิป หรือ รหัสอ้างอิงการโอน"
+                                        value={editReferenceDoc}
+                                        onChange={e => setEditReferenceDoc(e.target.value)}
+                                        style={{
+                                            width: '100%',
+                                            height: '36px',
+                                            padding: '0.38rem 0.55rem',
+                                            fontSize: '0.85rem',
+                                            background: 'rgba(0, 0, 0, 0.3)',
+                                            border: '1px solid rgba(255, 255, 255, 0.15)',
+                                            borderRadius: '6px',
+                                            color: '#f8fafc',
+                                            boxSizing: 'border-box'
+                                        }}
+                                    />
+                                </div>
+
+                                {/* 9. Notes (separate from receiver bank) */}
                                 <div className="settlement-form-field">
                                     <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem' }}>
                                         <FiFileText /> หมายเหตุเพิ่มเติม (ระบุหรือไม่ก็ได้)
@@ -1148,7 +1285,7 @@ export default function UpstreamSettlementInline({
                                     <input
                                         type="text"
                                         className="settlement-input"
-                                        placeholder="เช่น บัญชีธนาคาร หรือ หมายเหตุการโอน"
+                                        placeholder="พิมพ์หมายเหตุเพิ่มเติม (ถ้ามี)"
                                         value={editCustomNotes}
                                         onChange={e => setEditCustomNotes(e.target.value)}
                                         style={{

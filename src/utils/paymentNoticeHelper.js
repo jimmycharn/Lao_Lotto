@@ -454,6 +454,64 @@ export async function fetchSettlementBankAccountLists({
 }
 
 /**
+ * Matches a saved bank account from a list by account digits (preferred) or bank name.
+ */
+export function matchSavedAccountFromText(text, accounts = []) {
+    if (!text || !Array.isArray(accounts) || accounts.length === 0) return null
+    const raw = String(text).trim()
+    if (!raw) return null
+    const digitsOnly = raw.replace(/\D/g, '')
+
+    // 1. Exact/substring match on account number digits (at least 6 digits)
+    if (digitsOnly.length >= 6) {
+        const byDigits = accounts.find(acc => {
+            const accDigits = String(acc.bank_account || '').replace(/\D/g, '')
+            return accDigits.length >= 6 && (digitsOnly.includes(accDigits) || accDigits.includes(digitsOnly))
+        })
+        if (byDigits) return byDigits
+    }
+
+    // 2. Match by normalized bank name (prefer default account if multiple match)
+    const cleanRaw = raw.replace(/^ธนาคาร\s*/, '').trim().toLowerCase()
+    const matchedByBank = accounts.filter(acc => {
+        const cleanAccBank = String(acc.bank_name || '').replace(/^ธนาคาร\s*/, '').trim().toLowerCase()
+        if (!cleanAccBank) return false
+        return cleanAccBank === cleanRaw || cleanRaw.includes(cleanAccBank) || cleanAccBank.includes(cleanRaw)
+    })
+    if (matchedByBank.length > 0) {
+        return matchedByBank.find(a => a.is_default) || matchedByBank[0]
+    }
+    return null
+}
+
+/**
+ * Splits a parsed payment customNotes string into:
+ * - receiverText: leading "โอนไป ..." segment (if present)
+ * - matchedAccount: matching account from receiverAccounts (if found)
+ * - remark: remaining free-form user remarks (empty string if none)
+ */
+export function splitReceiverNoteFromRemarks(customNotes, receiverAccounts = []) {
+    const raw = String(customNotes || '').trim()
+    if (!raw || !raw.startsWith('โอนไป')) {
+        return { receiverText: '', matchedAccount: null, remark: raw }
+    }
+
+    const afterPrefix = raw.replace(/^โอนไป\s*/, '').trim()
+    // Try to split right after the closing parenthesis of the account name (greedy so bank code like "(KBANK)" doesn't split early)
+    const parenMatch = afterPrefix.match(/^(.+\([^)]*\))(?:\s+(.*))?$/)
+    if (parenMatch) {
+        const receiverPart = `โอนไป ${parenMatch[1].trim()}`
+        const remarkPart = (parenMatch[2] || '').trim()
+        const matched = matchSavedAccountFromText(parenMatch[1], receiverAccounts)
+        return { receiverText: receiverPart, matchedAccount: matched, remark: remarkPart }
+    }
+
+    // No parenthesized account name: treat whole "โอนไป ..." as receiverText if it looks like bank/account
+    const matched = matchSavedAccountFromText(afterPrefix, receiverAccounts)
+    return { receiverText: raw, matchedAccount: matched, remark: '' }
+}
+
+/**
  * Builds the default note string for settlement payments based on resolved bank account
  * Shows only [clean bank name (without 'ธนาคาร'), bank account, and account name].
  * @param {Object|null} bank

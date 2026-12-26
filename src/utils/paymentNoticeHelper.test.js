@@ -6,7 +6,9 @@ import {
     resolvePaymentNoticeBankAccount,
     fetchSettlementBankAccountLists,
     formatBankAccountLabel,
-    formatBankAccountCompactLabel
+    formatBankAccountCompactLabel,
+    matchSavedAccountFromText,
+    splitReceiverNoteFromRemarks
 } from './paymentNoticeHelper'
 
 describe('paymentNoticeHelper', () => {
@@ -968,6 +970,24 @@ describe('paymentNoticeHelper', () => {
             expect(lists.defaultDealerAccount?.id).toBe('d-2')
             expect(lists.counterpartyAccounts).toHaveLength(2)
             expect(lists.defaultCounterpartyAccount?.id).toBe('m-2')
+        })
+
+        it('splits receiver note from free-form remarks and matches saved accounts', () => {
+            const accounts = [
+                { id: 'acc-1', bank_name: 'กสิกรไทย', bank_account: '0671666593', account_name: 'น.ส.กนกวรรณ ทองพนัง', is_default: true },
+                { id: 'acc-2', bank_name: 'กรุงไทย', bank_account: '6621607806', account_name: 'สุพรรณี', is_default: false }
+            ]
+
+            const res1 = splitReceiverNoteFromRemarks('โอนไป กสิกรไทย (KBANK) 0671666593 (น.ส.กนกวรรณ ทองพนัง)', accounts)
+            expect(res1.matchedAccount?.id).toBe('acc-1')
+            expect(res1.remark).toBe('')
+
+            const res2 = splitReceiverNoteFromRemarks('โอนไป กรุงไทย 6621607806 (สุพรรณี) จ่ายครบแล้ว', accounts)
+            expect(res2.matchedAccount?.id).toBe('acc-2')
+            expect(res2.remark).toBe('จ่ายครบแล้ว')
+
+            const matchedByBank = matchSavedAccountFromText('ธนาคารกสิกรไทย', accounts)
+            expect(matchedByBank?.id).toBe('acc-1')
         })
     })
 })
