@@ -13,15 +13,17 @@ import {
 
 describe('aiSlipReader & dealer payout settlement', () => {
     it('detects SlipOK quota exhaustion accurately without false positives on non-slip or duplicate errors', () => {
-        expect(isSlipOkQuotaExhausted({ success: false, code: 1008, message: 'Quota exceeded' })).toBe(true)
-        expect(isSlipOkQuotaExhausted({ success: false, code: 1009, message: 'Package expired' })).toBe(true)
+        expect(isSlipOkQuotaExhausted({ success: false, code: 1003, message: 'Package ของคุณหมดอายุแล้ว' })).toBe(true)
+        expect(isSlipOkQuotaExhausted({ success: false, code: 1004, message: 'Package ของคุณใช้เกินโควต้ามาแล้ว' })).toBe(true)
         expect(isSlipOkQuotaExhausted({ success: false, httpStatus: 429, message: 'Too many requests' })).toBe(true)
         expect(isSlipOkQuotaExhausted({ success: false, message: 'โควต้าหมดแล้ว' })).toBe(true)
 
-        // Should NOT trigger AI fallback for regular non-slip / duplicate / receiver mismatch errors
+        // Should NOT trigger AI fallback for regular non-slip / invalid QR / duplicate / receiver mismatch errors
         expect(isSlipOkQuotaExhausted({ success: true })).toBe(false)
         expect(isSlipOkQuotaExhausted({ success: false, code: 1006, message: 'Invalid image' })).toBe(false)
         expect(isSlipOkQuotaExhausted({ success: false, code: 1007, message: 'No QR found' })).toBe(false)
+        expect(isSlipOkQuotaExhausted({ success: false, code: 1008, message: 'QR ไม่ใช่ QR ชำระเงิน' })).toBe(false)
+        expect(isSlipOkQuotaExhausted({ success: false, code: 1009, message: 'ธนาคารขัดข้องชั่วคราว' })).toBe(false)
         expect(isSlipOkQuotaExhausted({ success: false, code: 1012, message: 'สลิปซ้ำ' })).toBe(false)
         expect(isSlipOkQuotaExhausted({ success: false, code: 1014, message: 'บัญชีผู้รับไม่ตรง' })).toBe(false)
     })

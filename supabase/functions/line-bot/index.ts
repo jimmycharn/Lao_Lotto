@@ -6467,7 +6467,7 @@ async function handleLineSlipMessage({
     const [groupLinkRes, imageBytes] = await Promise.all([
       supabase
         .from('line_groups')
-        .select('id, dealer_id, group_name, lottery_type, settlement_mode, is_active, group_account_mode, primary_profile_id')
+        .select('id, dealer_id, group_name, lottery_type, settlement_mode, is_active, group_binding_mode, primary_profile_id')
         .eq('line_group_id', groupId)
         .eq('is_active', true)
         .maybeSingle(),
@@ -6476,7 +6476,7 @@ async function handleLineSlipMessage({
 
     const groupLink = groupLinkRes.data;
     if (!groupLink || !groupLink.dealer_id) {
-      return `[SLIP] Group ${groupId} is not bound or is inactive in line_groups`;
+      return `[SLIP] Group ${groupId} is not bound or is inactive in line_groups${groupLinkRes.error ? ` (err: ${groupLinkRes.error.message})` : ''}`;
     }
 
     if (!imageBytes) {
@@ -6536,8 +6536,18 @@ async function handleLineSlipMessage({
         return `[SLIP] Ignored image from key-in-only assistant ${userId} (profile=${slipAssistant.profile_id})`;
       }
 
-      // Fallback: check line_group_members in this group if direct lookup was not found
-      if (!memberProfile && groupId) {
+      // In single_primary groups, always resolve settlement & AI opt-in against the group's primary_profile_id
+      if (groupLink.group_binding_mode === 'single_primary' && groupLink.primary_profile_id) {
+        if (!memberProfile || memberProfile.id !== groupLink.primary_profile_id) {
+          const { data: primProf } = await supabase
+            .from('profiles')
+            .select('id, full_name, member_code')
+            .eq('id', groupLink.primary_profile_id)
+            .maybeSingle();
+          if (primProf) memberProfile = primProf;
+        }
+      } else if (!memberProfile && groupId) {
+        // Fallback: check line_group_members in this group if direct lookup was not found
         const { data: groupMember } = await supabase
           .from('line_group_members')
           .select('user_id, profiles:user_id(id, full_name, member_code)')
@@ -6548,15 +6558,6 @@ async function handleLineSlipMessage({
         if (groupMember?.profiles) {
           memberProfile = groupMember.profiles as any;
         }
-      }
-      // Fallback for single_primary group: resolve to primary_profile_id
-      if (!memberProfile && groupLink.group_account_mode === 'single_primary' && groupLink.primary_profile_id) {
-        const { data: primProf } = await supabase
-          .from('profiles')
-          .select('id, full_name, member_code')
-          .eq('id', groupLink.primary_profile_id)
-          .maybeSingle();
-        if (primProf) memberProfile = primProf;
       }
     }
 
@@ -6618,7 +6619,7 @@ async function handleLineSlipMessage({
       let targetMembership: any = null;
       let targetMemberBanks: any[] = [];
 
-      if (groupLink.group_account_mode === 'single_primary' && groupLink.primary_profile_id) {
+      if (groupLink.group_binding_mode === 'single_primary' && groupLink.primary_profile_id) {
         const [{ data: primProf }, { data: primMem }, { data: primBanks }] = await Promise.all([
           supabase.from('profiles').select('id, full_name, member_code').eq('id', groupLink.primary_profile_id).maybeSingle(),
           supabase.from('user_dealer_memberships').select('user_id, ai_slip_fallback_by_type').eq('dealer_id', dealerId).eq('user_id', groupLink.primary_profile_id).maybeSingle(),
