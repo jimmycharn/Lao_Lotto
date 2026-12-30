@@ -2446,6 +2446,109 @@ export default function Dealer() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.id, profile?.id, isDealer, isSuperAdmin])
 
+    // Silent background refresh for lottery_rounds only (no full-page loading spinner)
+    async function refreshRoundsOnly() {
+        if (!user?.id) return
+        try {
+            const [{ data: roundsData, error: roundsError }, { data: allRoundsData }] = await Promise.all([
+                supabase
+                    .from('lottery_rounds')
+                    .select(`
+                        *,
+                        type_limits (*),
+                        submissions!inner (id)
+                    `)
+                    .eq('dealer_id', user.id)
+                    .is('dealer_deleted_at', null)
+                    .eq('submissions.is_deleted', false)
+                    .order('round_date', { ascending: false })
+                    .limit(20),
+                supabase
+                    .from('lottery_rounds')
+                    .select(`
+                        *,
+                        type_limits (*)
+                    `)
+                    .eq('dealer_id', user.id)
+                    .is('dealer_deleted_at', null)
+                    .order('round_date', { ascending: false })
+                    .limit(20)
+            ])
+
+            if (roundsError || !allRoundsData) return
+
+            const mergedRounds = allRoundsData.map(round => {
+                const roundWithSubs = roundsData?.find(r => r.id === round.id)
+                return {
+                    ...round,
+                    submissions: roundWithSubs?.submissions || []
+                }
+            })
+
+            setRounds(mergedRounds)
+            setSelectedRound(prev => {
+                if (!prev) return mergedRounds[0] || null
+                const updated = mergedRounds.find(r => r.id === prev.id)
+                return updated || prev
+            })
+        } catch (err) {
+            console.error('Error refreshing rounds in background:', err)
+        }
+    }
+
+    // Realtime subscription for lottery_rounds (so cron-job auto-created rounds appear immediately without refresh)
+    useEffect(() => {
+        if (!user?.id || !(isDealer || isSuperAdmin)) return
+
+        let debounceTimer = null
+        let lastRefreshAt = 0
+
+        const scheduleRefresh = (immediate = false) => {
+            if (debounceTimer) clearTimeout(debounceTimer)
+            const delay = immediate ? 0 : 300
+            debounceTimer = setTimeout(() => {
+                lastRefreshAt = Date.now()
+                refreshRoundsOnly()
+            }, delay)
+        }
+
+        const channel = supabase
+            .channel(`dealer-lottery-rounds-${user.id}`)
+            .on(
+                'postgres_changes',
+                {
+                    event: '*',
+                    schema: 'public',
+                    table: 'lottery_rounds',
+                    filter: `dealer_id=eq.${user.id}`
+                },
+                (payload) => {
+                    scheduleRefresh(false)
+                    if (payload?.eventType === 'INSERT' && payload?.new?.lottery_name) {
+                        toast?.info?.(`เปิดงวดใหม่อัตโนมัติ: ${payload.new.lottery_name}`)
+                    }
+                }
+            )
+            .subscribe()
+
+        // Also silently sync when returning to the tab/window after background sleep (throttled to 15s)
+        const handleResume = () => {
+            if (document.visibilityState === 'visible' && Date.now() - lastRefreshAt > 15000) {
+                scheduleRefresh(true)
+            }
+        }
+        document.addEventListener('visibilitychange', handleResume)
+        window.addEventListener('focus', handleResume)
+
+        return () => {
+            if (debounceTimer) clearTimeout(debounceTimer)
+            document.removeEventListener('visibilitychange', handleResume)
+            window.removeEventListener('focus', handleResume)
+            supabase.removeChannel(channel)
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.id, isDealer, isSuperAdmin])
+
     async function fetchTemplates() {
         if (!user?.id) return
         try {
