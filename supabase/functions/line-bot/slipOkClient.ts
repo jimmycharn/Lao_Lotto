@@ -1,5 +1,6 @@
 export interface SlipOkResponse {
     success: boolean
+    httpStatus?: number
     code?: number
     message?: string
     data?: {
@@ -72,7 +73,7 @@ export async function verifySlipWithSlipOk(
         })
 
         const data = await response.json()
-        return data as SlipOkResponse
+        return { ...(data as SlipOkResponse), httpStatus: response.status }
     } catch (err: any) {
         console.error('Error verifying slip with SlipOK:', err)
         return {
@@ -88,11 +89,110 @@ export async function verifySlipWithSlipOk(
  * - Removes whitespaces, dots, asterisks, and hyphens
  * - Normalizes sara-a (ะ) so variations like ธีระเดช and ธีรเดช match
  */
-function normalizeThaiName(str: string): string {
+export function normalizeThaiName(str: string): string {
     return String(str || '')
-        .replace(/^(นาย|นาง|นางสาว|บจก\.|หจก\.|ด\.ช\.|ด\.ญ\.|mr\.|mrs\.|miss)\s*/i, '')
+        .replace(/^(นาย|นาง|นางสาว|น\.ส\.|บจก\.|หจก\.|ด\.ช\.|ด\.ญ\.|mr\.|mrs\.|miss|ms\.)\s*/i, '')
         .replace(/[\s\.\*\-]+/g, '')
         .replace(/ะ/g, '')
+        .toLowerCase()
+}
+
+/**
+ * Generic matcher: checks whether a slip party (sender or receiver) matches
+ * any bank account in `accounts` OR any name in `extraNames`.
+ */
+export function isPartyMatchingAccounts(
+    partyData: any,
+    accounts: Array<{ bank_account?: string; account_number?: string; account_name?: string; bank_account_name?: string }>,
+    extraNames: string[] = []
+): boolean {
+    if (!partyData) return false
+
+    const rawSlipVal = String(partyData.account?.value || partyData.proxy?.value || '').trim()
+    const slipDigitsOnly = rawSlipVal.replace(/\D/g, '')
+
+    const slipNames = [
+        partyData.displayName,
+        partyData.name,
+        partyData.account?.name
+    ].filter(Boolean).map(n => String(n).trim())
+
+    const matchNameAgainstTarget = (targetName: string): boolean => {
+        const normTarget = normalizeThaiName(targetName)
+        if (!normTarget || normTarget.length < 3) return false
+
+        const rawTargetTokens = String(targetName || '')
+            .replace(/^(นาย|นาง|นางสาว|น\.ส\.|บจก\.|หจก\.|ด\.ช\.|ด\.ญ\.|mr\.|mrs\.|miss|ms\.)\s*/i, '')
+            .trim()
+            .split(/\s+/)
+            .map(t => normalizeThaiName(t))
+            .filter(t => t.length >= 3)
+
+        for (const slipName of slipNames) {
+            const normSlip = normalizeThaiName(slipName)
+            if (!normSlip || normSlip.length < 3) continue
+            if (normTarget.includes(normSlip) || normSlip.includes(normTarget)) {
+                return true
+            }
+            for (const tok of rawTargetTokens) {
+                if (normSlip.includes(tok) || (tok.length >= 4 && normSlip.length >= 4 && (tok.startsWith(normSlip) || normSlip.startsWith(tok)))) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    for (const acc of accounts || []) {
+        const accDigits = String(acc.bank_account || acc.account_number || '').replace(/\D/g, '')
+
+        // 1. Exact digit match
+        if (accDigits && slipDigitsOnly && accDigits === slipDigitsOnly) {
+            return true
+        }
+
+        // 2. Continuous digit runs (e.g. '2578' from 'xxx-x-x2578-x92')
+        const digitChunks = rawSlipVal.match(/\d+/g) || []
+        for (const chunk of digitChunks) {
+            if (chunk.length >= 4 && accDigits.includes(chunk)) {
+                return true
+            }
+        }
+
+        // 3. Positional mask match (e.g. 'xxx-x-x2578-x92' vs '020432578092')
+        const cleanSlipMask = rawSlipVal.replace(/[^0-9xX*]/g, '')
+        if (accDigits && cleanSlipMask.length === accDigits.length) {
+            let unmaskedMatchCount = 0
+            let mismatch = false
+            for (let i = 0; i < cleanSlipMask.length; i++) {
+                const c = cleanSlipMask[i]
+                if (c === 'x' || c === 'X' || c === '*') continue
+                if (c === accDigits[i]) {
+                    unmaskedMatchCount++
+                } else {
+                    mismatch = true
+                    break
+                }
+            }
+            if (!mismatch && unmaskedMatchCount >= 3) {
+                return true
+            }
+        }
+
+        // 4. Name match
+        const accName = acc.account_name || acc.bank_account_name || ''
+        if (accName && matchNameAgainstTarget(accName)) {
+            return true
+        }
+    }
+
+    for (const extra of extraNames || []) {
+        if (extra && matchNameAgainstTarget(extra)) {
+            return true
+        }
+    }
+
+    return false
 }
 
 /**

@@ -47,6 +47,7 @@ import {
   calculateMemberPastDebts,
   calculateImmediateModeDebt,
   allocateImmediateSettlement,
+  allocateDealerPayoutSlipSettlement,
   calculateCrossRoundModeDebt,
   evaluateAutoSettlementCandidate
 } from "./slipSettlementHelper.ts"
@@ -54,8 +55,16 @@ import {
   fetchLineMessageImage,
   verifySlipWithSlipOk,
   isReceiverMatchingDealer,
-  isSlipReceiverMismatch
+  isSlipReceiverMismatch,
+  isPartyMatchingAccounts
 } from "./slipOkClient.ts"
+import {
+  parseSlipWithOpenRouterAI,
+  isSlipOkQuotaExhausted,
+  determineSlipTransferDirection,
+  isAiSlipFallbackEnabledForLottery,
+  DEFAULT_AI_SLIP_MODEL
+} from "./aiSlipReader.ts"
 import {
   calculateLayoffSummaries,
   generateLayoffSummaryFlex,
@@ -6428,6 +6437,20 @@ interface HandleSlipParams {
   replyToken: string;
 }
 
+async function getOpenRouterSlipConfig(): Promise<{ apiKey: string; model: string }> {
+  try {
+    const { data: rows } = await supabase
+      .from('app_settings')
+      .select('key, value')
+      .in('key', ['openrouter_api_key', 'openrouter_slip_model']);
+    const apiKey = rows?.find((r: any) => r.key === 'openrouter_api_key')?.value || Deno.env.get('OPENROUTER_API_KEY') || '';
+    const model = rows?.find((r: any) => r.key === 'openrouter_slip_model')?.value || DEFAULT_AI_SLIP_MODEL;
+    return { apiKey, model };
+  } catch {
+    return { apiKey: Deno.env.get('OPENROUTER_API_KEY') || '', model: DEFAULT_AI_SLIP_MODEL };
+  }
+}
+
 async function handleLineSlipMessage({
   groupId,
   userId,
@@ -6444,7 +6467,7 @@ async function handleLineSlipMessage({
     const [groupLinkRes, imageBytes] = await Promise.all([
       supabase
         .from('line_groups')
-        .select('id, dealer_id, group_name, lottery_type, settlement_mode, is_active')
+        .select('id, dealer_id, group_name, lottery_type, settlement_mode, is_active, group_account_mode, primary_profile_id')
         .eq('line_group_id', groupId)
         .eq('is_active', true)
         .maybeSingle(),
@@ -6465,11 +6488,11 @@ async function handleLineSlipMessage({
     const dealerId = groupLink.dealer_id;
     const settlementMode = groupLink.settlement_mode || 'auto';
 
-    // 2. Concurrently fetch dealer slip settings, dealer bank accounts, and member profile
-    const [dealerProfileRes, dealerAccountsRes, memberProfileRes] = await Promise.all([
+    // 2. Concurrently fetch dealer slip settings, dealer bank accounts, sender profile, and staff check
+    const [dealerProfileRes, dealerAccountsRes, memberProfileRes, managerCheckRes] = await Promise.all([
       supabase
         .from('profiles')
-        .select('auto_slip_verification_enabled, slip_provider, slipok_api_key, slipok_branch_id, slip_tolerance_amount, slip_tolerance_mode')
+        .select('line_user_id, auto_slip_verification_enabled, slip_provider, slipok_api_key, slipok_branch_id, slip_tolerance_amount, slip_tolerance_mode')
         .eq('id', dealerId)
         .maybeSingle(),
       supabase
@@ -6480,133 +6503,295 @@ async function handleLineSlipMessage({
         .from('profiles')
         .select('id, full_name, member_code')
         .eq('line_user_id', userId)
+        .maybeSingle(),
+      supabase
+        .from('line_bot_managers')
+        .select('id')
+        .eq('dealer_id', dealerId)
+        .eq('line_user_id', userId)
+        .eq('is_active', true)
         .maybeSingle()
     ]);
 
     const dealerProfile = dealerProfileRes.data;
     const dealerAccounts = dealerAccountsRes.data || [];
     let memberProfile = memberProfileRes.data;
-
-    if (!dealerProfile || !dealerProfile.auto_slip_verification_enabled || !dealerProfile.slipok_api_key) {
-      return `[SLIP] Dealer ${dealerId} slip verification disabled (enabled=${dealerProfile?.auto_slip_verification_enabled}, hasKey=${!!dealerProfile?.slipok_api_key})`;
-    }
+    const isStaffSlipSender = Boolean(
+      (dealerProfile?.line_user_id && dealerProfile.line_user_id === userId) ||
+      (memberProfile?.id && memberProfile.id === dealerId) ||
+      managerCheckRes.data
+    );
 
     // Check if sender is a key-in assistant without summary/financial permissions
-    const { data: slipAssistant } = await supabase
-      .from('member_line_assistants')
-      .select('id, profile_id, can_view_summary')
-      .eq('dealer_id', dealerId)
-      .eq('line_user_id', userId)
-      .eq('is_active', true)
-      .maybeSingle();
-
-    if (slipAssistant && !slipAssistant.can_view_summary) {
-      return `[SLIP] Ignored image from key-in-only assistant ${userId} (profile=${slipAssistant.profile_id})`;
-    }
-
-    // Fallback: check line_group_members in this group if direct lookup was not found
-    if (!memberProfile && groupId) {
-      const { data: groupMember } = await supabase
-        .from('line_group_members')
-        .select('user_id, profiles:user_id(id, full_name, member_code)')
-        .eq('line_group_id', groupId)
+    if (!isStaffSlipSender) {
+      const { data: slipAssistant } = await supabase
+        .from('member_line_assistants')
+        .select('id, profile_id, can_view_summary')
+        .eq('dealer_id', dealerId)
         .eq('line_user_id', userId)
+        .eq('is_active', true)
         .maybeSingle();
 
-      if (groupMember?.profiles) {
-        memberProfile = groupMember.profiles as any;
+      if (slipAssistant && !slipAssistant.can_view_summary) {
+        return `[SLIP] Ignored image from key-in-only assistant ${userId} (profile=${slipAssistant.profile_id})`;
+      }
+
+      // Fallback: check line_group_members in this group if direct lookup was not found
+      if (!memberProfile && groupId) {
+        const { data: groupMember } = await supabase
+          .from('line_group_members')
+          .select('user_id, profiles:user_id(id, full_name, member_code)')
+          .eq('line_group_id', groupId)
+          .eq('line_user_id', userId)
+          .maybeSingle();
+
+        if (groupMember?.profiles) {
+          memberProfile = groupMember.profiles as any;
+        }
+      }
+      // Fallback for single_primary group: resolve to primary_profile_id
+      if (!memberProfile && groupLink.group_account_mode === 'single_primary' && groupLink.primary_profile_id) {
+        const { data: primProf } = await supabase
+          .from('profiles')
+          .select('id, full_name, member_code')
+          .eq('id', groupLink.primary_profile_id)
+          .maybeSingle();
+        if (primProf) memberProfile = primProf;
       }
     }
 
-    // 3. OVERLAPPING OPTIMIZATION:
-    // Call SlipOK API AND concurrently pre-fetch member payment history, user round history, and recent rounds!
-    // Since SlipOK takes 3-8 seconds, pre-fetching during this window means 100% of DB data is ready the instant SlipOK returns!
-    const slipOkPromise = verifySlipWithSlipOk(
-      imageBytes,
-      dealerProfile.slipok_api_key,
-      dealerProfile.slipok_branch_id
-    );
+    const hasSlipOkConfig = Boolean(dealerProfile?.auto_slip_verification_enabled && dealerProfile?.slipok_api_key);
+    let verificationSource: 'slipok' | 'ai' = 'slipok';
+    let slipData: any = null;
+    let resolvedDirection: 'member_to_dealer' | 'dealer_to_member' = 'member_to_dealer';
+    let memberBankAccounts: any[] = [];
+    let historyResults: any = null;
 
-    const historyPreloadPromise = memberProfile ? Promise.all([
-      fetchAllRows(
-        (from, to) => supabase
-          .from('member_round_payments')
-          .select('round_id, round_date, lottery_type, amount, direction, payment_type, created_at')
+    const loadMemberHistoryData = async (targetUserId: string) => {
+      return await Promise.all([
+        fetchAllRows(
+          (from, to) => supabase
+            .from('member_round_payments')
+            .select('round_id, round_date, lottery_type, amount, direction, payment_type, created_at')
+            .eq('dealer_id', dealerId)
+            .eq('user_id', targetUserId)
+            .order('created_at', { ascending: false })
+            .range(from, to)
+        ),
+        fetchAllRows(
+          (from, to) => supabase
+            .from('user_round_history')
+            .select('round_id, round_date, lottery_type, total_amount, total_commission, total_winnings, created_at')
+            .eq('dealer_id', dealerId)
+            .eq('user_id', targetUserId)
+            .eq('lottery_type', groupLink.lottery_type)
+            .order('created_at', { ascending: false })
+            .range(from, to)
+        ),
+        supabase
+          .from('lottery_rounds')
+          .select('id, lottery_type, lottery_name, round_date, close_time, status, is_result_announced')
           .eq('dealer_id', dealerId)
-          .eq('user_id', memberProfile.id)
-          .order('created_at', { ascending: false })
-          .range(from, to)
-      ),
-      fetchAllRows(
-        (from, to) => supabase
-          .from('user_round_history')
-          .select('round_id, round_date, lottery_type, total_amount, total_commission, total_winnings, created_at')
-          .eq('dealer_id', dealerId)
-          .eq('user_id', memberProfile.id)
           .eq('lottery_type', groupLink.lottery_type)
-          .order('created_at', { ascending: false })
-          .range(from, to)
-      ),
-      supabase
-        .from('lottery_rounds')
-        .select('id, lottery_type, lottery_name, round_date, close_time, status, is_result_announced')
-        .eq('dealer_id', dealerId)
-        .eq('lottery_type', groupLink.lottery_type)
-        .is('dealer_deleted_at', null)
-        .is('audit_locked_at', null)
-        .or('status.eq.announced,is_result_announced.eq.true')
-        .order('close_time', { ascending: false })
-        .limit(15)
-    ]) : Promise.resolve([{ data: [] }, { data: [] }, { data: [] }] as any);
+          .is('dealer_deleted_at', null)
+          .is('audit_locked_at', null)
+          .or('status.eq.announced,is_result_announced.eq.true')
+          .order('close_time', { ascending: false })
+          .limit(15)
+      ]);
+    };
 
-    const [slipRes, historyResults] = await Promise.all([
-      slipOkPromise,
-      historyPreloadPromise
-    ]);
+    // === ROUTE A: Dealer / Staff posts a slip in the group ===
+    // Skip SlipOK completely (member bank accounts are not registered in SlipOK) and read directly with OpenRouter AI!
+    if (isStaffSlipSender) {
+      const { apiKey: aiKey, model: aiModel } = await getOpenRouterSlipConfig();
+      if (!aiKey) {
+        return `[SLIP AI] Staff posted image but OPENROUTER_API_KEY is not configured, silent ignore`;
+      }
 
-    const [paymentsRes, historiesRes, recentRoundsRes] = historyResults;
+      const aiSlip = await parseSlipWithOpenRouterAI(imageBytes, aiKey, aiModel);
+      if (!aiSlip) {
+        return `[SLIP AI] Staff image is not a valid bank slip, silent ignore`;
+      }
 
-    // 4. Handle SlipOK responses
-    // 4.1 Handle duplicate slip detected by SlipOK (Code 1012 or message contains สลิปซ้ำ)
-    if (slipRes.code === 1012 || (slipRes.message && slipRes.message.includes('สลิปซ้ำ'))) {
-      const transRef = slipRes.data?.transRef || '';
-      if (transRef) {
-        const { data: existingSlip } = await supabase
-          .from('used_slips')
-          .select('id, trans_ref, used_at')
+      let targetMemberProfile: any = null;
+      let targetMembership: any = null;
+      let targetMemberBanks: any[] = [];
+
+      if (groupLink.group_account_mode === 'single_primary' && groupLink.primary_profile_id) {
+        const [{ data: primProf }, { data: primMem }, { data: primBanks }] = await Promise.all([
+          supabase.from('profiles').select('id, full_name, member_code').eq('id', groupLink.primary_profile_id).maybeSingle(),
+          supabase.from('user_dealer_memberships').select('user_id, ai_slip_fallback_by_type').eq('dealer_id', dealerId).eq('user_id', groupLink.primary_profile_id).maybeSingle(),
+          supabase.from('user_bank_accounts').select('bank_name, bank_account, account_name, is_default').eq('user_id', groupLink.primary_profile_id)
+        ]);
+        targetMemberProfile = primProf;
+        targetMembership = primMem;
+        targetMemberBanks = primBanks || [];
+      } else {
+        const { data: optedMemberships } = await supabase
+          .from('user_dealer_memberships')
+          .select('user_id, ai_slip_fallback_by_type, profiles:user_id(id, full_name, member_code)')
           .eq('dealer_id', dealerId)
-          .eq('trans_ref', transRef)
-          .maybeSingle();
+          .eq('status', 'active');
 
-        if (existingSlip) {
-          const isBankMatch = slipRes.data?.receiver ? isReceiverMatchingDealer(slipRes.data.receiver, dealerAccounts) : true;
-          if (!isBankMatch) {
-            return `[SLIP] Duplicate slip ${transRef} receiver does not match dealer accounts, silent ignore`;
+        const eligible = (optedMemberships || []).filter((m: any) =>
+          isAiSlipFallbackEnabledForLottery(m.ai_slip_fallback_by_type, groupLink.lottery_type) && m.profiles
+        );
+
+        if (eligible.length > 0) {
+          const eligibleIds = eligible.map((m: any) => m.user_id);
+          const { data: allMemberBanks } = await supabase
+            .from('user_bank_accounts')
+            .select('user_id, bank_name, bank_account, account_name, is_default')
+            .in('user_id', eligibleIds);
+
+          const banksByUser = new Map<string, any[]>();
+          for (const b of allMemberBanks || []) {
+            const arr = banksByUser.get(b.user_id) || [];
+            arr.push(b);
+            banksByUser.set(b.user_id, arr);
           }
-          const dupMsg = formatSlipSettlementLineMessage({
-            status: 'duplicate_slip',
-            transRef,
-            transferDateText: existingSlip.used_at ? new Date(existingSlip.used_at).toLocaleDateString('th-TH') : ''
-          });
-          await sendLineReply(replyToken, dupMsg, groupId);
-          return `[SLIP] SlipOK detected duplicate slip (code 1012), already recorded in used_slips`;
+
+          for (const m of eligible) {
+            const prof = m.profiles as any;
+            const mBanks = banksByUser.get(m.user_id) || [];
+            const dir = determineSlipTransferDirection(aiSlip, dealerAccounts, mBanks, [prof?.full_name || '']);
+            if (dir === 'dealer_to_member' || (dir === 'member_to_dealer' && isPartyMatchingAccounts(aiSlip.sender, mBanks, [prof?.full_name || '']))) {
+              targetMemberProfile = prof;
+              targetMembership = m;
+              targetMemberBanks = mBanks;
+              break;
+            }
+          }
         }
       }
 
-      if (!slipRes.data || !transRef) {
-        return `[SLIP] SlipOK detected duplicate slip (code 1012) without valid data, silent ignore`;
+      if (!targetMemberProfile || !isAiSlipFallbackEnabledForLottery(targetMembership?.ai_slip_fallback_by_type, groupLink.lottery_type)) {
+        return `[SLIP AI] Staff slip ignored: target member not found or AI slip fallback not enabled for ${groupLink.lottery_type}`;
       }
-      console.log(`[SLIP] SlipOK returned duplicate (1012) for ${transRef}, but slip was not yet recorded in used_slips. Continuing settlement.`);
-      slipRes.success = true;
+
+      const dir = determineSlipTransferDirection(aiSlip, dealerAccounts, targetMemberBanks, [targetMemberProfile.full_name || '']);
+      if (dir === 'unknown') {
+        return `[SLIP AI] Staff slip direction unknown, silent ignore`;
+      }
+
+      memberProfile = targetMemberProfile;
+      memberBankAccounts = targetMemberBanks;
+      slipData = aiSlip;
+      verificationSource = 'ai';
+      resolvedDirection = dir;
+      historyResults = await loadMemberHistoryData(memberProfile.id);
+    } else {
+      // === ROUTE B: Member / Assistant posts a slip in the group ===
+      let canUseAiFallback = false;
+      if (memberProfile?.id) {
+        const [{ data: memRow }, { data: mBanks }] = await Promise.all([
+          supabase
+            .from('user_dealer_memberships')
+            .select('ai_slip_fallback_by_type')
+            .eq('dealer_id', dealerId)
+            .eq('user_id', memberProfile.id)
+            .maybeSingle(),
+          supabase
+            .from('user_bank_accounts')
+            .select('bank_name, bank_account, account_name, is_default')
+            .eq('user_id', memberProfile.id)
+        ]);
+        canUseAiFallback = isAiSlipFallbackEnabledForLottery(memRow?.ai_slip_fallback_by_type, groupLink.lottery_type);
+        memberBankAccounts = mBanks || [];
+      }
+
+      if (!hasSlipOkConfig && !canUseAiFallback) {
+        return `[SLIP] Dealer ${dealerId} slip verification disabled and AI fallback not enabled for member/lottery`;
+      }
+
+      const historyPreloadPromise = memberProfile
+        ? loadMemberHistoryData(memberProfile.id)
+        : Promise.resolve([{ data: [] }, { data: [] }, { data: [] }] as any);
+
+      let shouldRunAiFallback = !hasSlipOkConfig && canUseAiFallback;
+
+      if (hasSlipOkConfig) {
+        const slipOkPromise = verifySlipWithSlipOk(
+          imageBytes,
+          dealerProfile!.slipok_api_key,
+          dealerProfile!.slipok_branch_id
+        );
+        const [slipRes, preloadedHist] = await Promise.all([slipOkPromise, historyPreloadPromise]);
+        historyResults = preloadedHist;
+
+        // 4.1 Handle duplicate slip detected by SlipOK (Code 1012)
+        if (slipRes.code === 1012 || (slipRes.message && slipRes.message.includes('สลิปซ้ำ'))) {
+          const transRefDup = slipRes.data?.transRef || '';
+          if (transRefDup) {
+            const { data: existingSlip } = await supabase
+              .from('used_slips')
+              .select('id, trans_ref, used_at')
+              .eq('dealer_id', dealerId)
+              .eq('trans_ref', transRefDup)
+              .maybeSingle();
+
+            if (existingSlip) {
+              const isBankMatch = slipRes.data?.receiver ? isReceiverMatchingDealer(slipRes.data.receiver, dealerAccounts) : true;
+              if (!isBankMatch) {
+                return `[SLIP] Duplicate slip ${transRefDup} receiver does not match dealer accounts, silent ignore`;
+              }
+              const dupMsg = formatSlipSettlementLineMessage({
+                status: 'duplicate_slip',
+                transRef: transRefDup,
+                transferDateText: existingSlip.used_at ? new Date(existingSlip.used_at).toLocaleDateString('th-TH') : ''
+              });
+              await sendLineReply(replyToken, dupMsg, groupId);
+              return `[SLIP] SlipOK detected duplicate slip (code 1012), already recorded in used_slips`;
+            }
+          }
+
+          if (!slipRes.data || !transRefDup) {
+            return `[SLIP] SlipOK detected duplicate slip (code 1012) without valid data, silent ignore`;
+          }
+          console.log(`[SLIP] SlipOK returned duplicate (1012) for ${transRefDup}, continuing settlement.`);
+          slipRes.success = true;
+        }
+
+        if (slipRes.success && slipRes.data) {
+          slipData = slipRes.data;
+          verificationSource = 'slipok';
+          resolvedDirection = 'member_to_dealer';
+        } else if (isSlipOkQuotaExhausted(slipRes) && canUseAiFallback) {
+          console.log(`[SLIP AI] SlipOK quota exhausted (code=${slipRes.code}, http=${slipRes.httpStatus}). Falling back to OpenRouter AI for member ${memberProfile?.id} (${groupLink.lottery_type}).`);
+          shouldRunAiFallback = true;
+        } else {
+          return `[SLIP] SlipOK unsuccessful (${slipRes.code || 'unknown'}): ${slipRes.message || 'no data'}, silent ignore`;
+        }
+      } else {
+        historyResults = await historyPreloadPromise;
+      }
+
+      if (shouldRunAiFallback) {
+        const { apiKey: aiKey, model: aiModel } = await getOpenRouterSlipConfig();
+        if (!aiKey) {
+          return `[SLIP AI] AI fallback allowed but OPENROUTER_API_KEY is not configured, silent ignore`;
+        }
+        const aiSlip = await parseSlipWithOpenRouterAI(imageBytes, aiKey, aiModel);
+        if (!aiSlip) {
+          return `[SLIP AI] Image is not a valid bank slip, silent ignore`;
+        }
+        const dir = determineSlipTransferDirection(aiSlip, dealerAccounts, memberBankAccounts, [memberProfile?.full_name || '']);
+        if (dir === 'unknown') {
+          return `[SLIP AI] Slip sender/receiver did not match dealer or member accounts, silent ignore`;
+        }
+        slipData = aiSlip;
+        verificationSource = 'ai';
+        resolvedDirection = dir;
+      }
     }
 
-    // 4.2 If SlipOK says unsuccessful (no QR, delay, receiver mismatch, invalid bank data, unreadable, etc.)
-    // Strict domain rule: ALWAYS stay completely silent unless it is a confirmed transfer to the dealer in SlipOK!
-    if (!slipRes.success || !slipRes.data) {
-      return `[SLIP] SlipOK unsuccessful (${slipRes.code || 'unknown'}): ${slipRes.message || 'no data'}, silent ignore`;
+    const [paymentsRes, historiesRes, recentRoundsRes] = historyResults;
+
+    if (!slipData) {
+      return `[SLIP] No slipData resolved, silent ignore`;
     }
 
-    const slipData = slipRes.data;
     const transRef = slipData.transRef;
     const slipAmount = Number(slipData.amount) || 0;
 
@@ -6616,12 +6801,14 @@ async function handleLineSlipMessage({
       return msg;
     }
 
-    // 5. Verify receiver bank account against dealer's configured bank accounts FIRST
-    const isBankMatch = isReceiverMatchingDealer(slipData.receiver, dealerAccounts);
-    if (!isBankMatch) {
-      const recAcc = slipData.receiver?.account?.value || '';
-      const recName = slipData.receiver?.displayName || slipData.receiver?.name || '';
-      return `[SLIP] Receiver ${recName} ${recAcc} does not match any dealer bank accounts, silent ignore (likely dealer payout to member)`;
+    // 5. Verify receiver bank account for SlipOK member_to_dealer path
+    if (verificationSource === 'slipok' && resolvedDirection === 'member_to_dealer') {
+      const isBankMatch = isReceiverMatchingDealer(slipData.receiver, dealerAccounts);
+      if (!isBankMatch) {
+        const recAcc = slipData.receiver?.account?.value || '';
+        const recName = slipData.receiver?.displayName || slipData.receiver?.name || '';
+        return `[SLIP] Receiver ${recName} ${recAcc} does not match any dealer bank accounts, silent ignore (likely dealer payout to member)`;
+      }
     }
 
     // 6. Check if member profile is linked
@@ -6712,8 +6899,113 @@ async function handleLineSlipMessage({
       }
     }
 
-    const tolAmt = Number(dealerProfile.slip_tolerance_amount) || 0;
-    const tolMode = dealerProfile.slip_tolerance_mode || 'forgive_difference';
+    const tolAmt = Number(dealerProfile?.slip_tolerance_amount) || 0;
+    const tolMode = dealerProfile?.slip_tolerance_mode || 'forgive_difference';
+
+    // === HANDLE DEALER-TO-MEMBER PAYOUT SLIP (AI Vision OCR) ===
+    if (resolvedDirection === 'dealer_to_member') {
+      const payoutAlloc = allocateDealerPayoutSlipSettlement({
+        userId: memberProfile.id,
+        slipAmount,
+        toleranceAmount: tolAmt,
+        userHistories: allHistoriesCombined,
+        payments: allPayments || [],
+        targetLotteryType: groupLink.lottery_type
+      });
+
+      if (!payoutAlloc.matched || payoutAlloc.allocations.length === 0) {
+        if (payoutAlloc.expectedAmount <= 0) {
+          return `[SLIP AI] Dealer-to-member slip (฿${slipAmount}) for ${memberName} but no owed payout found, silent ignore`;
+        }
+        const mismatchMsg = formatSlipSettlementLineMessage({
+          status: 'amount_mismatch',
+          memberName,
+          memberCode,
+          lotteryTypeName,
+          settlementMode: 'immediate',
+          roundDateText: payoutAlloc.roundDateText || todayStr,
+          expectedAmount: payoutAlloc.expectedAmount,
+          slipAmount,
+          toleranceAmount: tolAmt,
+          verificationSource: 'ai',
+          direction: 'dealer_to_member'
+        });
+        await sendLineReply(replyToken, mismatchMsg, groupId);
+        return `[SLIP AI] Dealer-to-member amount mismatch for ${memberName} (slip=฿${slipAmount}, expected=฿${payoutAlloc.expectedAmount})`;
+      }
+
+      const senderBankLabel = String(slipData.sender?.account?.bank || '').replace(/^ธนาคาร\s*/, '').trim();
+      const recBankLabel = String(slipData.receiver?.account?.bank || '').replace(/^ธนาคาร\s*/, '').trim();
+      const recAccVal = String(slipData.receiver?.account?.value || '').trim();
+      const recNameVal = String(slipData.receiver?.displayName || slipData.receiver?.name || memberName).trim();
+      const receiverDisplay = [recBankLabel, recAccVal, recNameVal ? `(${recNameVal})` : ''].filter(Boolean).join(' ');
+      const timeTag = slipData.time ? `เวลา ${slipData.time}` : '';
+      const paidDate = slipData.date ? String(slipData.date).slice(0, 10) : todayStr;
+
+      const dealerPayoutRows = payoutAlloc.allocations.map(alloc => {
+        const prefix = alloc.paymentType === 'prize_payout' ? 'จ่ายเงินถูกรางวัลงวดนี้' : 'เคลียร์ยอดคงค้าง';
+        const details = [
+          senderBankLabel,
+          receiverDisplay ? `โอนไป ${receiverDisplay}` : '',
+          timeTag,
+          `#${transRef}`,
+          '[สลิป AI]'
+        ].filter(Boolean).join(' ');
+        return {
+          dealer_id: dealerId,
+          user_id: memberProfile.id,
+          round_id: alloc.roundId,
+          lottery_type: alloc.lotteryType || groupLink.lottery_type,
+          round_date: alloc.roundDate || null,
+          payment_type: alloc.paymentType,
+          direction: 'dealer_to_member',
+          amount: alloc.amount,
+          paid_at: paidDate,
+          notes: `${prefix} (${details})`,
+          created_by: dealerId
+        };
+      });
+
+      const successMsg = formatSlipSettlementLineMessage({
+        status: 'success',
+        memberName,
+        memberCode,
+        lotteryTypeName,
+        roundDateText: payoutAlloc.roundDateText || todayStr,
+        expectedAmount: payoutAlloc.expectedAmount,
+        slipAmount,
+        bankAccountText: receiverDisplay,
+        transRef,
+        verificationSource: 'ai',
+        direction: 'dealer_to_member'
+      });
+
+      const replyPromise = sendLineReply(replyToken, successMsg, groupId);
+      const dbPromise = (async () => {
+        let firstPaymentId: string | null = null;
+        const { data: insP, error: insErr } = await supabase
+          .from('member_round_payments')
+          .insert(dealerPayoutRows)
+          .select('id');
+        if (insP && insP.length > 0) firstPaymentId = insP[0].id;
+        if (insErr) console.error('[SLIP AI] Error inserting dealer payout payments:', insErr);
+
+        await supabase
+          .from('used_slips')
+          .insert({
+            dealer_id: dealerId,
+            member_id: memberProfile.id,
+            payment_id: firstPaymentId,
+            trans_ref: transRef,
+            amount: slipAmount,
+            used_at: new Date().toISOString(),
+            slip_data: { ...slipData, _source: 'ai_ocr', _direction: 'dealer_to_member' }
+          });
+      })();
+
+      await Promise.all([replyPromise, dbPromise]);
+      return `[SLIP AI SUCCESS] Dealer-to-member payout recorded for ${memberName} (฿${slipAmount}, ref: ${transRef})`;
+    }
 
     let activeMode = settlementMode;
     let autoMatchedMode: 'immediate' | 'cross_round' | 'cross_round_all' | null = null;
@@ -6935,6 +7227,13 @@ async function handleLineSlipMessage({
         ? immDestNote.replace(/^โอนไป\s*/, '')
         : (slipData.receiver?.displayName || '');
 
+      const finalPayments = verificationSource === 'ai'
+        ? allocResult.payments.map((p: any) => ({
+            ...p,
+            notes: p.notes ? `${p.notes} [สลิป AI]` : `[สลิป AI] #${transRef}`
+          }))
+        : allocResult.payments;
+
       const successMsg = formatSlipSettlementLineMessage({
         status: 'success',
         memberName,
@@ -6947,19 +7246,22 @@ async function handleLineSlipMessage({
         pastCreditsTotal,
         expectedAmount: totalExpectedAmount,
         slipAmount,
-        toleranceAmount: Number(dealerProfile.slip_tolerance_amount) || 0,
+        toleranceAmount: Number(dealerProfile?.slip_tolerance_amount) || 0,
         bankAccountText: receiverText,
-        adjustmentNote: tolRes.adjustmentNote
+        adjustmentNote: tolRes.adjustmentNote,
+        transRef: verificationSource === 'ai' ? transRef : undefined,
+        verificationSource,
+        direction: 'member_to_dealer'
       });
 
       // FAST CONCURRENT REPLY & DB WRITE
       const replyPromise = sendLineReply(replyToken, successMsg, groupId);
       const dbPromise = (async () => {
         let firstPaymentId: string | null = null;
-        if (allocResult.payments.length > 0) {
+        if (finalPayments.length > 0) {
           const { data: insP, error: insErr } = await supabase
             .from('member_round_payments')
-            .insert(allocResult.payments)
+            .insert(finalPayments)
             .select('id');
           if (insP && insP.length > 0) firstPaymentId = insP[0].id;
           if (insErr) console.error('[SLIP BOT] Error inserting immediate payments:', insErr);
@@ -7102,6 +7404,13 @@ async function handleLineSlipMessage({
         ? crossDestNote.replace(/^โอนไป\s*/, '')
         : (slipData.receiver?.displayName || '');
 
+      const finalCrossPayments = verificationSource === 'ai'
+        ? allocResult.payments.map((p: any) => ({
+            ...p,
+            notes: p.notes ? `${p.notes} [สลิป AI]` : `[สลิป AI] #${transRef}`
+          }))
+        : allocResult.payments;
+
       const successMsg = formatSlipSettlementLineMessage({
         status: 'success',
         memberName,
@@ -7117,17 +7426,20 @@ async function handleLineSlipMessage({
         pastCreditsTotal: crossDebtRes?.pastCreditsTotal || 0,
         currentRoundPrize: latestRoundPrize,
         currentRoundDebt,
-        adjustmentNote: tolRes.adjustmentNote
+        adjustmentNote: tolRes.adjustmentNote,
+        transRef: verificationSource === 'ai' ? transRef : undefined,
+        verificationSource,
+        direction: 'member_to_dealer'
       });
 
       // FAST CONCURRENT REPLY & DB WRITE
       const replyPromise = sendLineReply(replyToken, successMsg, groupId);
       const dbPromise = (async () => {
         let firstPaymentId: string | null = null;
-        if (allocResult.payments.length > 0) {
+        if (finalCrossPayments.length > 0) {
           const { data: insP, error: insErr } = await supabase
             .from('member_round_payments')
-            .insert(allocResult.payments)
+            .insert(finalCrossPayments)
             .select('id');
           if (insP && insP.length > 0) firstPaymentId = insP[0].id;
           if (insErr) console.error('[SLIP BOT] Error inserting cross-round payments:', insErr);

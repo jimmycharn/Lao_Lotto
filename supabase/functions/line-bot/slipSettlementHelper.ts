@@ -36,6 +36,8 @@ export interface SlipResultMessageParams {
     transferDateText?: string
     senderLineUserId?: string
     autoCandidatesSummary?: string
+    verificationSource?: 'slipok' | 'ai'
+    direction?: 'member_to_dealer' | 'dealer_to_member'
 }
 
 /**
@@ -173,11 +175,21 @@ export function formatSlipSettlementLineMessage(params: SlipResultMessageParams)
         : 'สมาชิก'
 
     if (params.status === 'success') {
-        lines.push('🧾 บันทึกการชำระเงินอัตโนมัติ')
+        const isAi = params.verificationSource === 'ai'
+        const isDealerPayout = params.direction === 'dealer_to_member'
+        if (isDealerPayout) {
+            lines.push(isAi ? '🧾 บันทึกการโอนจ่ายสมาชิกอัตโนมัติ (AI อ่านสลิป)' : '🧾 บันทึกการโอนจ่ายสมาชิกอัตโนมัติ')
+        } else {
+            lines.push(isAi ? '🧾 บันทึกการชำระเงินอัตโนมัติ (AI อ่านสลิป)' : '🧾 บันทึกการชำระเงินอัตโนมัติ')
+        }
         lines.push(`👤 สมาชิก: ${memberLabel}`)
         if (params.lotteryTypeName) lines.push(`🎯 ประเภทหวย: ${params.lotteryTypeName}`)
         if (params.roundDateText) lines.push(`📅 งวดวันที่: ${formatThaiDate(params.roundDateText)}`)
-        lines.push(`📌 รูปแบบ: ${formatSettlementModeLabel(params.settlementMode)}`)
+        if (isDealerPayout) {
+            lines.push('🔴 ทิศทาง: เจ้ามือโอนให้สมาชิก')
+        } else {
+            lines.push(`📌 รูปแบบ: ${formatSettlementModeLabel(params.settlementMode)}`)
+        }
         lines.push('----------------------------')
 
         if (params.settlementMode === 'cross_round' || params.settlementMode === 'cross_round_all') {
@@ -209,10 +221,17 @@ export function formatSlipSettlementLineMessage(params: SlipResultMessageParams)
             lines.push(`ℹ️ หมายเหตุ: ${params.adjustmentNote}`)
         }
         if (params.bankAccountText) {
-            lines.push(`💳 โอนเข้าบัญชี: ${params.bankAccountText}`)
+            lines.push(params.direction === 'dealer_to_member'
+                ? `💳 โอนเข้าบัญชีสมาชิก: ${params.bankAccountText}`
+                : `💳 โอนเข้าบัญชี: ${params.bankAccountText}`)
+        }
+        if (params.transRef) {
+            lines.push(`🔖 รหัสอ้างอิง: ${params.transRef}`)
         }
         lines.push('----------------------------')
-        lines.push('✅ บันทึกตัดชำระเรียบร้อยแล้ว✅')
+        lines.push(params.direction === 'dealer_to_member'
+            ? '✅ บันทึกการจ่ายเงินให้สมาชิกเรียบร้อยแล้ว✅'
+            : '✅ บันทึกตัดชำระเรียบร้อยแล้ว✅')
         lines.push('🙏 ขอบคุณมากค่ะ 🙏')
     } else if (params.status === 'amount_mismatch') {
         lines.push('⚠️ แจ้งเตือนยอดเงินไม่ตรง')
@@ -1531,6 +1550,230 @@ export function evaluateAutoSettlementCandidate(params: {
         candidateImmediate,
         candidateCrossRound,
         candidateCrossRoundAll
+    }
+}
+
+export interface DealerPayoutAllocationResult {
+    matched: boolean
+    paymentType?: 'net_settlement' | 'prize_payout'
+    expectedAmount: number
+    allocations: Array<{
+        roundId: string
+        roundDate: string
+        lotteryType: string
+        paymentType: 'net_settlement' | 'prize_payout'
+        amount: number
+    }>
+    roundDateText?: string
+}
+
+/**
+ * Allocates a dealer-to-member transfer slip against rounds where the dealer owes the member
+ * (either net credit balance < 0 or unpaid winning prize).
+ * Supports:
+ * 1. Exact/tolerance match against latest round unpaid prize (prize_payout)
+ * 2. Exact/tolerance match against latest round net credit owed to member (net_settlement)
+ * 3. Exact/tolerance match against combined net credits across all owed rounds (FIFO)
+ * 4. Partial/direct allocation to the latest owed round if slipAmount <= total owed (when dealer pays partial or exact)
+ */
+export function allocateDealerPayoutSlipSettlement(params: {
+    userId: string
+    slipAmount: number
+    toleranceAmount?: number
+    userHistories: any[]
+    payments: any[]
+    targetLotteryType?: string
+}): DealerPayoutAllocationResult {
+    const slipAmt = Number(params.slipAmount) || 0
+    const tolAmt = Math.max(0, Number(params.toleranceAmount) || 0)
+    const targetType = params.targetLotteryType ? String(params.targetLotteryType).trim().toLowerCase() : null
+
+    // Group histories by round_id
+    const roundMap = new Map<string, {
+        roundId: string
+        roundDate: string
+        lotteryType: string
+        totalAmount: number
+        totalCommission: number
+        totalWinnings: number
+    }>()
+
+    for (const h of params.userHistories || []) {
+        if (params.userId && String(h.user_id || '') !== String(params.userId)) continue
+        const lType = String(h.lottery_type || '').trim().toLowerCase()
+        if (targetType && lType && lType !== targetType) continue
+        const rid = String(h.round_id || h.id || '')
+        if (!rid) continue
+        const rDate = String(h.round_date || '').slice(0, 10)
+        const existing = roundMap.get(rid)
+        const amt = Number(h.total_amount || 0)
+        const comm = Number(h.total_commission || 0)
+        const win = Number(h.total_winnings || 0)
+        if (!existing) {
+            roundMap.set(rid, {
+                roundId: rid,
+                roundDate: rDate,
+                lotteryType: h.lottery_type || params.targetLotteryType || '',
+                totalAmount: amt,
+                totalCommission: comm,
+                totalWinnings: win
+            })
+        } else {
+            existing.totalAmount += amt
+            existing.totalCommission += comm
+            existing.totalWinnings += win
+            if (!existing.roundDate && rDate) existing.roundDate = rDate
+        }
+    }
+
+    // Compute per-round balance & unpaid prize
+    const owedRounds: Array<{
+        roundId: string
+        roundDate: string
+        lotteryType: string
+        netOwed: number // positive when dealer owes member net
+        unpaidPrize: number // positive when member won and prize not fully paid
+    }> = []
+
+    for (const r of roundMap.values()) {
+        const roundPayments = (params.payments || []).filter(p => String(p.round_id || '') === r.roundId)
+        const memberPaid = roundPayments
+            .filter(p => p.direction === 'member_to_dealer')
+            .reduce((s, p) => s + Number(p.amount || 0), 0)
+        const dealerPaid = roundPayments
+            .filter(p => p.direction === 'dealer_to_member')
+            .reduce((s, p) => s + Number(p.amount || 0), 0)
+        const prizePaid = roundPayments
+            .filter(p => p.direction === 'dealer_to_member' && p.payment_type === 'prize_payout')
+            .reduce((s, p) => s + Number(p.amount || 0), 0)
+
+        const initialBalance = Math.round(r.totalAmount - r.totalCommission - r.totalWinnings)
+        // balance > 0: member owes dealer; balance < 0: dealer owes member
+        const currentBalance = Math.round(initialBalance - memberPaid + dealerPaid)
+        const netOwed = currentBalance < 0 ? Math.abs(currentBalance) : 0
+        const unpaidPrize = Math.max(0, Math.round(r.totalWinnings - prizePaid))
+
+        if (netOwed > 0 || unpaidPrize > 0) {
+            owedRounds.push({
+                roundId: r.roundId,
+                roundDate: r.roundDate,
+                lotteryType: r.lotteryType,
+                netOwed,
+                unpaidPrize
+            })
+        }
+    }
+
+    if (owedRounds.length === 0) {
+        return { matched: false, expectedAmount: 0, allocations: [] }
+    }
+
+    // Sort newest first for latest-round checks
+    owedRounds.sort((a, b) => (b.roundDate || '').localeCompare(a.roundDate || ''))
+    const latest = owedRounds[0]
+    const totalNetOwed = owedRounds.reduce((s, r) => s + r.netOwed, 0)
+
+    // 1. Exact/tolerance match with latest round unpaid prize (e.g. dealer pays exact prize ฿2,400)
+    if (latest.unpaidPrize > 0 && Math.abs(slipAmt - latest.unpaidPrize) <= tolAmt) {
+        return {
+            matched: true,
+            paymentType: 'prize_payout',
+            expectedAmount: latest.unpaidPrize,
+            roundDateText: latest.roundDate,
+            allocations: [{
+                roundId: latest.roundId,
+                roundDate: latest.roundDate,
+                lotteryType: latest.lotteryType,
+                paymentType: 'prize_payout',
+                amount: slipAmt
+            }]
+        }
+    }
+
+    // 2. Exact/tolerance match with latest round net owed (e.g. dealer pays net ฿2,160)
+    if (latest.netOwed > 0 && Math.abs(slipAmt - latest.netOwed) <= tolAmt) {
+        return {
+            matched: true,
+            paymentType: 'net_settlement',
+            expectedAmount: latest.netOwed,
+            roundDateText: latest.roundDate,
+            allocations: [{
+                roundId: latest.roundId,
+                roundDate: latest.roundDate,
+                lotteryType: latest.lotteryType,
+                paymentType: 'net_settlement',
+                amount: slipAmt
+            }]
+        }
+    }
+
+    // 3. Combined net owed across multiple rounds (FIFO oldest -> newest)
+    if (totalNetOwed > 0 && Math.abs(slipAmt - totalNetOwed) <= tolAmt) {
+        const oldestFirst = [...owedRounds].filter(r => r.netOwed > 0).reverse()
+        let remaining = slipAmt
+        const allocations: DealerPayoutAllocationResult['allocations'] = []
+        for (let i = 0; i < oldestFirst.length && remaining > 0; i++) {
+            const r = oldestFirst[i]
+            const amt = i === oldestFirst.length - 1 ? remaining : Math.min(remaining, r.netOwed)
+            if (amt > 0) {
+                allocations.push({
+                    roundId: r.roundId,
+                    roundDate: r.roundDate,
+                    lotteryType: r.lotteryType,
+                    paymentType: 'net_settlement',
+                    amount: amt
+                })
+                remaining -= amt
+            }
+        }
+        return {
+            matched: true,
+            paymentType: 'net_settlement',
+            expectedAmount: totalNetOwed,
+            roundDateText: latest.roundDate,
+            allocations
+        }
+    }
+
+    // 4. Check any specific past round exact match (netOwed or unpaidPrize)
+    for (const r of owedRounds.slice(1)) {
+        if (r.unpaidPrize > 0 && Math.abs(slipAmt - r.unpaidPrize) <= tolAmt) {
+            return {
+                matched: true,
+                paymentType: 'prize_payout',
+                expectedAmount: r.unpaidPrize,
+                roundDateText: r.roundDate,
+                allocations: [{
+                    roundId: r.roundId,
+                    roundDate: r.roundDate,
+                    lotteryType: r.lotteryType,
+                    paymentType: 'prize_payout',
+                    amount: slipAmt
+                }]
+            }
+        }
+        if (r.netOwed > 0 && Math.abs(slipAmt - r.netOwed) <= tolAmt) {
+            return {
+                matched: true,
+                paymentType: 'net_settlement',
+                expectedAmount: r.netOwed,
+                roundDateText: r.roundDate,
+                allocations: [{
+                    roundId: r.roundId,
+                    roundDate: r.roundDate,
+                    lotteryType: r.lotteryType,
+                    paymentType: 'net_settlement',
+                    amount: slipAmt
+                }]
+            }
+        }
+    }
+
+    return {
+        matched: false,
+        expectedAmount: latest.netOwed > 0 ? latest.netOwed : latest.unpaidPrize,
+        roundDateText: latest.roundDate,
+        allocations: []
     }
 }
 

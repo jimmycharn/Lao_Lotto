@@ -178,6 +178,8 @@ export default function MemberSettings({
     const [memberBankAccounts, setMemberBankAccounts] = useState(member?.member_bank_accounts || [])
     const [dealerBanksByType, setDealerBanksByType] = useState(member?.assigned_bank_accounts_by_type || {})
     const [memberBanksByType, setMemberBanksByType] = useState(member?.member_bank_accounts_by_type || {})
+    const [aiSlipFallbackByType, setAiSlipFallbackByType] = useState(member?.ai_slip_fallback_by_type || {})
+    const [savingAiSlipFallback, setSavingAiSlipFallback] = useState(false)
     const [loadingMemberBanks, setLoadingMemberBanks] = useState(false)
     const [savingBankKey, setSavingBankKey] = useState(null)
     const [showAddMemberBankForm, setShowAddMemberBankForm] = useState(false)
@@ -191,10 +193,11 @@ export default function MemberSettings({
     useEffect(() => {
         setDealerBanksByType(member?.assigned_bank_accounts_by_type || {})
         setMemberBanksByType(member?.member_bank_accounts_by_type || {})
+        setAiSlipFallbackByType(member?.ai_slip_fallback_by_type || {})
         if (Array.isArray(member?.member_bank_accounts) && member.member_bank_accounts.length > 0) {
             setMemberBankAccounts(member.member_bank_accounts)
         }
-    }, [member?.id, member?.assigned_bank_accounts_by_type, member?.member_bank_accounts_by_type, member?.member_bank_accounts])
+    }, [member?.id, member?.assigned_bank_accounts_by_type, member?.member_bank_accounts_by_type, member?.ai_slip_fallback_by_type, member?.member_bank_accounts])
 
     async function fetchMemberBankAccounts() {
         if (!member?.id) return
@@ -210,7 +213,7 @@ export default function MemberSettings({
                 user?.id
                     ? supabase
                         .from('user_dealer_memberships')
-                        .select('assigned_bank_accounts_by_type, member_bank_accounts_by_type')
+                        .select('assigned_bank_accounts_by_type, member_bank_accounts_by_type, ai_slip_fallback_by_type')
                         .eq('dealer_id', user.id)
                         .eq('user_id', member.id)
                         .maybeSingle()
@@ -226,6 +229,9 @@ export default function MemberSettings({
                 if (membershipData.member_bank_accounts_by_type) {
                     setMemberBanksByType(membershipData.member_bank_accounts_by_type)
                 }
+                if (membershipData.ai_slip_fallback_by_type) {
+                    setAiSlipFallbackByType(membershipData.ai_slip_fallback_by_type)
+                }
             }
         } catch (err) {
             console.error('Error fetching member bank accounts in MemberSettings:', err)
@@ -237,6 +243,29 @@ export default function MemberSettings({
     useEffect(() => {
         fetchMemberBankAccounts()
     }, [member?.id, user?.id])
+
+    const handleToggleAiSlipFallback = async (enabled) => {
+        if (!user?.id || !member?.id) return
+        const prevMap = { ...(aiSlipFallbackByType || {}) }
+        const nextMap = { ...prevMap, [activeTab]: Boolean(enabled) }
+        setAiSlipFallbackByType(nextMap)
+        setSavingAiSlipFallback(true)
+        try {
+            const { error } = await supabase
+                .from('user_dealer_memberships')
+                .update({ ai_slip_fallback_by_type: nextMap })
+                .eq('dealer_id', user.id)
+                .eq('user_id', member.id)
+            if (error) throw error
+            toast?.success?.(enabled ? 'เปิดใช้ AI อ่านสลิปแทนเมื่อ SlipOK หมดแล้ว' : 'ปิดใช้ AI อ่านสลิปสำหรับหวยประเภทนี้แล้ว')
+        } catch (err) {
+            console.error('Error updating ai_slip_fallback_by_type:', err)
+            setAiSlipFallbackByType(prevMap)
+            toast?.error?.('บันทึกไม่สำเร็จ (กรุณารัน migration 295_add_ai_slip_fallback_by_type.sql ก่อน)')
+        } finally {
+            setSavingAiSlipFallback(false)
+        }
+    }
 
     const handleDealerBankChange = async (bankId) => {
         const nextVal = bankId || null
@@ -1015,6 +1044,58 @@ export default function MemberSettings({
                                                 </div>
                                             )}
                                         </div>
+                                    </div>
+
+                                    {/* Per-Lottery-Type AI OCR Slip Fallback Toggle */}
+                                    <div style={{
+                                        marginTop: '0.85rem',
+                                        paddingTop: '0.75rem',
+                                        borderTop: '1px dashed rgba(212, 175, 55, 0.25)',
+                                        display: 'flex',
+                                        alignItems: 'flex-start',
+                                        justifyContent: 'space-between',
+                                        gap: '0.75rem'
+                                    }}>
+                                        <label style={{
+                                            display: 'flex',
+                                            alignItems: 'flex-start',
+                                            gap: '0.55rem',
+                                            cursor: savingAiSlipFallback ? 'wait' : 'pointer',
+                                            userSelect: 'none',
+                                            flex: 1
+                                        }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={Boolean(aiSlipFallbackByType?.[activeTab])}
+                                                disabled={savingAiSlipFallback}
+                                                onChange={(e) => handleToggleAiSlipFallback(e.target.checked)}
+                                                style={{
+                                                    marginTop: '0.18rem',
+                                                    width: '16px',
+                                                    height: '16px',
+                                                    accentColor: '#22c55e',
+                                                    cursor: 'pointer',
+                                                    flexShrink: 0
+                                                }}
+                                            />
+                                            <div>
+                                                <div style={{
+                                                    fontSize: '0.85rem',
+                                                    fontWeight: 600,
+                                                    color: aiSlipFallbackByType?.[activeTab] ? '#22c55e' : 'var(--color-text)'
+                                                }}>
+                                                    🤖 อนุญาตใช้ AI อ่านสลิปแทนเมื่อโควต้า SlipOK หมด ({activeTabLabel})
+                                                    {savingAiSlipFallback && (
+                                                        <span style={{ marginLeft: '0.45rem', fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 400 }}>
+                                                            กำลังบันทึก...
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '0.15rem', lineHeight: 1.4 }}>
+                                                    สำหรับสมาชิกที่ไว้ใจ: ระบบจะตรวจ SlipOK ก่อนเสมอ (ถ้ามี Key) หากโควต้า SlipOK หมดหรือไม่ได้ใส่ Key รวมถึงสลิปที่เจ้ามือโอนจ่ายสมาชิก จะใช้ AI ถอดข้อความจากสลิปเพื่อบันทึกชำระเงินอัตโนมัติ
+                                                </div>
+                                            </div>
+                                        </label>
                                     </div>
                                 </div>
                             )
