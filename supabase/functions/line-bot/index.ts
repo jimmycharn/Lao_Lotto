@@ -63,6 +63,8 @@ import {
   isSlipOkQuotaExhausted,
   determineSlipTransferDirection,
   isAiSlipFallbackEnabledForLottery,
+  normalizeSlipLotteryKey,
+  enrichSlipWithMatchedAccounts,
   DEFAULT_AI_SLIP_MODEL
 } from "./aiSlipReader.ts"
 import {
@@ -6497,7 +6499,7 @@ async function handleLineSlipMessage({
         .maybeSingle(),
       supabase
         .from('dealer_bank_accounts')
-        .select('bank_name, bank_account, account_name, is_default')
+        .select('id, bank_name, bank_account, account_name, is_default')
         .eq('dealer_id', dealerId),
       supabase
         .from('profiles')
@@ -6622,8 +6624,8 @@ async function handleLineSlipMessage({
       if (groupLink.group_binding_mode === 'single_primary' && groupLink.primary_profile_id) {
         const [{ data: primProf }, { data: primMem }, { data: primBanks }] = await Promise.all([
           supabase.from('profiles').select('id, full_name, member_code').eq('id', groupLink.primary_profile_id).maybeSingle(),
-          supabase.from('user_dealer_memberships').select('user_id, ai_slip_fallback_by_type').eq('dealer_id', dealerId).eq('user_id', groupLink.primary_profile_id).maybeSingle(),
-          supabase.from('user_bank_accounts').select('bank_name, bank_account, account_name, is_default').eq('user_id', groupLink.primary_profile_id)
+          supabase.from('user_dealer_memberships').select('user_id, ai_slip_fallback_by_type, assigned_bank_account_id, assigned_bank_accounts_by_type, member_bank_account_id, member_bank_accounts_by_type').eq('dealer_id', dealerId).eq('user_id', groupLink.primary_profile_id).maybeSingle(),
+          supabase.from('user_bank_accounts').select('id, bank_name, bank_account, account_name, is_default').eq('user_id', groupLink.primary_profile_id)
         ]);
         targetMemberProfile = primProf;
         targetMembership = primMem;
@@ -6631,7 +6633,7 @@ async function handleLineSlipMessage({
       } else {
         const { data: optedMemberships } = await supabase
           .from('user_dealer_memberships')
-          .select('user_id, ai_slip_fallback_by_type, profiles:user_id(id, full_name, member_code)')
+          .select('user_id, ai_slip_fallback_by_type, assigned_bank_account_id, assigned_bank_accounts_by_type, member_bank_account_id, member_bank_accounts_by_type, profiles:user_id(id, full_name, member_code)')
           .eq('dealer_id', dealerId)
           .eq('status', 'active');
 
@@ -6643,7 +6645,7 @@ async function handleLineSlipMessage({
           const eligibleIds = eligible.map((m: any) => m.user_id);
           const { data: allMemberBanks } = await supabase
             .from('user_bank_accounts')
-            .select('user_id, bank_name, bank_account, account_name, is_default')
+            .select('id, user_id, bank_name, bank_account, account_name, is_default')
             .in('user_id', eligibleIds);
 
           const banksByUser = new Map<string, any[]>();
@@ -6676,28 +6678,34 @@ async function handleLineSlipMessage({
         return `[SLIP AI] Staff slip direction unknown, silent ignore`;
       }
 
+      const lKey = normalizeSlipLotteryKey(groupLink.lottery_type);
+      const prefDealerBankId = targetMembership?.assigned_bank_accounts_by_type?.[lKey] || targetMembership?.assigned_bank_account_id || null;
+      const prefMemberBankId = targetMembership?.member_bank_accounts_by_type?.[lKey] || targetMembership?.member_bank_account_id || null;
+
       memberProfile = targetMemberProfile;
       memberBankAccounts = targetMemberBanks;
-      slipData = aiSlip;
+      slipData = enrichSlipWithMatchedAccounts(aiSlip, dir, dealerAccounts, targetMemberBanks, prefDealerBankId, prefMemberBankId);
       verificationSource = 'ai';
       resolvedDirection = dir;
       historyResults = await loadMemberHistoryData(memberProfile.id);
     } else {
       // === ROUTE B: Member / Assistant posts a slip in the group ===
       let canUseAiFallback = false;
+      let memberMembershipRow: any = null;
       if (memberProfile?.id) {
         const [{ data: memRow }, { data: mBanks }] = await Promise.all([
           supabase
             .from('user_dealer_memberships')
-            .select('ai_slip_fallback_by_type')
+            .select('ai_slip_fallback_by_type, assigned_bank_account_id, assigned_bank_accounts_by_type, member_bank_account_id, member_bank_accounts_by_type')
             .eq('dealer_id', dealerId)
             .eq('user_id', memberProfile.id)
             .maybeSingle(),
           supabase
             .from('user_bank_accounts')
-            .select('bank_name, bank_account, account_name, is_default')
+            .select('id, bank_name, bank_account, account_name, is_default')
             .eq('user_id', memberProfile.id)
         ]);
+        memberMembershipRow = memRow;
         canUseAiFallback = isAiSlipFallbackEnabledForLottery(memRow?.ai_slip_fallback_by_type, groupLink.lottery_type);
         memberBankAccounts = mBanks || [];
       }
@@ -6781,7 +6789,10 @@ async function handleLineSlipMessage({
         if (dir === 'unknown') {
           return `[SLIP AI] Slip sender/receiver did not match dealer or member accounts, silent ignore`;
         }
-        slipData = aiSlip;
+        const lKey = normalizeSlipLotteryKey(groupLink.lottery_type);
+        const prefDealerBankId = memberMembershipRow?.assigned_bank_accounts_by_type?.[lKey] || memberMembershipRow?.assigned_bank_account_id || null;
+        const prefMemberBankId = memberMembershipRow?.member_bank_accounts_by_type?.[lKey] || memberMembershipRow?.member_bank_account_id || null;
+        slipData = enrichSlipWithMatchedAccounts(aiSlip, dir, dealerAccounts, memberBankAccounts, prefDealerBankId, prefMemberBankId);
         verificationSource = 'ai';
         resolvedDirection = dir;
       }

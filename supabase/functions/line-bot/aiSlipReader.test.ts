@@ -4,7 +4,9 @@ import {
     determineSlipTransferDirection,
     isAiSlipFallbackEnabledForLottery,
     buildFallbackAiTransRef,
-    extractJsonFromAiText
+    extractJsonFromAiText,
+    resolveMatchedBankAccount,
+    enrichSlipWithMatchedAccounts
 } from './aiSlipReader'
 import {
     allocateDealerPayoutSlipSettlement,
@@ -152,5 +154,49 @@ describe('aiSlipReader & dealer payout settlement', () => {
         expect(msg).toContain('AI อ่านสลิป')
         expect(msg).toContain('เจ้ามือโอนให้สมาชิก')
         expect(msg).toContain('REF12345')
+    })
+
+    it('corrects misread AI bank logo (e.g. SCB slip showing x-7806 misread as ออมสิน) using per-lottery assigned DB bank account (กรุงไทย)', () => {
+        const dealerAccounts = [
+            { id: 'd-scb', bank_name: 'ไทยพาณิชย์', bank_account: '9972081407', account_name: 'นาย ธีระเดช บรรจงแก้ว', is_default: true }
+        ]
+        const memberAccounts = [
+            { id: 'm-gsb', bank_name: 'ธนาคารออมสิน', bank_account: '020111999999', account_name: 'น.ส. สุพรรณี เงินสยาม', is_default: true },
+            { id: 'm-ktb', bank_name: 'ธนาคารกรุงไทย', bank_account: '6621607806', account_name: 'น.ส. สุพรรณี เงินสยาม', is_default: false }
+        ]
+
+        const rawAiSlip = {
+            isSlip: true,
+            transRef: '202701013kVqluE6CPxXdLCeC',
+            date: '2027-01-01T09:40:00+07:00',
+            time: '09:40',
+            amount: 487,
+            sender: {
+                displayName: 'นาย ธีระเดช บ.',
+                name: 'นาย ธีระเดช บ.',
+                account: { bank: 'ไทยพาณิชย์', name: 'นาย ธีระเดช บ.', value: 'xxx-xxx140-7' }
+            },
+            receiver: {
+                displayName: 'น.ส.สุพรรณี เงินสยาม',
+                name: 'น.ส.สุพรรณี เงินสยาม',
+                account: { bank: 'ออมสิน', name: 'น.ส.สุพรรณี เงินสยาม', value: 'x-7806' }
+            }
+        }
+
+        const matched = resolveMatchedBankAccount(rawAiSlip.receiver, memberAccounts, 'm-ktb')
+        expect(matched?.id).toBe('m-ktb')
+
+        const enriched = enrichSlipWithMatchedAccounts(
+            rawAiSlip,
+            'dealer_to_member',
+            dealerAccounts,
+            memberAccounts,
+            'd-scb',
+            'm-ktb'
+        )
+        expect(enriched.receiver.account.bank).toBe('ธนาคารกรุงไทย')
+        expect(enriched.receiver.account.value).toBe('6621607806')
+        expect(enriched.sender.account.bank).toBe('ไทยพาณิชย์')
+        expect(enriched.sender.account.value).toBe('9972081407')
     })
 })

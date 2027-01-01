@@ -2,7 +2,7 @@
 // AI Vision OCR Slip Reader (OpenRouter Fallback & Dealer Payouts)
 // ============================================================
 
-import { isPartyMatchingAccounts, type SlipOkResponse } from './slipOkClient.ts'
+import { isPartyMatchingAccounts, normalizeThaiName, type SlipOkResponse } from './slipOkClient.ts'
 
 export const DEFAULT_AI_SLIP_MODEL = 'google/gemini-2.5-flash-lite'
 export const FALLBACK_AI_SLIP_MODEL = 'google/gemini-2.0-flash-001'
@@ -101,6 +101,197 @@ export function isSlipOkQuotaExhausted(slipRes?: SlipOkResponse | null): boolean
         msg.includes('แพ็กเกจ') ||
         msg.includes('package')
     )
+}
+
+/**
+ * Resolves the best matching saved bank account from `accounts` for a parsed slip party (sender or receiver).
+ * Priority order:
+ * 1. Account assigned for the lottery type (`preferredBankId`)
+ * 2. Default account (`is_default === true`)
+ * 3. Remaining accounts
+ *
+ * Matching rules:
+ * - Strong match: exact digits, trailing suffix match (e.g. "x-7806" -> endsWith "7806"),
+ *   positional mask match (e.g. "xxx-x-x2578-x92"), or 4+ digit substring match.
+ * - Fallback match: account name match (used when slip account digits are absent/unreadable).
+ */
+export function resolveMatchedBankAccount<T extends {
+    id?: string
+    bank_name?: string
+    bank_account?: string
+    account_number?: string
+    account_name?: string
+    bank_account_name?: string
+    is_default?: boolean
+}>(
+    partyData: any,
+    accounts: T[] = [],
+    preferredBankId?: string | null
+): T | null {
+    if (!partyData || !Array.isArray(accounts) || accounts.length === 0) return null
+
+    // Order candidates: preferredBankId first -> is_default -> others
+    const ordered = [...accounts].sort((a, b) => {
+        const aPref = preferredBankId && a.id === preferredBankId ? 2 : (a.is_default ? 1 : 0)
+        const bPref = preferredBankId && b.id === preferredBankId ? 2 : (b.is_default ? 1 : 0)
+        return bPref - aPref
+    })
+
+    const rawSlipVal = String(partyData.account?.value || partyData.proxy?.value || '').trim()
+    const slipDigitsOnly = rawSlipVal.replace(/\D/g, '')
+    const digitChunks = rawSlipVal.match(/\d+/g) || []
+    const cleanSlipMask = rawSlipVal.replace(/[^0-9xX*]/g, '')
+
+    const slipNames = [
+        partyData.displayName,
+        partyData.name,
+        partyData.account?.name
+    ].filter(Boolean).map(n => normalizeThaiName(String(n))).filter(n => n.length >= 3)
+
+    const isNameMatched = (acc: T): boolean => {
+        const targetRaw = String(acc.account_name || acc.bank_account_name || '').trim()
+        const normTarget = normalizeThaiName(targetRaw)
+        if (!normTarget || normTarget.length < 3 || slipNames.length === 0) return false
+
+        const tokens = targetRaw
+            .replace(/^(นาย|นาง|นางสาว|น\.ส\.|บจก\.|หจก\.|ด\.ช\.|ด\.ญ\.|mr\.|mrs\.|miss|ms\.)\s*/i, '')
+            .trim()
+            .split(/\s+/)
+            .map(t => normalizeThaiName(t))
+            .filter(t => t.length >= 3)
+
+        for (const sName of slipNames) {
+            if (normTarget.includes(sName) || sName.includes(normTarget)) return true
+            for (const tok of tokens) {
+                if (sName.includes(tok) || (tok.length >= 4 && sName.length >= 4 && (tok.startsWith(sName) || sName.startsWith(tok)))) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    const scoreDigitMatch = (acc: T): number => {
+        const accDigits = String(acc.bank_account || acc.account_number || '').replace(/\D/g, '')
+        if (!accDigits || !rawSlipVal) return 0
+
+        // 1. Exact full digits
+        if (slipDigitsOnly.length >= 6 && accDigits === slipDigitsOnly) return 100
+
+        // 2. Positional mask match (same length with x/X/* wildcards)
+        if (cleanSlipMask.length === accDigits.length && cleanSlipMask.length >= 6) {
+            let unmaskedMatched = 0
+            let mismatch = false
+            for (let i = 0; i < cleanSlipMask.length; i++) {
+                const c = cleanSlipMask[i]
+                if (c === 'x' || c === 'X' || c === '*') continue
+                if (c === accDigits[i]) unmaskedMatched++
+                else { mismatch = true; break }
+            }
+            if (!mismatch && unmaskedMatched >= 3) return 90
+        }
+
+        // 3. Trailing suffix match (e.g. SCB "x-7806" -> "7806" at end of "6621607806")
+        if (/^[xX*\-\s]+\d{4,}$/.test(rawSlipVal)) {
+            const trailingDigits = rawSlipVal.replace(/^[xX*\-\s]+/, '').replace(/\D/g, '')
+            if (trailingDigits.length >= 4 && accDigits.endsWith(trailingDigits)) {
+                return 85
+            }
+        }
+
+        // 4. Continuous 4+ digit block match (e.g. "xxx-x-x2578-xxx" -> "2578" inside "020432578092")
+        for (const chunk of digitChunks) {
+            if (chunk.length >= 4 && accDigits.includes(chunk)) {
+                return 75
+            }
+        }
+
+        return 0
+    }
+
+    let bestAccount: T | null = null
+    let bestScore = 0
+
+    for (const acc of ordered) {
+        const digitScore = scoreDigitMatch(acc)
+        const nameHit = isNameMatched(acc)
+
+        let totalScore = 0
+        if (digitScore > 0) {
+            totalScore = digitScore + (nameHit ? 10 : 0)
+        } else if (nameHit && slipDigitsOnly.length < 4) {
+            // Only fall back to name-only matching when slip has no usable 4+ digits
+            totalScore = 50
+        }
+
+        if (totalScore > 0) {
+            if (preferredBankId && acc.id === preferredBankId) totalScore += 5
+            else if (acc.is_default) totalScore += 2
+
+            if (totalScore > bestScore) {
+                bestScore = totalScore
+                bestAccount = acc
+            }
+        }
+    }
+
+    return bestAccount
+}
+
+/**
+ * Enriches an AI-parsed slip's sender and receiver bank details using verified saved DB accounts
+ * (prioritizing per-lottery assigned bank accounts) so misread bank logos (e.g. SCB slips showing
+ * only a small icon for Krungthai) are corrected automatically.
+ */
+export function enrichSlipWithMatchedAccounts(
+    slipData: ParsedAiSlipResult,
+    direction: 'member_to_dealer' | 'dealer_to_member',
+    dealerAccounts: any[],
+    memberAccounts: any[],
+    preferredDealerBankId?: string | null,
+    preferredMemberBankId?: string | null
+): ParsedAiSlipResult {
+    const senderList = direction === 'dealer_to_member' ? dealerAccounts : memberAccounts
+    const senderPrefId = direction === 'dealer_to_member' ? preferredDealerBankId : preferredMemberBankId
+    const receiverList = direction === 'dealer_to_member' ? memberAccounts : dealerAccounts
+    const receiverPrefId = direction === 'dealer_to_member' ? preferredMemberBankId : preferredDealerBankId
+
+    const matchedSender = resolveMatchedBankAccount(slipData.sender, senderList, senderPrefId)
+    const matchedReceiver = resolveMatchedBankAccount(slipData.receiver, receiverList, receiverPrefId)
+
+    const enriched: ParsedAiSlipResult = {
+        ...slipData,
+        sender: {
+            ...slipData.sender,
+            account: { ...slipData.sender.account }
+        },
+        receiver: {
+            ...slipData.receiver,
+            account: { ...slipData.receiver.account }
+        }
+    }
+
+    if (matchedSender) {
+        if (matchedSender.bank_name) enriched.sender.account.bank = matchedSender.bank_name
+        if (matchedSender.bank_account) enriched.sender.account.value = matchedSender.bank_account
+        if (matchedSender.account_name) {
+            enriched.sender.displayName = matchedSender.account_name
+            enriched.sender.name = matchedSender.account_name
+            enriched.sender.account.name = matchedSender.account_name
+        }
+    }
+
+    if (matchedReceiver) {
+        if (matchedReceiver.bank_name) enriched.receiver.account.bank = matchedReceiver.bank_name
+        if (matchedReceiver.bank_account) enriched.receiver.account.value = matchedReceiver.bank_account
+        if (matchedReceiver.account_name) {
+            enriched.receiver.displayName = matchedReceiver.account_name
+            enriched.receiver.name = matchedReceiver.account_name
+            enriched.receiver.account.name = matchedReceiver.account_name
+        }
+    }
+
+    return enriched
 }
 
 /**
@@ -208,10 +399,10 @@ export async function parseSlipWithOpenRouterAI(
   "date": "YYYY-MM-DD (แปลงปี พ.ศ. เป็น ค.ศ. เสมอ เช่น 2569 -> 2026)",
   "time": "HH:mm (รูปแบบ 24 ชั่วโมง เช่น 14:35)",
   "amount": ตัวเลขจำนวนเงินทศนิยม เช่น 2400.00,
-  "sender_bank": "ชื่อธนาคารผู้โอน เช่น กสิกรไทย, ไทยพาณิชย์, กรุงไทย, กรุงเทพ, ออมสิน, กรุงศรี, ttb, พร้อมเพย์",
+  "sender_bank": "ชื่อธนาคารผู้โอน (ดูจากข้อความหรือโลโก้: ม่วง=ไทยพาณิชย์, เขียว=กสิกรไทย, ฟ้า=กรุงไทย, ชมพู=ออมสิน, น้ำเงิน=กรุงเทพ, เหลือง=กรุงศรี; หากไม่แน่ใจให้ใส่ค่าว่าง)",
   "sender_name": "ชื่อบัญชีผู้โอนตามที่เห็นบนสลิป",
   "sender_account": "เลขบัญชีผู้โอนตามที่เห็นบนสลิป (รวม x หรือ - ได้)",
-  "receiver_bank": "ชื่อธนาคารผู้รับโอน",
+  "receiver_bank": "ชื่อธนาคารผู้รับโอน (ดูจากข้อความหรือโลโก้: ฟ้า=กรุงไทย, ชมพู=ออมสิน, เขียว=กสิกรไทย, ม่วง=ไทยพาณิชย์, น้ำเงิน=กรุงเทพ, เหลือง=กรุงศรี; หากไม่มีข้อความและไม่แน่ใจให้ใส่ค่าว่าง)",
   "receiver_name": "ชื่อบัญชีผู้รับโอนตามที่เห็นบนสลิป",
   "receiver_account": "เลขบัญชีผู้รับโอนหรือพร้อมเพย์ตามที่เห็นบนสลิป (รวม x หรือ - ได้)"
 }`
