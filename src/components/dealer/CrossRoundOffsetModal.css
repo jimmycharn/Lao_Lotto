@@ -94,12 +94,12 @@
 /* Modes Grid & Cards */
 .cross-round-modes-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 0.45rem;
     margin-top: 0.25rem;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 520px) {
     .cross-round-modes-grid {
         grid-template-columns: repeat(2, 1fr);
     }

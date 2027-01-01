@@ -87,11 +87,12 @@ export default function CrossRoundOffsetModal({
     const modeCardRefs = useRef({})
 
     const enabledModes = useMemo(() => {
-        return ['current_debt', 'current_prize', 'offset_prize_past_debt', 'combine_all'].filter(m => {
+        return ['current_debt', 'current_prize', 'offset_prize_past_debt', 'combine_all', 'other_discount'].filter(m => {
             if (m === 'current_debt') return true
             if (m === 'current_prize') return hasPrizeToPay
             if (m === 'offset_prize_past_debt') return hasPastRounds
             if (m === 'combine_all') return hasPastRounds
+            if (m === 'other_discount') return true
             return false
         })
     }, [hasPrizeToPay, hasPastRounds])
@@ -372,8 +373,13 @@ export default function CrossRoundOffsetModal({
 
     const needsPastRounds = mode === 'offset_prize_past_debt' || mode === 'combine_all'
 
+    const isDiscountMode = mode === 'other_discount'
+
     // Check if the total amount to transfer/settle is 0
     const isAmountZero = (() => {
+        if (mode === 'other_discount') {
+            return activeSlipAmount <= 0
+        }
         if (mode === 'current_debt') {
             return activeSlipAmount <= 0
         }
@@ -423,14 +429,16 @@ export default function CrossRoundOffsetModal({
         const effectiveDealerId = dealerId || member?.dealer_id || currentRound?.dealer_id || null
         const effectiveMemberUserId = member?.user_id || member?.id || member?.userId || null
 
-        const effectiveSenderBankText = selectedSenderAccountObj
-            ? [
-                selectedSenderAccountObj.bank_name ? String(selectedSenderAccountObj.bank_name).replace(/^ธนาคาร\s*/, '').trim() : '',
-                selectedSenderAccountObj.bank_account ? String(selectedSenderAccountObj.bank_account).trim() : ''
-            ].filter(Boolean).join(' ')
-            : (selectedSenderValue && !selectedSenderValue.startsWith('acc:') ? selectedSenderValue : '')
+        const effectiveSenderBankText = isDiscountMode
+            ? ''
+            : (selectedSenderAccountObj
+                ? [
+                    selectedSenderAccountObj.bank_name ? String(selectedSenderAccountObj.bank_name).replace(/^ธนาคาร\s*/, '').trim() : '',
+                    selectedSenderAccountObj.bank_account ? String(selectedSenderAccountObj.bank_account).trim() : ''
+                ].filter(Boolean).join(' ')
+                : (selectedSenderValue && !selectedSenderValue.startsWith('acc:') ? selectedSenderValue : ''))
 
-        const receiverNote = selectedReceiverAccountObj
+        const receiverNote = (!isDiscountMode && selectedReceiverAccountObj)
             ? buildSettlementDefaultNote(selectedReceiverAccountObj)
             : ''
         const combinedNotes = [receiverNote, customNotes.trim()].filter(Boolean).join(' ')
@@ -614,12 +622,32 @@ export default function CrossRoundOffsetModal({
                                     />
                                     <span>หักลบหนี้ทั้งหมด</span>
                                 </div>
+                                <div
+                                    ref={el => modeCardRefs.current['other_discount'] = el}
+                                    role="radio"
+                                    aria-checked={mode === 'other_discount'}
+                                    tabIndex={0}
+                                    className={`cross-round-mode-card ${mode === 'other_discount' ? 'active' : ''}`}
+                                    onClick={() => handleModeChange('other_discount')}
+                                    onKeyDown={(e) => handleModeCardKeyDown(e, 'other_discount')}
+                                    title="บันทึกส่วนลดอื่นเพิ่มเติมให้สมาชิก"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        className="cross-round-mode-checkbox"
+                                        checked={mode === 'other_discount'}
+                                        tabIndex={-1}
+                                        onChange={() => handleModeChange('other_discount')}
+                                    />
+                                    <span>ส่วนลดอื่น</span>
+                                </div>
                             </div>
                             <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.4rem', fontStyle: 'italic' }}>
                                 {mode === 'current_debt' && 'ℹ️ บันทึกชำระเฉพาะยอดคงค้างของงวดปัจจุบันเท่านั้น (ไม่รวมยอดงวดเก่า)'}
                                 {mode === 'current_prize' && (isUpstream ? 'ℹ️ บันทึกรับเฉพาะเงินถูกรางวัลของงวดปัจจุบันเท่านั้น' : 'ℹ️ บันทึกจ่ายเฉพาะเงินถูกรางวัลของงวดปัจจุบันเท่านั้น')}
                                 {mode === 'offset_prize_past_debt' && (isUpstream ? 'ℹ️ นำเงินรางวัลจากงวดนี้ไปหักลบกับยอดคงค้างงวดก่อนหน้าที่เลือก' : 'ℹ️ นำเงินรางวัลจากงวดนี้ไปหักลบกับหนี้งวดก่อนหน้าที่เลือก')}
                                 {mode === 'combine_all' && (isUpstream ? 'ℹ️ รวมยอดคงค้างงวดนี้และงวดก่อนหน้าเข้าด้วยกันเพื่อเคลียร์ทั้งหมด' : 'ℹ️ รวมยอดคงค้างงวดนี้และหนี้งวดก่อนหน้าเข้าด้วยกันเพื่อเคลียร์ทั้งหมด')}
+                                {mode === 'other_discount' && (isUpstream ? 'ℹ️ บันทึกส่วนลดอื่นเพิ่มเติม เพื่อหักลดยอดคงค้างของงวดปัจจุบัน' : 'ℹ️ บันทึกส่วนลดอื่นเพิ่มเติมให้สมาชิก เพื่อหักลดยอดคงค้างของงวดปัจจุบัน')}
                             </div>
                         </div>
 
@@ -778,30 +806,70 @@ export default function CrossRoundOffsetModal({
                                 </>
                             )}
 
+                            {/* Mode 5: other_discount */}
+                            {mode === 'other_discount' && (
+                                <>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--color-text-muted, #94a3b8)' }}>
+                                        <span>ยอดคงค้างงวดปัจจุบัน:</span>
+                                        <span style={{ fontWeight: 600, color: curBal > 0 ? 'var(--color-warning, #f59e0b)' : 'inherit' }}>
+                                            {curBal < 0 ? `-฿${Math.abs(curBal).toLocaleString()}` : `฿${curBal.toLocaleString()}`}
+                                        </span>
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--color-text-muted, #94a3b8)', marginTop: '0.2rem' }}>
+                                        <span>หักส่วนลดอื่น:</span>
+                                        <span style={{ color: '#a78bfa', fontWeight: 600 }}>
+                                            -฿{Math.max(0, Number(activeSlipAmount || 0)).toLocaleString()}
+                                        </span>
+                                    </div>
+                                </>
+                            )}
+
                             {/* Net difference and direction line */}
                             <div style={{ borderTop: '1px dashed rgba(255,255,255,0.1)', marginTop: '0.4rem', paddingTop: '0.4rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>
-                                    {!isUpstream ? (
-                                        <>
-                                            {summary.direction === 'member_to_dealer' && (mode === 'combine_all' ? '🟢 สมาชิกต้องโอนชำระรวม:' : '🟢 สมาชิกต้องโอนชำระ:')}
-                                            {summary.direction === 'dealer_to_member' && (mode === 'current_prize' ? '🔴 เจ้ามือต้องโอนจ่ายรางวัลให้สมาชิก:' : mode === 'combine_all' ? '🔴 เจ้ามือต้องโอนคืนรวม:' : '🔴 เจ้ามือต้องโอนคืนสมาชิก:')}
-                                            {summary.direction === 'even' && '⚪ ยอดหักล้างกันพอดี (ไม่ต้องโอน):'}
-                                        </>
-                                    ) : (
-                                        <>
-                                            {summary.direction === 'dealer_to_upstream' && (mode === 'combine_all' ? '🔴 เจ้ามือต้องโอนชำระรวม:' : '🔴 เจ้ามือต้องโอนชำระ:')}
-                                            {summary.direction === 'upstream_to_dealer' && (mode === 'current_prize' ? '🟢 เจ้ามือรับตีออกต้องโอนจ่ายคืน:' : mode === 'combine_all' ? '🟢 เจ้ามือรับตีออกต้องโอนจ่ายรวม:' : '🟢 เจ้ามือรับตีออกต้องโอนจ่าย:')}
-                                            {summary.direction === 'even' && '⚪ ยอดหักล้างกันพอดี (ไม่ต้องโอน):'}
-                                        </>
-                                    )}
-                                </span>
-                                <span style={{
-                                    fontSize: '1.1rem',
-                                    fontWeight: 800,
-                                    color: summary.direction === 'even' ? '#f8fafc' : (summary.direction === 'dealer_to_member' && mode === 'current_prize') ? 'var(--color-danger, #ef4444)' : 'var(--color-warning, #f59e0b)'
-                                }}>
-                                    ฿{summary.suggestedSlipAmount.toLocaleString()}
-                                </span>
+                                {mode === 'other_discount' ? (
+                                    <>
+                                        <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>
+                                            🏷️ ยอดคงค้างหลังหักส่วนลด:
+                                        </span>
+                                        <span style={{
+                                            fontSize: '1.1rem',
+                                            fontWeight: 800,
+                                            color: '#a78bfa'
+                                        }}>
+                                            {(() => {
+                                                const afterDiscount = curBal - Math.max(0, Number(activeSlipAmount || 0))
+                                                return afterDiscount < 0
+                                                    ? `-฿${Math.abs(afterDiscount).toLocaleString()}`
+                                                    : `฿${afterDiscount.toLocaleString()}`
+                                            })()}
+                                        </span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>
+                                            {!isUpstream ? (
+                                                <>
+                                                    {summary.direction === 'member_to_dealer' && (mode === 'combine_all' ? '🟢 สมาชิกต้องโอนชำระรวม:' : '🟢 สมาชิกต้องโอนชำระ:')}
+                                                    {summary.direction === 'dealer_to_member' && (mode === 'current_prize' ? '🔴 เจ้ามือต้องโอนจ่ายรางวัลให้สมาชิก:' : mode === 'combine_all' ? '🔴 เจ้ามือต้องโอนคืนรวม:' : '🔴 เจ้ามือต้องโอนคืนสมาชิก:')}
+                                                    {summary.direction === 'even' && '⚪ ยอดหักล้างกันพอดี (ไม่ต้องโอน):'}
+                                                </>
+                                            ) : (
+                                                <>
+                                                    {summary.direction === 'dealer_to_upstream' && (mode === 'combine_all' ? '🔴 เจ้ามือต้องโอนชำระรวม:' : '🔴 เจ้ามือต้องโอนชำระ:')}
+                                                    {summary.direction === 'upstream_to_dealer' && (mode === 'current_prize' ? '🟢 เจ้ามือรับตีออกต้องโอนจ่ายคืน:' : mode === 'combine_all' ? '🟢 เจ้ามือรับตีออกต้องโอนจ่ายรวม:' : '🟢 เจ้ามือรับตีออกต้องโอนจ่าย:')}
+                                                    {summary.direction === 'even' && '⚪ ยอดหักล้างกันพอดี (ไม่ต้องโอน):'}
+                                                </>
+                                            )}
+                                        </span>
+                                        <span style={{
+                                            fontSize: '1.1rem',
+                                            fontWeight: 800,
+                                            color: summary.direction === 'even' ? '#f8fafc' : (summary.direction === 'dealer_to_member' && mode === 'current_prize') ? 'var(--color-danger, #ef4444)' : 'var(--color-warning, #f59e0b)'
+                                        }}>
+                                            ฿{summary.suggestedSlipAmount.toLocaleString()}
+                                        </span>
+                                    </>
+                                )}
                             </div>
                         </div>
 
@@ -809,14 +877,15 @@ export default function CrossRoundOffsetModal({
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.5rem', alignItems: 'start' }}>
                             <div className="settlement-form-field">
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem' }}>
-                                    <FiDollarSign /> จำนวนเงิน
+                                    <FiDollarSign /> {isDiscountMode ? 'จำนวนเงินส่วนลด' : 'จำนวนเงิน'}
                                 </label>
                                 <input
                                     type="number"
                                     className="settlement-input"
                                     min="0"
                                     step="any"
-                                    value={customSlipAmount !== '' ? customSlipAmount : summary.suggestedSlipAmount}
+                                    placeholder={isDiscountMode ? 'ระบุยอดส่วนลด' : undefined}
+                                    value={isDiscountMode ? customSlipAmount : (customSlipAmount !== '' ? customSlipAmount : summary.suggestedSlipAmount)}
                                     onChange={e => setCustomSlipAmount(e.target.value)}
                                     style={{
                                         width: '100%',
@@ -918,62 +987,67 @@ export default function CrossRoundOffsetModal({
                             </div>
                         </div>
 
-                        {/* Sender Bank Dropdown (full width so bank name + account number are clearly visible) */}
-                        <div className="settlement-form-field">
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
-                                <FiCreditCard /> ธนาคารผู้โอน
-                            </label>
-                            <select
-                                className="settlement-select"
-                                value={selectedSenderValue}
-                                onChange={e => {
-                                    isUserSenderBankSelected.current = true
-                                    setSelectedSenderValue(e.target.value)
-                                }}
-                                style={{ height: '36px', boxSizing: 'border-box' }}
-                            >
-                                <option value="">-- เลือกบัญชีผู้โอน --</option>
-                                {senderAccounts.length > 0 && (
-                                    <optgroup label="บัญชีที่บันทึกไว้">
-                                        {senderAccounts.map(acc => (
-                                            <option key={acc.id} value={`acc:${acc.id}`}>
+                        {/* Sender & Receiver Bank Dropdowns (hidden for other_discount since no bank transfer occurs) */}
+                        {!isDiscountMode && (
+                            <>
+                                {/* Sender Bank Dropdown (full width so bank name + account number are clearly visible) */}
+                                <div className="settlement-form-field">
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
+                                        <FiCreditCard /> ธนาคารผู้โอน
+                                    </label>
+                                    <select
+                                        className="settlement-select"
+                                        value={selectedSenderValue}
+                                        onChange={e => {
+                                            isUserSenderBankSelected.current = true
+                                            setSelectedSenderValue(e.target.value)
+                                        }}
+                                        style={{ height: '36px', boxSizing: 'border-box' }}
+                                    >
+                                        <option value="">-- เลือกบัญชีผู้โอน --</option>
+                                        {senderAccounts.length > 0 && (
+                                            <optgroup label="บัญชีที่บันทึกไว้">
+                                                {senderAccounts.map(acc => (
+                                                    <option key={acc.id} value={`acc:${acc.id}`}>
+                                                        {formatBankAccountCompactLabel(acc)}{acc.is_default ? ' ★' : ''}
+                                                    </option>
+                                                ))}
+                                            </optgroup>
+                                        )}
+                                        <optgroup label="เลือกเฉพาะชื่อธนาคาร">
+                                            {THAI_BANKS.map(bank => (
+                                                <option key={bank} value={bank}>{bank}</option>
+                                            ))}
+                                        </optgroup>
+                                    </select>
+                                </div>
+
+                                {/* Receiver Bank Dropdown */}
+                                <div className="settlement-form-field">
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
+                                        <FiCreditCard /> บัญชีผู้รับโอน
+                                    </label>
+                                    <select
+                                        className="settlement-select"
+                                        value={selectedReceiverId}
+                                        onChange={e => {
+                                            isUserReceiverBankSelected.current = true
+                                            setSelectedReceiverId(e.target.value)
+                                        }}
+                                        style={{ height: '36px', boxSizing: 'border-box' }}
+                                    >
+                                        <option value="">
+                                            {receiverAccounts.length > 0 ? '-- เลือกบัญชีผู้รับโอน --' : '-- ยังไม่มีบัญชีที่บันทึกไว้ --'}
+                                        </option>
+                                        {receiverAccounts.map(acc => (
+                                            <option key={acc.id} value={acc.id}>
                                                 {formatBankAccountCompactLabel(acc)}{acc.is_default ? ' ★' : ''}
                                             </option>
                                         ))}
-                                    </optgroup>
-                                )}
-                                <optgroup label="เลือกเฉพาะชื่อธนาคาร">
-                                    {THAI_BANKS.map(bank => (
-                                        <option key={bank} value={bank}>{bank}</option>
-                                    ))}
-                                </optgroup>
-                            </select>
-                        </div>
-
-                        {/* Receiver Bank Dropdown */}
-                        <div className="settlement-form-field">
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
-                                <FiCreditCard /> บัญชีผู้รับโอน
-                            </label>
-                            <select
-                                className="settlement-select"
-                                value={selectedReceiverId}
-                                onChange={e => {
-                                    isUserReceiverBankSelected.current = true
-                                    setSelectedReceiverId(e.target.value)
-                                }}
-                                style={{ height: '36px', boxSizing: 'border-box' }}
-                            >
-                                <option value="">
-                                    {receiverAccounts.length > 0 ? '-- เลือกบัญชีผู้รับโอน --' : '-- ยังไม่มีบัญชีที่บันทึกไว้ --'}
-                                </option>
-                                {receiverAccounts.map(acc => (
-                                    <option key={acc.id} value={acc.id}>
-                                        {formatBankAccountCompactLabel(acc)}{acc.is_default ? ' ★' : ''}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                                    </select>
+                                </div>
+                            </>
+                        )}
 
                         {/* Reference Document */}
                         <div className="settlement-form-field">
@@ -1058,7 +1132,7 @@ export default function CrossRoundOffsetModal({
                             disabled={isSubmitDisabled}
                             style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontWeight: 600 }}
                         >
-                            <FiCheck size={14} /> {saving ? 'กำลังบันทึก...' : 'ยืนยันบันทึกชำระเงิน'}
+                            <FiCheck size={14} /> {saving ? 'กำลังบันทึก...' : (isDiscountMode ? 'ยืนยันบันทึกส่วนลด' : 'ยืนยันบันทึกชำระเงิน')}
                         </button>
                     </div>
                 </form>

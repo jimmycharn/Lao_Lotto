@@ -1141,14 +1141,15 @@ export function findUpstreamPastUnpaidRounds({
 }
 
 /**
- * Calculates payment summary according to the 4 settlement modes:
+ * Calculates payment summary according to the 5 settlement modes:
  * - 'current_debt': Pay debt of current round only
  * - 'current_prize': Payout prize of current round only
  * - 'offset_prize_past_debt': Offset current prize against selected past debt
  * - 'combine_all': Combine current round balance with all selected past debt
+ * - 'other_discount': Additional discount given by dealer to reduce current round balance
  *
  * @param {Object} params
- * @param {'current_debt' | 'current_prize' | 'offset_prize_past_debt' | 'combine_all'} [params.mode='offset_prize_past_debt']
+ * @param {'current_debt' | 'current_prize' | 'offset_prize_past_debt' | 'combine_all' | 'other_discount'} [params.mode='offset_prize_past_debt']
  * @param {number} [params.currentBalance=0]
  * @param {number} [params.currentWinnings=0]
  * @param {number} [params.availableWinnings=0]
@@ -1176,6 +1177,22 @@ export function calculateCrossRoundPaymentSummary({
     const pastDebtsTotal = pastDebts.reduce((sum, r) => sum + Number(r.debt || 0), 0)
     const pastPrizesTotal = pastPrizes.reduce((sum, r) => sum + Math.abs(Number(r.debt || 0)), 0)
     const pastNetTotal = selectedPastRounds.reduce((sum, r) => sum + Number(r.debt || 0), 0)
+
+    if (mode === 'other_discount') {
+        const direction = isUpstream ? 'dealer_to_upstream' : 'member_to_dealer'
+        return {
+            mode,
+            modeLabel: 'ส่วนลดอื่น',
+            currentRoundDebt: curBal > 0 ? curBal : 0,
+            currentRoundPrize: curBal < 0 ? Math.abs(curBal) : 0,
+            pastDebtsTotal: 0,
+            pastPrizesTotal: 0,
+            pastNetTotal: 0,
+            netDifference: 0,
+            direction,
+            suggestedSlipAmount: 0
+        }
+    }
 
     if (mode === 'current_debt') {
         let direction = 'even'
@@ -1314,6 +1331,38 @@ export function allocateSettlementPaymentsByMode({
     ].filter(Boolean).join(' ')
 
     const noteSuffix = noteDetails ? ` (${noteDetails})` : ''
+
+    if (mode === 'other_discount') {
+        const discountDetails = [
+            customNotes && customNotes.trim() ? customNotes.trim() : '',
+            paidTime && paidTime.trim() ? `เวลา ${paidTime.trim()}` : '',
+            referenceDoc && referenceDoc.trim() ? `#${referenceDoc.trim()}` : ''
+        ].filter(Boolean).join(' ')
+        const discountSuffix = discountDetails ? ` (${discountDetails})` : ''
+
+        const curPayment = {
+            dealer_id: dealerId,
+            round_id: curRoundId,
+            lottery_type: currentRound.lottery_type || null,
+            round_date: curRoundDateIso,
+            payment_type: 'net_settlement',
+            direction: isUpstream ? 'dealer_to_upstream' : 'member_to_dealer',
+            amount: slip,
+            paid_at: paidAt,
+            notes: `ส่วนลดอื่น${discountSuffix}`,
+            created_by: dealerId
+        }
+        if (isUpstream) {
+            curPayment.upstream_dealer_name = upstreamDealerName || 'เจ้ามือรับตีออก'
+            curPayment.upstream_dealer_id = upstreamDealerId || null
+        } else {
+            curPayment.user_id = memberUserId
+        }
+        return {
+            currentRoundPayment: curPayment,
+            pastRoundPayments: []
+        }
+    }
 
     if (mode === 'current_debt') {
         const curDirection = isUpstream
@@ -1596,6 +1645,22 @@ export function shouldPrependSenderBank(notes, senderBank) {
 }
 
 /**
+ * Checks whether a payment record or notes string represents an "other discount" (ส่วนลดอื่น).
+ *
+ * @param {Object|string} paymentOrNotes - Payment object or notes string
+ * @returns {boolean}
+ */
+export function isOtherDiscountPayment(paymentOrNotes) {
+    if (!paymentOrNotes) return false
+    if (typeof paymentOrNotes === 'object') {
+        if (paymentOrNotes.payment_type === 'other_discount') return true
+        const notes = paymentOrNotes.notes
+        return typeof notes === 'string' && notes.trim().startsWith('ส่วนลดอื่น')
+    }
+    return typeof paymentOrNotes === 'string' && paymentOrNotes.trim().startsWith('ส่วนลดอื่น')
+}
+
+/**
  * Determines whether a payment was automatically recorded by LINE Bot / SlipOK
  * vs manually entered by the dealer.
  *
@@ -1686,9 +1751,15 @@ export function parsePaymentNotes(notes) {
     let senderBank = ''
 
     // If there was no parenthesized suffix and no extracted tokens, the entire string is customNotes
+    // except for standalone known prefixes like "ส่วนลดอื่น"
     if (!matchSuffix && !ref && !time) {
-        customNotes = raw
-        prefix = ''
+        if (raw === 'ส่วนลดอื่น') {
+            prefix = 'ส่วนลดอื่น'
+            customNotes = ''
+        } else {
+            customNotes = raw
+            prefix = ''
+        }
     } else {
         // Handle unparenthesized bot slip notes: e.g. "หักล้างหนี้งวดเก่า [สลิปอัตโนมัติ] #20261017..."
         if (!matchSuffix && customNotes.includes('[สลิปอัตโนมัติ]')) {

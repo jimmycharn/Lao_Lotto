@@ -22,7 +22,7 @@ import {
     getPaymentPresetAmount,
     calculateMemberPrizePaid
 } from '../../utils/memberSettlementCalculator'
-import { findMemberPastUnpaidRounds, getRoundCloseDate, parsePaymentNotes, buildPaymentNotes, formatThaiDate, isAutoSlipPayment, getSenderBankShortName, getSlipTransferTime, getSlipDestinationAccountNote } from '../../utils/crossRoundOffsetCalculator'
+import { findMemberPastUnpaidRounds, getRoundCloseDate, parsePaymentNotes, buildPaymentNotes, formatThaiDate, isAutoSlipPayment, isOtherDiscountPayment, getSenderBankShortName, getSlipTransferTime, getSlipDestinationAccountNote } from '../../utils/crossRoundOffsetCalculator'
 import { supabase } from '../../lib/supabase'
 import {
     THAI_BANKS,
@@ -73,6 +73,7 @@ export default function MemberSettlementInline({
     // Edit Modal states
     const [editingPayment, setEditingPayment] = useState(null)
     const [editPaymentType, setEditPaymentType] = useState('net_settlement')
+    const [editIsDiscount, setEditIsDiscount] = useState(false)
     const [editDirection, setEditDirection] = useState('member_to_dealer')
     const [editAmount, setEditAmount] = useState('')
     const [editPaidAt, setEditPaidAt] = useState('')
@@ -374,8 +375,10 @@ export default function MemberSettlementInline({
     // Handlers for Edit Modal
     const handleOpenEditModal = async (p) => {
         const dir = p.direction || 'member_to_dealer'
+        const isDiscount = isOtherDiscountPayment(p)
         setEditingPayment(p)
         setEditPaymentType(p.payment_type || 'net_settlement')
+        setEditIsDiscount(isDiscount)
         setEditDirection(dir)
         setEditAmount(p.amount ? String(p.amount) : '')
         setEditPaidAt(p.paid_at || roundDateIso || getTodayBangkok())
@@ -383,7 +386,7 @@ export default function MemberSettlementInline({
         const parsed = parsePaymentNotes(p.notes)
         setEditPaidTime(parsed.paidTime || '')
         setEditReferenceDoc(parsed.referenceDoc || '')
-        setEditOriginalPrefix(parsed.prefix || '')
+        setEditOriginalPrefix(isDiscount ? 'ส่วนลดอื่น' : (parsed.prefix || ''))
 
         const dirSenderAccounts = dir === 'dealer_to_member' ? dealerAccounts : memberAccounts
         const dirDefaultSender = dir === 'dealer_to_member' ? defaultDealerAccount : defaultMemberAccount
@@ -477,40 +480,44 @@ export default function MemberSettlementInline({
         if (!numAmount || numAmount <= 0) return
 
         let effectiveSenderBankText = ''
-        if (editSenderValue && editSenderValue.startsWith('acc:')) {
-            const accId = editSenderValue.slice(4)
-            const matched = editSenderAccounts.find(a => a.id === accId)
-            if (matched) {
-                effectiveSenderBankText = [
-                    matched.bank_name ? String(matched.bank_name).replace(/^ธนาคาร\s*/, '').trim() : '',
-                    matched.bank_account ? String(matched.bank_account).trim() : ''
-                ].filter(Boolean).join(' ')
+        if (!editIsDiscount) {
+            if (editSenderValue && editSenderValue.startsWith('acc:')) {
+                const accId = editSenderValue.slice(4)
+                const matched = editSenderAccounts.find(a => a.id === accId)
+                if (matched) {
+                    effectiveSenderBankText = [
+                        matched.bank_name ? String(matched.bank_name).replace(/^ธนาคาร\s*/, '').trim() : '',
+                        matched.bank_account ? String(matched.bank_account).trim() : ''
+                    ].filter(Boolean).join(' ')
+                }
+            } else if (editSenderValue) {
+                effectiveSenderBankText = editSenderValue
             }
-        } else if (editSenderValue) {
-            effectiveSenderBankText = editSenderValue
         }
 
         let receiverNote = ''
-        if (editReceiverValue && editReceiverValue.startsWith('custom:')) {
-            const customLabel = editReceiverValue.slice(7).trim()
-            if (customLabel) receiverNote = `โอนไป ${customLabel}`
-        } else if (editReceiverValue) {
-            const matchedReceiver = editReceiverAccounts.find(a => a.id === editReceiverValue)
-            if (matchedReceiver) {
-                receiverNote = buildSettlementDefaultNote(matchedReceiver)
+        if (!editIsDiscount) {
+            if (editReceiverValue && editReceiverValue.startsWith('custom:')) {
+                const customLabel = editReceiverValue.slice(7).trim()
+                if (customLabel) receiverNote = `โอนไป ${customLabel}`
+            } else if (editReceiverValue) {
+                const matchedReceiver = editReceiverAccounts.find(a => a.id === editReceiverValue)
+                if (matchedReceiver) {
+                    receiverNote = buildSettlementDefaultNote(matchedReceiver)
+                }
             }
         }
 
         const combinedNotes = [receiverNote, editCustomNotes.trim()].filter(Boolean).join(' ')
 
         const fullNotes = buildPaymentNotes({
-            paymentType: editPaymentType,
-            direction: editDirection,
+            paymentType: editIsDiscount ? 'net_settlement' : editPaymentType,
+            direction: editIsDiscount ? 'member_to_dealer' : editDirection,
             isUpstream: false,
             customNotes: combinedNotes,
             paidTime: editPaidTime,
             referenceDoc: editReferenceDoc,
-            originalPrefix: editOriginalPrefix,
+            originalPrefix: editIsDiscount ? 'ส่วนลดอื่น' : editOriginalPrefix,
             senderBank: effectiveSenderBankText
         })
 
@@ -518,8 +525,8 @@ export default function MemberSettlementInline({
         try {
             if (onUpdatePayment) {
                 const ok = await onUpdatePayment(editingPayment.id, {
-                    payment_type: editPaymentType,
-                    direction: editDirection,
+                    payment_type: editIsDiscount ? 'net_settlement' : editPaymentType,
+                    direction: editIsDiscount ? 'member_to_dealer' : editDirection,
                     amount: numAmount,
                     paid_at: editPaidAt || todayStr,
                     notes: fullNotes
@@ -799,13 +806,18 @@ export default function MemberSettlementInline({
                                 {payments.map((p) => {
                                     const isMemberPay = p.direction === 'member_to_dealer'
                                     const isPrize = p.payment_type === 'prize_payout'
+                                    const isDiscount = isOtherDiscountPayment(p)
                                     return (
                                         <tr key={p.id}>
                                             <td className="col-log-date" style={{ color: 'var(--color-text-muted)' }}>
                                                 {p.paid_at || '-'}
                                             </td>
                                             <td className="col-log-type">
-                                                {isPrize ? (
+                                                {isDiscount ? (
+                                                    <span style={{ color: '#a78bfa', fontWeight: 600 }}>
+                                                        🏷️ ส่วนลดอื่น
+                                                    </span>
+                                                ) : isPrize ? (
                                                     <span style={{ color: 'var(--color-danger)', fontWeight: 600 }}>
                                                         จ่ายเงินรางวัล
                                                     </span>
@@ -814,7 +826,11 @@ export default function MemberSettlementInline({
                                                 )}
                                             </td>
                                             <td className="col-log-direction">
-                                                {isMemberPay ? (
+                                                {isDiscount ? (
+                                                    <span style={{ color: '#a78bfa', fontWeight: 600 }}>
+                                                        🏷️ เจ้ามือให้ส่วนลด
+                                                    </span>
+                                                ) : isMemberPay ? (
                                                     <span style={{ color: 'var(--color-success)', fontWeight: 600 }}>
                                                         🟢 คนส่งจ่ายเจ้ามือ
                                                     </span>
@@ -1120,11 +1136,13 @@ export default function MemberSettlementInline({
                                     <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8', display: 'block', marginBottom: '0.35rem' }}>
                                         รูปแบบการชำระเงิน
                                     </label>
-                                    <div className="cross-round-modes-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+                                    <div className="cross-round-modes-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
                                         <div
-                                            className={`cross-round-mode-card ${editPaymentType === 'net_settlement' ? 'active' : ''}`}
+                                            className={`cross-round-mode-card ${!editIsDiscount && editPaymentType === 'net_settlement' ? 'active' : ''}`}
                                             onClick={() => {
+                                                setEditIsDiscount(false)
                                                 setEditPaymentType('net_settlement')
+                                                if (editOriginalPrefix === 'ส่วนลดอื่น') setEditOriginalPrefix('')
                                                 if (editDirection === 'dealer_to_member' && currentBalance >= 0) {
                                                     setEditDirection('member_to_dealer')
                                                 }
@@ -1133,9 +1151,11 @@ export default function MemberSettlementInline({
                                             <input
                                                 type="checkbox"
                                                 className="cross-round-mode-checkbox"
-                                                checked={editPaymentType === 'net_settlement'}
+                                                checked={!editIsDiscount && editPaymentType === 'net_settlement'}
                                                 onChange={() => {
+                                                    setEditIsDiscount(false)
                                                     setEditPaymentType('net_settlement')
+                                                    if (editOriginalPrefix === 'ส่วนลดอื่น') setEditOriginalPrefix('')
                                                     if (editDirection === 'dealer_to_member' && currentBalance >= 0) {
                                                         setEditDirection('member_to_dealer')
                                                     }
@@ -1144,32 +1164,59 @@ export default function MemberSettlementInline({
                                             <span>จ่ายหนี้งวดนี้</span>
                                         </div>
                                         <div
-                                            className={`cross-round-mode-card ${editPaymentType === 'prize_payout' ? 'active' : ''}`}
+                                            className={`cross-round-mode-card ${!editIsDiscount && editPaymentType === 'prize_payout' ? 'active' : ''}`}
                                             onClick={() => {
+                                                setEditIsDiscount(false)
                                                 setEditPaymentType('prize_payout')
                                                 setEditDirection('dealer_to_member')
+                                                if (editOriginalPrefix === 'ส่วนลดอื่น') setEditOriginalPrefix('')
                                             }}
                                         >
                                             <input
                                                 type="checkbox"
                                                 className="cross-round-mode-checkbox"
-                                                checked={editPaymentType === 'prize_payout'}
+                                                checked={!editIsDiscount && editPaymentType === 'prize_payout'}
                                                 onChange={() => {
+                                                    setEditIsDiscount(false)
                                                     setEditPaymentType('prize_payout')
                                                     setEditDirection('dealer_to_member')
+                                                    if (editOriginalPrefix === 'ส่วนลดอื่น') setEditOriginalPrefix('')
                                                 }}
                                             />
                                             <span>รางวัลงวดนี้</span>
                                         </div>
+                                        <div
+                                            className={`cross-round-mode-card ${editIsDiscount ? 'active' : ''}`}
+                                            onClick={() => {
+                                                setEditIsDiscount(true)
+                                                setEditPaymentType('net_settlement')
+                                                setEditDirection('member_to_dealer')
+                                                setEditOriginalPrefix('ส่วนลดอื่น')
+                                            }}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                className="cross-round-mode-checkbox"
+                                                checked={editIsDiscount}
+                                                onChange={() => {
+                                                    setEditIsDiscount(true)
+                                                    setEditPaymentType('net_settlement')
+                                                    setEditDirection('member_to_dealer')
+                                                    setEditOriginalPrefix('ส่วนลดอื่น')
+                                                }}
+                                            />
+                                            <span>ส่วนลดอื่น</span>
+                                        </div>
                                     </div>
                                     <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.4rem', fontStyle: 'italic' }}>
-                                        {editPaymentType === 'net_settlement' && 'ℹ️ รายการชำระหนี้/เคลียร์ยอดคงค้างของงวดปัจจุบัน'}
-                                        {editPaymentType === 'prize_payout' && 'ℹ️ รายการจ่ายเงินถูกรางวัลของงวดปัจจุบัน'}
+                                        {editIsDiscount && 'ℹ️ บันทึกส่วนลดอื่นเพิ่มเติมให้สมาชิก เพื่อหักลดยอดคงค้างของงวดปัจจุบัน'}
+                                        {!editIsDiscount && editPaymentType === 'net_settlement' && 'ℹ️ รายการชำระหนี้/เคลียร์ยอดคงค้างของงวดปัจจุบัน'}
+                                        {!editIsDiscount && editPaymentType === 'prize_payout' && 'ℹ️ รายการจ่ายเงินถูกรางวัลของงวดปัจจุบัน'}
                                     </div>
                                 </div>
 
-                                {/* 3. Direction (ทิศทางการเงิน) - Only for net_settlement */}
-                                {editPaymentType === 'net_settlement' && (
+                                {/* 3. Direction (ทิศทางการเงิน) - Only for non-discount net_settlement */}
+                                {!editIsDiscount && editPaymentType === 'net_settlement' && (
                                     <div className="cross-round-box">
                                         <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8', display: 'block', marginBottom: '0.35rem' }}>
                                             ทิศทางการเงิน
@@ -1229,12 +1276,18 @@ export default function MemberSettlementInline({
                                 <div className="cross-round-box" style={{ background: 'rgba(250, 204, 21, 0.05)', borderColor: 'rgba(250, 204, 21, 0.2)' }}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                         <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>
-                                            {editDirection === 'member_to_dealer' ? '🟢 คนส่งโอนชำระให้เจ้ามือ:' : (editPaymentType === 'prize_payout' ? '🔴 เจ้ามือต้องโอนจ่ายรางวัลให้สมาชิก:' : '🔴 เจ้ามือต้องโอนจ่ายให้คนส่ง:')}
+                                            {editIsDiscount
+                                                ? '🏷️ เจ้ามือให้ส่วนลดอื่น:'
+                                                : (editDirection === 'member_to_dealer'
+                                                    ? '🟢 คนส่งโอนชำระให้เจ้ามือ:'
+                                                    : (editPaymentType === 'prize_payout'
+                                                        ? '🔴 เจ้ามือต้องโอนจ่ายรางวัลให้สมาชิก:'
+                                                        : '🔴 เจ้ามือต้องโอนจ่ายให้คนส่ง:'))}
                                         </span>
                                         <span style={{
                                             fontSize: '1.1rem',
                                             fontWeight: 800,
-                                            color: editDirection === 'member_to_dealer' ? 'var(--color-warning, #f59e0b)' : 'var(--color-danger, #ef4444)'
+                                            color: editIsDiscount ? '#a78bfa' : (editDirection === 'member_to_dealer' ? 'var(--color-warning, #f59e0b)' : 'var(--color-danger, #ef4444)')
                                         }}>
                                             ฿{Number(editAmount || 0).toLocaleString()}
                                         </span>
@@ -1355,61 +1408,66 @@ export default function MemberSettlementInline({
                                     </div>
                                 </div>
 
-                                {/* 6. Sender Bank Dropdown */}
-                                <div className="settlement-form-field">
-                                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
-                                        <FiCreditCard /> ธนาคารผู้โอน
-                                    </label>
-                                    <select
-                                        className="settlement-select"
-                                        value={editSenderValue}
-                                        onChange={e => setEditSenderValue(e.target.value)}
-                                        style={{ height: '36px', boxSizing: 'border-box' }}
-                                    >
-                                        <option value="">-- เลือกบัญชีผู้โอน --</option>
-                                        {editSenderAccounts.length > 0 && (
-                                            <optgroup label="บัญชีที่บันทึกไว้">
-                                                {editSenderAccounts.map(acc => (
-                                                    <option key={acc.id} value={`acc:${acc.id}`}>
+                                {/* 6 & 7. Sender & Receiver Bank Dropdowns (hidden when editing other_discount) */}
+                                {!editIsDiscount && (
+                                    <>
+                                        {/* 6. Sender Bank Dropdown */}
+                                        <div className="settlement-form-field">
+                                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
+                                                <FiCreditCard /> ธนาคารผู้โอน
+                                            </label>
+                                            <select
+                                                className="settlement-select"
+                                                value={editSenderValue}
+                                                onChange={e => setEditSenderValue(e.target.value)}
+                                                style={{ height: '36px', boxSizing: 'border-box' }}
+                                            >
+                                                <option value="">-- เลือกบัญชีผู้โอน --</option>
+                                                {editSenderAccounts.length > 0 && (
+                                                    <optgroup label="บัญชีที่บันทึกไว้">
+                                                        {editSenderAccounts.map(acc => (
+                                                            <option key={acc.id} value={`acc:${acc.id}`}>
+                                                                {formatBankAccountCompactLabel(acc)}{acc.is_default ? ' ★' : ''}
+                                                            </option>
+                                                        ))}
+                                                    </optgroup>
+                                                )}
+                                                <optgroup label="เลือกเฉพาะชื่อธนาคาร">
+                                                    {THAI_BANKS.map(bank => (
+                                                        <option key={bank} value={bank}>{bank}</option>
+                                                    ))}
+                                                </optgroup>
+                                            </select>
+                                        </div>
+
+                                        {/* 7. Receiver Bank Dropdown */}
+                                        <div className="settlement-form-field">
+                                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
+                                                <FiCreditCard /> บัญชีผู้รับโอน
+                                            </label>
+                                            <select
+                                                className="settlement-select"
+                                                value={editReceiverValue}
+                                                onChange={e => setEditReceiverValue(e.target.value)}
+                                                style={{ height: '36px', boxSizing: 'border-box' }}
+                                            >
+                                                <option value="">
+                                                    {editReceiverAccounts.length > 0 || editCustomReceiverOption ? '-- เลือกบัญชีผู้รับโอน --' : '-- ยังไม่มีบัญชีที่บันทึกไว้ --'}
+                                                </option>
+                                                {editCustomReceiverOption && (
+                                                    <option value={`custom:${editCustomReceiverOption}`}>
+                                                        {editCustomReceiverOption} (เดิม)
+                                                    </option>
+                                                )}
+                                                {editReceiverAccounts.map(acc => (
+                                                    <option key={acc.id} value={acc.id}>
                                                         {formatBankAccountCompactLabel(acc)}{acc.is_default ? ' ★' : ''}
                                                     </option>
                                                 ))}
-                                            </optgroup>
-                                        )}
-                                        <optgroup label="เลือกเฉพาะชื่อธนาคาร">
-                                            {THAI_BANKS.map(bank => (
-                                                <option key={bank} value={bank}>{bank}</option>
-                                            ))}
-                                        </optgroup>
-                                    </select>
-                                </div>
-
-                                {/* 7. Receiver Bank Dropdown */}
-                                <div className="settlement-form-field">
-                                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-text-muted, #94a3b8)', marginBottom: '0.2rem', whiteSpace: 'nowrap', minHeight: '20px' }}>
-                                        <FiCreditCard /> บัญชีผู้รับโอน
-                                    </label>
-                                    <select
-                                        className="settlement-select"
-                                        value={editReceiverValue}
-                                        onChange={e => setEditReceiverValue(e.target.value)}
-                                        style={{ height: '36px', boxSizing: 'border-box' }}
-                                    >
-                                        <option value="">
-                                            {editReceiverAccounts.length > 0 || editCustomReceiverOption ? '-- เลือกบัญชีผู้รับโอน --' : '-- ยังไม่มีบัญชีที่บันทึกไว้ --'}
-                                        </option>
-                                        {editCustomReceiverOption && (
-                                            <option value={`custom:${editCustomReceiverOption}`}>
-                                                {editCustomReceiverOption} (เดิม)
-                                            </option>
-                                        )}
-                                        {editReceiverAccounts.map(acc => (
-                                            <option key={acc.id} value={acc.id}>
-                                                {formatBankAccountCompactLabel(acc)}{acc.is_default ? ' ★' : ''}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
+                                            </select>
+                                        </div>
+                                    </>
+                                )}
 
                                 {/* 8. Reference Document */}
                                 <div className="settlement-form-field">

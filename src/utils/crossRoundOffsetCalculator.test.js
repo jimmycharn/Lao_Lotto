@@ -15,6 +15,7 @@ import {
     normalizeThaiName,
     isMatchingUpstreamDealer,
     isAutoSlipPayment,
+    isOtherDiscountPayment,
     getSenderBankShortName,
     getSlipTransferTime,
     isPromptPayReceiver,
@@ -1838,6 +1839,92 @@ describe('crossRoundOffsetCalculator', () => {
 
             console.log('TEST RESULT Case 6 (Feb consecutive rounds):', JSON.stringify(result))
             expect(result).toEqual([])
+        })
+    })
+
+    describe('other_discount mode (ส่วนลดอื่น)', () => {
+        it('calculateCrossRoundPaymentSummary returns other_discount summary with 0 suggested amount', () => {
+            const summary = calculateCrossRoundPaymentSummary({
+                mode: 'other_discount',
+                currentBalance: 2636,
+                currentWinnings: 0,
+                selectedPastRounds: [],
+                isUpstream: false
+            })
+            expect(summary.mode).toBe('other_discount')
+            expect(summary.modeLabel).toBe('ส่วนลดอื่น')
+            expect(summary.direction).toBe('member_to_dealer')
+            expect(summary.suggestedSlipAmount).toBe(0)
+            expect(summary.currentRoundDebt).toBe(2636)
+        })
+
+        it('allocateSettlementPaymentsByMode creates net_settlement payment with ส่วนลดอื่น prefix and no bank prefix', () => {
+            const result = allocateSettlementPaymentsByMode({
+                mode: 'other_discount',
+                currentBalance: 2636,
+                actualSlipAmount: 136,
+                paidAt: '2026-12-17',
+                paidTime: '14:30',
+                referenceDoc: 'DISC01',
+                currentRound: {
+                    id: 'round-1',
+                    lottery_type: 'lao',
+                    close_time: '2026-12-17T20:00:00+07:00'
+                },
+                memberUserId: 'member-1',
+                dealerId: 'dealer-1',
+                isUpstream: false,
+                customNotes: 'ลดพิเศษลูกค้าประจำ',
+                senderBank: 'ธนาคารกสิกรไทย'
+            })
+
+            expect(result.pastRoundPayments).toEqual([])
+            expect(result.currentRoundPayment).toEqual({
+                dealer_id: 'dealer-1',
+                round_id: 'round-1',
+                lottery_type: 'lao',
+                round_date: '2026-12-17',
+                payment_type: 'net_settlement',
+                direction: 'member_to_dealer',
+                amount: 136,
+                paid_at: '2026-12-17',
+                notes: 'ส่วนลดอื่น (ลดพิเศษลูกค้าประจำ เวลา 14:30 #DISC01)',
+                created_by: 'dealer-1',
+                user_id: 'member-1'
+            })
+        })
+
+        it('allocateSettlementPaymentsByMode creates clean ส่วนลดอื่น note when no remarks provided', () => {
+            const result = allocateSettlementPaymentsByMode({
+                mode: 'other_discount',
+                currentBalance: 500,
+                actualSlipAmount: 50,
+                paidAt: '2026-12-17',
+                currentRound: {
+                    id: 'round-2',
+                    lottery_type: 'thai',
+                    round_date: '2026-12-17'
+                },
+                memberUserId: 'member-2',
+                dealerId: 'dealer-1'
+            })
+
+            expect(result.currentRoundPayment.notes).toBe('ส่วนลดอื่น')
+            expect(isOtherDiscountPayment(result.currentRoundPayment)).toBe(true)
+
+            const parsed = parsePaymentNotes(result.currentRoundPayment.notes)
+            expect(parsed.prefix).toBe('ส่วนลดอื่น')
+            expect(parsed.customNotes).toBe('')
+        })
+
+        it('isOtherDiscountPayment detects discount payments and ignores normal payments', () => {
+            expect(isOtherDiscountPayment({ payment_type: 'net_settlement', notes: 'ส่วนลดอื่น' })).toBe(true)
+            expect(isOtherDiscountPayment({ payment_type: 'net_settlement', notes: 'ส่วนลดอื่น (แถมพิเศษ)' })).toBe(true)
+            expect(isOtherDiscountPayment({ payment_type: 'other_discount', notes: '' })).toBe(true)
+            expect(isOtherDiscountPayment('ส่วนลดอื่น')).toBe(true)
+            expect(isOtherDiscountPayment({ payment_type: 'net_settlement', notes: 'ชำระหนี้งวดนี้' })).toBe(false)
+            expect(isOtherDiscountPayment({ payment_type: 'prize_payout', notes: 'จ่ายเงินถูกรางวัลงวดนี้' })).toBe(false)
+            expect(isOtherDiscountPayment(null)).toBe(false)
         })
     })
 })
