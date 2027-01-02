@@ -56,7 +56,7 @@ function normalizeFourGroupShorthand(line) {
     const amount2 = parseInt(a2, 10);
     const amount3 = parseInt(a3, 10);
 
-    if (!isCommonAmount(amount1)) return line;
+    if (amount1 <= 0 || amount2 <= 0 || amount3 <= 0) return line;
 
     const permCount = getPermutationCount(num);
     if (permCount !== 3) return line;
@@ -2092,6 +2092,46 @@ function determineBetType(numbers, numLen, amount1, amount2, amount3, hasChud, p
                 finalAmt1 = amount1 + amount2;
                 finalAmt2 = amount2;
                 matched = true;
+            }
+            else if (permCount === 3 && amount2 === amount3) {
+                if (amount1 === amount2) {
+                    const typeLabel = 'คูณชุด';
+                    results.push({
+                        numbers,
+                        amount: amount1,
+                        amount2: permCount,
+                        betType: '3_top',
+                        specialType: `set${permCount}`,
+                        typeLabel,
+                        rawLine,
+                        formattedLine: `${numbers}=${amount1}*${permCount} ${typeLabel}`
+                    });
+                    return results;
+                }
+                finalAmt1 = amount1;
+                finalAmt2 = amount2;
+                matched = true;
+            }
+            else if (permCount === 3) {
+                const allPerms = getPermutations(numbers);
+                const permAmounts = [amount1, amount2, amount3];
+                const betType = isLaoOrHanoi ? '3_top' : (isTop ? '3_top' : '3_bottom');
+                const typeLabel = isLaoOrHanoi ? 'ตรง' : (isTop ? 'บน' : 'ล่าง');
+                allPerms.forEach((permNum, idx) => {
+                    const amt = permAmounts[idx];
+                    if (amt && amt > 0) {
+                        results.push({
+                            numbers: permNum,
+                            amount: amt,
+                            amount2: null,
+                            betType,
+                            typeLabel,
+                            rawLine,
+                            formattedLine: `${permNum}=${amt} ${typeLabel}`
+                        });
+                    }
+                });
+                if (results.length > 0) return results;
             }
             if (matched && finalAmt1 !== null && finalAmt2 !== null) {
                 const typeLabel = 'กลับ';

@@ -216,4 +216,37 @@ describe('line-bot pasteParser - parenthetical multipliers with operator', () =>
         ])
       }
     })
+
+    it('parses full 3-perm reverse format with non-multiple-of-5 amounts (e.g. 122=44*33*33, 122=33*33*33, 122=44*33*20)', () => {
+      const res1 = parseMultiLinePaste('122=44*33*33', 'lao')
+      expect(res1).toHaveLength(1)
+      expect(res1[0]).toMatchObject({
+        numbers: '122',
+        amount: 44,
+        amount2: 33,
+        betType: '3_top',
+        specialType: 'reverse',
+        typeLabel: 'กลับ',
+        formattedLine: '122=44*33 กลับ',
+      })
+
+      const res2 = parseMultiLinePaste('122=33*33*33', 'lao')
+      expect(res2).toHaveLength(1)
+      expect(res2[0]).toMatchObject({
+        numbers: '122',
+        amount: 33,
+        amount2: 3,
+        betType: '3_top',
+        specialType: 'set3',
+        typeLabel: 'คูณชุด',
+      })
+
+      const res3 = parseMultiLinePaste('122=44*33*20', 'lao')
+      expect(res3).toHaveLength(3)
+      expect(res3.map(b => ({ numbers: b.numbers, amount: b.amount, betType: b.betType }))).toEqual([
+        { numbers: '122', amount: 44, betType: '3_top' },
+        { numbers: '212', amount: 33, betType: '3_top' },
+        { numbers: '221', amount: 20, betType: '3_top' },
+      ])
+    })
 })

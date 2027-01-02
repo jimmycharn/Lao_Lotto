@@ -2021,6 +2021,50 @@ describe('pasteParser - parseMultiLinePaste', () => {
       })
     })
 
+    it('should parse 122=44*33*33 as กลับ even when amounts are not multiples of 5', () => {
+      const result = parseMultiLinePaste('122=44*33*33', 'lao')
+      expect(result.length).toBe(1)
+      expect(result[0]).toMatchObject({
+        numbers: '122',
+        amount: 44,
+        amount2: 33,
+        betType: '3_top',
+        specialType: 'reverse',
+        typeLabel: 'กลับ',
+        formattedLine: '122=44*33 กลับ'
+      })
+    })
+
+    it('should parse 122=33*33*33 as คูณชุด even when amounts are not multiples of 5', () => {
+      const result = parseMultiLinePaste('122=33*33*33', 'lao')
+      expect(result.length).toBe(1)
+      expect(result[0]).toMatchObject({
+        numbers: '122',
+        amount: 33,
+        amount2: 3,
+        betType: '3_top',
+        specialType: 'set3',
+        typeLabel: 'คูณชุด'
+      })
+    })
+
+    it('should parse 122=44*33*20 (3 distinct amounts for perm=3) as 3 individual permutations', () => {
+      const result = parseMultiLinePaste('122=44*33*20', 'lao')
+      expect(result.length).toBe(3)
+      expect(result.map(b => ({ numbers: b.numbers, amount: b.amount, betType: b.betType }))).toEqual([
+        { numbers: '122', amount: 44, betType: '3_top' },
+        { numbers: '212', amount: 33, betType: '3_top' },
+        { numbers: '221', amount: 20, betType: '3_top' }
+      ])
+    })
+
+    it('should parse multiline 3-perm numbers with full reverse amount (122\\n344\\n44*33*33)', () => {
+      const result = parseMultiLinePaste('122\n344\n44*33*33', 'lao')
+      expect(result.length).toBe(2)
+      expect(result[0]).toMatchObject({ numbers: '122', amount: 44, amount2: 33, specialType: 'reverse', typeLabel: 'กลับ' })
+      expect(result[1]).toMatchObject({ numbers: '344', amount: 44, amount2: 33, specialType: 'reverse', typeLabel: 'กลับ' })
+    })
+
     it('should not apply 4-group shorthand when permCount != 3 (e.g. 123-50-50-50 has perm=6)', () => {
       const result = parseMultiLinePaste('123-50-50-50', 'lao')
       expect(result.length).toBe(1)
